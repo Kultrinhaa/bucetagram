@@ -25,4 +25,46 @@ sealed interface ChatMedia {
         val duration: Int,
         val caption: String? = null,
     ) : ChatMedia
+
+    data class Video(
+        override val fileId: Int,
+        override val path: String?,
+        val thumbnailFileId: Int?,
+        val thumbnailPath: String?,
+        val width: Int,
+        val height: Int,
+        val duration: Int,
+        val fileName: String? = null,
+        val caption: String? = null,
+    ) : ChatMedia
+
+    data class Animation(
+        override val fileId: Int,
+        override val path: String?,
+        val thumbnailFileId: Int?,
+        val thumbnailPath: String?,
+        val width: Int,
+        val height: Int,
+        val fileName: String? = null,
+        val caption: String? = null,
+    ) : ChatMedia
+
+    data class Audio(
+        override val fileId: Int,
+        override val path: String?,
+        val duration: Int,
+        val title: String? = null,
+        val performer: String? = null,
+        val fileName: String? = null,
+        val caption: String? = null,
+    ) : ChatMedia
+
+    data class Document(
+        override val fileId: Int,
+        override val path: String?,
+        val fileName: String? = null,
+        val mimeType: String? = null,
+        val size: Long = 0L,
+        val caption: String? = null,
+    ) : ChatMedia
 }

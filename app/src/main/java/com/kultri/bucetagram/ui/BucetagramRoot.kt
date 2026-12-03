@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.AuthState
+import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.ui.onboarding.OnboardingFlow
 import com.kultri.bucetagram.ui.theme.ThemeMode
 
@@ -14,6 +15,10 @@ import com.kultri.bucetagram.ui.theme.ThemeMode
 fun BucetagramRoot(
     themeMode: ThemeMode = ThemeMode.System,
     onThemeModeChange: (ThemeMode) -> Unit = {},
+    headerTitleMode: HeaderTitleMode = HeaderTitleMode.Brand,
+    customHeaderText: String = "",
+    onHeaderTitleModeChange: (HeaderTitleMode) -> Unit = {},
+    onCustomHeaderTextChange: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val service = remember(context) { TdlibService.get(context) }
@@ -35,11 +40,16 @@ fun BucetagramRoot(
             onLoadMessages = service::loadMessages,
             onLoadOlderMessages = service::loadOlderMessages,
             onSendMessage = service::sendMessage,
+            onSendMedia = service::sendMedia,
             onDeleteMessage = service::deleteMessage,
             onLogout = service::logout,
             service = service,
             themeMode = themeMode,
             onThemeModeChange = onThemeModeChange,
+            headerTitleMode = headerTitleMode,
+            customHeaderText = customHeaderText,
+            onHeaderTitleModeChange = onHeaderTitleModeChange,
+            onCustomHeaderTextChange = onCustomHeaderTextChange,
         )
     } else {
         OnboardingFlow(

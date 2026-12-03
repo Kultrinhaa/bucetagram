@@ -75,6 +75,7 @@ import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ActiveSession
+import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.theme.ThemeMode
@@ -88,6 +89,7 @@ private enum class SettingsRoute {
     Notifications,
     DataStorage,
     Privacy,
+    Customization,
     Themes,
     Language,
     About,
@@ -110,6 +112,7 @@ private val settingsItems = listOf(
     SettingsItem(SettingsRoute.Notifications, R.string.settings_notifications, R.drawable.ic_notifications),
     SettingsItem(SettingsRoute.DataStorage, R.string.settings_data_storage, R.drawable.ic_storage),
     SettingsItem(SettingsRoute.Privacy, R.string.settings_privacy_security, R.drawable.ic_lock),
+    SettingsItem(SettingsRoute.Customization, R.string.settings_customization, R.drawable.ic_edit),
     SettingsItem(SettingsRoute.Themes, R.string.settings_themes, R.drawable.ic_palette),
     SettingsItem(SettingsRoute.Language, R.string.settings_language, R.drawable.ic_language),
     SettingsItem(SettingsRoute.About, R.string.settings_about, R.drawable.ic_info),
@@ -121,6 +124,10 @@ fun SettingsScreen(
     currentUser: UserProfile?,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    headerTitleMode: HeaderTitleMode,
+    customHeaderText: String,
+    onHeaderTitleModeChange: (HeaderTitleMode) -> Unit,
+    onCustomHeaderTextChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     onLogout: () -> Unit = {},
 ) {
@@ -237,6 +244,14 @@ fun SettingsScreen(
                 sessionsCount = sessions.size,
                 onBack = { openRoute(SettingsRoute.Root) },
                 onOpenSessions = { openRoute(SettingsRoute.Devices) },
+            )
+
+            SettingsRoute.Customization -> CustomizationScreen(
+                headerTitleMode = headerTitleMode,
+                customHeaderText = customHeaderText,
+                onHeaderTitleModeChange = onHeaderTitleModeChange,
+                onCustomHeaderTextChange = onCustomHeaderTextChange,
+                onBack = { openRoute(SettingsRoute.Root) },
             )
 
             SettingsRoute.Themes -> ThemeSettingsScreen(
@@ -933,6 +948,62 @@ private fun PrivacyScreen(
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomizationScreen(
+    headerTitleMode: HeaderTitleMode,
+    customHeaderText: String,
+    onHeaderTitleModeChange: (HeaderTitleMode) -> Unit,
+    onCustomHeaderTextChange: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    var customText by remember(customHeaderText) { mutableStateOf(customHeaderText) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.customization_title),
+            onBack = onBack,
+        )
+        Text(
+            text = stringResource(R.string.customization_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+        )
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            items(HeaderTitleMode.entries) { mode ->
+                ThemeOption(
+                    titleRes = when (mode) {
+                        HeaderTitleMode.Brand -> R.string.customization_header_brand
+                        HeaderTitleMode.FirstName -> R.string.customization_header_first_name
+                        HeaderTitleMode.Username -> R.string.customization_header_username
+                        HeaderTitleMode.FullName -> R.string.customization_header_full_name
+                        HeaderTitleMode.SectionOnly -> R.string.customization_header_section_only
+                        HeaderTitleMode.Custom -> R.string.customization_header_custom
+                    },
+                    selected = headerTitleMode == mode,
+                    onClick = { onHeaderTitleModeChange(mode) },
+                )
+            }
+            if (headerTitleMode == HeaderTitleMode.Custom) {
+                item {
+                    OutlinedTextField(
+                        value = customText,
+                        onValueChange = {
+                            customText = it
+                            onCustomHeaderTextChange(it)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        label = { Text(text = stringResource(R.string.customization_header_text_label)) },
+                        placeholder = { Text(text = stringResource(R.string.customization_header_text_hint)) },
+                        singleLine = true,
+                    )
+                }
             }
         }
     }

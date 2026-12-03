@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val preferences = remember { AppPreferences(this) }
             var themeMode by remember { mutableStateOf(preferences.themeMode) }
+            var headerTitleMode by remember { mutableStateOf(preferences.headerTitleMode) }
+            var customHeaderText by remember { mutableStateOf(preferences.customHeaderText) }
             val darkTheme = when (themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
@@ -40,6 +42,16 @@ class MainActivity : ComponentActivity() {
                         onThemeModeChange = { mode ->
                             preferences.themeMode = mode
                             themeMode = mode
+                        },
+                        headerTitleMode = headerTitleMode,
+                        customHeaderText = customHeaderText,
+                        onHeaderTitleModeChange = { mode ->
+                            preferences.headerTitleMode = mode
+                            headerTitleMode = mode
+                        },
+                        onCustomHeaderTextChange = { text ->
+                            preferences.customHeaderText = text
+                            customHeaderText = text
                         },
                     )
                 }

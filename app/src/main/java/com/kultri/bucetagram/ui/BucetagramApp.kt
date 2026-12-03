@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.ui
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -55,6 +56,7 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.chats.ChatScreen
@@ -90,11 +92,16 @@ fun BucetagramApp(
     onLoadMessages: (Long) -> Unit,
     onLoadOlderMessages: (Long) -> Unit,
     onSendMessage: (Long, String, Long?) -> Unit,
+    onSendMedia: (Long, Uri, String?, Long?) -> Unit,
     onDeleteMessage: (ChatMessage) -> Unit,
     onLogout: () -> Unit,
     service: TdlibService,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    headerTitleMode: HeaderTitleMode,
+    customHeaderText: String,
+    onHeaderTitleModeChange: (HeaderTitleMode) -> Unit,
+    onCustomHeaderTextChange: (String) -> Unit,
 ) {
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
 
@@ -134,6 +141,9 @@ fun BucetagramApp(
                 onSend = { text, replyToMessageId ->
                     onSendMessage(chat.id, text, replyToMessageId)
                 },
+                onAttach = { uri, caption, replyToMessageId ->
+                    onSendMedia(chat.id, uri, caption, replyToMessageId)
+                },
                 onDelete = onDeleteMessage,
                 onBack = { openChatId = null },
             )
@@ -168,6 +178,8 @@ fun BucetagramApp(
                             section = section,
                             currentUser = currentUser,
                             connectionStatus = connectionStatus,
+                            headerTitleMode = headerTitleMode,
+                            customHeaderText = customHeaderText,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                         )
                     },
@@ -217,6 +229,10 @@ fun BucetagramApp(
                                 currentUser = currentUser,
                                 themeMode = themeMode,
                                 onThemeModeChange = onThemeModeChange,
+                                headerTitleMode = headerTitleMode,
+                                customHeaderText = customHeaderText,
+                                onHeaderTitleModeChange = onHeaderTitleModeChange,
+                                onCustomHeaderTextChange = onCustomHeaderTextChange,
                                 modifier = Modifier.fillMaxSize(),
                                 onLogout = onLogout,
                             )
@@ -242,17 +258,36 @@ private fun BucetagramTopBar(
     section: AppSection,
     currentUser: UserProfile?,
     connectionStatus: ConnectionStatus,
+    headerTitleMode: HeaderTitleMode,
+    customHeaderText: String,
     onOpenDrawer: () -> Unit,
 ) {
     val sectionTitle = stringResource(section.titleRes)
+    val brandName = stringResource(R.string.app_name)
     val connectionTitle: String? = when (connectionStatus) {
         ConnectionStatus.Loading -> stringResource(R.string.state_loading)
         ConnectionStatus.Connecting -> stringResource(R.string.state_connecting)
         ConnectionStatus.Ready -> null
     }
-    val primaryTitle = connectionTitle
-        ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.app_name)
+    val headerTitle: String? = when (headerTitleMode) {
+        HeaderTitleMode.Brand -> brandName
+        HeaderTitleMode.FirstName -> currentUser?.displayName
+            ?.trim()
+            ?.substringBefore(' ')
+            ?.takeIf { it.isNotBlank() }
+            ?: brandName
+
+        HeaderTitleMode.Username -> currentUser?.username
+            ?.takeIf { it.isNotBlank() }
+            ?.let { "@$it" }
+            ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: brandName
+
+        HeaderTitleMode.FullName -> currentUser?.displayName?.takeIf { it.isNotBlank() } ?: brandName
+        HeaderTitleMode.SectionOnly -> null
+        HeaderTitleMode.Custom -> customHeaderText.trim().takeIf { it.isNotBlank() } ?: brandName
+    }
+    val primaryTitle = connectionTitle ?: headerTitle
 
     TopAppBar(
         title = {
@@ -260,19 +295,28 @@ private fun BucetagramTopBar(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.End,
             ) {
-                Text(
-                    text = primaryTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = sectionTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (primaryTitle != null) {
+                    Text(
+                        text = primaryTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = sectionTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        text = sectionTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         },
         navigationIcon = {

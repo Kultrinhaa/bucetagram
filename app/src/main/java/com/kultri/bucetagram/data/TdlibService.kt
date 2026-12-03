@@ -1,7 +1,12 @@
 package com.kultri.bucetagram.data
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.Constants
 import com.kultri.bucetagram.R
@@ -21,6 +26,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
@@ -29,10 +35,47 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
 private const val MESSAGE_PAGE_SIZE = 50
+
+private data class PreparedMedia(
+    val file: File,
+    val mimeType: String,
+    val width: Int,
+    val height: Int,
+    val duration: Int,
+)
+
+private data class MediaMetadata(
+    val width: Int = 0,
+    val height: Int = 0,
+    val duration: Int = 0,
+)
+
+private val photoMimeTypes = setOf(
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+)
+
+private val audioMimeTypes = setOf(
+    "audio/aac",
+    "audio/flac",
+    "audio/m4a",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/opus",
+    "audio/wav",
+    "audio/x-m4a",
+    "audio/x-wav",
+)
 
 class TdlibService private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -278,6 +321,187 @@ class TdlibService private constructor(context: Context) {
         _historyStates.update { states ->
             val current = states[chatId] ?: MessageHistoryState()
             states + (chatId to transform(current))
+        }
+    }
+
+    fun sendMedia(
+        chatId: Long,
+        uri: Uri,
+        caption: String?,
+        replyToMessageId: Long?,
+    ) {
+        scope.launch {
+            val prepared = withContext(Dispatchers.IO) { prepareMedia(uri) }
+            if (prepared == null) {
+                _settingsError.value = appContext.getString(R.string.media_send_failed)
+                return@launch
+            }
+            val content = buildInputMessageContent(prepared, caption)
+            val replyTo = replyToMessageId?.let {
+                TdApi.InputMessageReplyToMessage(it, null, 0, null)
+            }
+            send(
+                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                onError = { error -> _settingsError.value = mapError(error) },
+            ) { message ->
+                if (loadedMessageChats.contains(chatId)) {
+                    upsertMessage(message)
+                }
+            }
+        }
+    }
+
+    private fun prepareMedia(uri: Uri): PreparedMedia? {
+        val resolver = appContext.contentResolver
+        val mimeType = (resolver.getType(uri) ?: mimeTypeFor(uri))
+            .orEmpty()
+            .ifBlank { "application/octet-stream" }
+        val originalName = runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+        val fallbackName = "file" + MimeTypeMap.getSingleton()
+            .getExtensionFromMimeType(mimeType)
+            ?.let { ".$it" }
+            .orEmpty()
+        val sanitized = (originalName ?: fallbackName)
+            .substringAfterLast('/')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .takeLast(100)
+            .ifBlank { fallbackName }
+        val directory = File(appContext.cacheDir, "outgoing/${System.currentTimeMillis()}")
+        if (!directory.mkdirs()) {
+            return null
+        }
+        val file = File(directory, sanitized)
+        val copied = runCatching {
+            resolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            } != null
+        }.getOrDefault(false)
+        if (!copied) {
+            file.delete()
+            return null
+        }
+        val metadata = readMediaMetadata(file, mimeType)
+        return PreparedMedia(
+            file = file,
+            mimeType = mimeType,
+            width = metadata.width,
+            height = metadata.height,
+            duration = metadata.duration,
+        )
+    }
+
+    private fun mimeTypeFor(uri: Uri): String? {
+        val extension = uri.lastPathSegment
+            ?.substringAfterLast('.', "")
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.lowercase(Locale.US))
+    }
+
+    private fun readMediaMetadata(file: File, mimeType: String): MediaMetadata {
+        var width = 0
+        var height = 0
+        var duration = 0
+        if (mimeType.startsWith("image/")) {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, options)
+            width = options.outWidth.coerceAtLeast(0)
+            height = options.outHeight.coerceAtLeast(0)
+        }
+        if (mimeType.startsWith("video/") || mimeType.startsWith("audio/") || mimeType == "image/gif") {
+            val retriever = MediaMetadataRetriever()
+            runCatching {
+                retriever.setDataSource(file.absolutePath)
+                if (width == 0) {
+                    width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                        ?.toIntOrNull() ?: 0
+                }
+                if (height == 0) {
+                    height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                        ?.toIntOrNull() ?: 0
+                }
+                duration = (
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+                    ).div(1000L).toInt()
+            }
+            retriever.release()
+        }
+        return MediaMetadata(width = width, height = height, duration = duration)
+    }
+
+    private fun buildInputMessageContent(
+        media: PreparedMedia,
+        caption: String?,
+    ): TdApi.InputMessageContent {
+        val inputFile = TdApi.InputFileLocal(media.file.absolutePath)
+        val formattedCaption = caption
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { TdApi.FormattedText(it, emptyArray()) }
+        return when {
+            media.mimeType == "image/gif" -> TdApi.InputMessageAnimation(
+                TdApi.InputAnimation(
+                    inputFile,
+                    null,
+                    IntArray(0),
+                    media.duration,
+                    media.width,
+                    media.height,
+                ),
+                formattedCaption,
+                false,
+                false,
+            )
+            media.mimeType in photoMimeTypes -> TdApi.InputMessagePhoto(
+                TdApi.InputPhoto(
+                    inputFile,
+                    null,
+                    null,
+                    IntArray(0),
+                    media.width,
+                    media.height,
+                ),
+                formattedCaption,
+                false,
+                null,
+                false,
+            )
+            media.mimeType == "video/mp4" -> TdApi.InputMessageVideo(
+                TdApi.InputVideo(
+                    inputFile,
+                    null,
+                    null,
+                    0,
+                    IntArray(0),
+                    media.duration,
+                    media.width,
+                    media.height,
+                    true,
+                ),
+                formattedCaption,
+                false,
+                null,
+                false,
+            )
+            media.mimeType in audioMimeTypes -> TdApi.InputMessageAudio(
+                TdApi.InputAudio(
+                    inputFile,
+                    null,
+                    media.duration,
+                    media.file.nameWithoutExtension,
+                    "",
+                ),
+                formattedCaption,
+            )
+            else -> TdApi.InputMessageDocument(
+                TdApi.InputDocument(inputFile, null, false),
+                formattedCaption,
+            )
         }
     }
 
@@ -727,7 +951,7 @@ class TdlibService private constructor(context: Context) {
 
     private fun toChatSummary(chat: TdApi.Chat): ChatSummary {
         val lastMessage = chat.lastMessage
-        val photoFile = chat.photo?.small
+        val photoFile = chat.photo?.big ?: chat.photo?.small
         val isGroup = when (chat.type) {
             is TdApi.ChatTypeBasicGroup -> true
             is TdApi.ChatTypeSupergroup -> true
@@ -805,7 +1029,7 @@ class TdlibService private constructor(context: Context) {
 
     private fun cacheUserName(user: TdApi.User) {
         val name = displayName(user)
-        val photoFile = user.profilePhoto?.small
+        val photoFile = user.profilePhoto?.big ?: user.profilePhoto?.small
         val photoId = photoFile?.id
         val photoPath = requestFile(photoFile, priority = 8)
         userNames[user.id] = name
@@ -992,14 +1216,14 @@ class TdlibService private constructor(context: Context) {
                 val updated = messages.map { message ->
                     val media = message.media
                     val mediaChanged = media != null &&
-                        media.fileId == fileId &&
-                        media.path != path
+                        media.hasFile(fileId) &&
+                        media.filePath(fileId) != path
                     val senderChanged = message.senderPhotoFileId == fileId &&
                         message.senderPhotoPath != path
                     if (mediaChanged || senderChanged) {
                         changed = true
                         message.copy(
-                            media = if (mediaChanged) media?.withPath(path) else media,
+                            media = if (mediaChanged) media?.withPath(fileId, path) else media,
                             senderPhotoPath = if (senderChanged) path else message.senderPhotoPath,
                         )
                     } else {
@@ -1018,10 +1242,32 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
-    private fun ChatMedia.withPath(path: String?): ChatMedia = when (this) {
-        is ChatMedia.Photo -> copy(path = path)
-        is ChatMedia.Sticker -> copy(path = path)
-        is ChatMedia.Voice -> copy(path = path)
+    private fun ChatMedia.hasFile(fileId: Int): Boolean = when (this) {
+        is ChatMedia.Video -> this.fileId == fileId || thumbnailFileId == fileId
+        is ChatMedia.Animation -> this.fileId == fileId || thumbnailFileId == fileId
+        else -> this.fileId == fileId
+    }
+
+    private fun ChatMedia.filePath(fileId: Int): String? = when (this) {
+        is ChatMedia.Video -> if (this.fileId == fileId) path else thumbnailPath
+        is ChatMedia.Animation -> if (this.fileId == fileId) path else thumbnailPath
+        else -> path
+    }
+
+    private fun ChatMedia.withPath(fileId: Int, path: String): ChatMedia = when (this) {
+        is ChatMedia.Photo -> if (this.fileId == fileId) copy(path = path) else this
+        is ChatMedia.Sticker -> if (this.fileId == fileId) copy(path = path) else this
+        is ChatMedia.Voice -> if (this.fileId == fileId) copy(path = path) else this
+        is ChatMedia.Video -> copy(
+            path = if (this.fileId == fileId) path else this.path,
+            thumbnailPath = if (thumbnailFileId == fileId) path else thumbnailPath,
+        )
+        is ChatMedia.Animation -> copy(
+            path = if (this.fileId == fileId) path else this.path,
+            thumbnailPath = if (thumbnailFileId == fileId) path else thumbnailPath,
+        )
+        is ChatMedia.Audio -> if (this.fileId == fileId) copy(path = path) else this
+        is ChatMedia.Document -> if (this.fileId == fileId) copy(path = path) else this
     }
 
     private fun clearMessageMediaPaths() {
@@ -1029,14 +1275,27 @@ class TdlibService private constructor(context: Context) {
             allMessages.mapValues { (_, messages) ->
                 messages.map { message ->
                     val media = message.media
-                    if (media != null && media.path != null && media !is ChatMedia.Sticker) {
-                        message.copy(media = media.withPath(null))
+                    if (media != null && media !is ChatMedia.Sticker &&
+                        (media.path != null || (media is ChatMedia.Video && media.thumbnailPath != null) ||
+                            (media is ChatMedia.Animation && media.thumbnailPath != null))
+                    ) {
+                        message.copy(media = media.withoutPaths())
                     } else {
                         message
                     }
                 }
             }
         }
+    }
+
+    private fun ChatMedia.withoutPaths(): ChatMedia = when (this) {
+        is ChatMedia.Photo -> copy(path = null)
+        is ChatMedia.Sticker -> this
+        is ChatMedia.Voice -> copy(path = null)
+        is ChatMedia.Video -> copy(path = null, thumbnailPath = null)
+        is ChatMedia.Animation -> copy(path = null, thumbnailPath = null)
+        is ChatMedia.Audio -> copy(path = null)
+        is ChatMedia.Document -> copy(path = null)
     }
 
     private fun toActiveSession(session: TdApi.Session): ActiveSession {
@@ -1065,9 +1324,7 @@ class TdlibService private constructor(context: Context) {
         return when (content) {
             is TdApi.MessagePhoto -> {
                 val sizes = content.photo.sizes.orEmpty()
-                val size = sizes.firstOrNull { it.type == "m" }
-                    ?: sizes.firstOrNull { it.type == "x" }
-                    ?: sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                val size = sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
                     ?: return null
                 ChatMedia.Photo(
                     fileId = size.photo.id,
@@ -1096,6 +1353,58 @@ class TdlibService private constructor(context: Context) {
                     caption = content.caption?.text?.takeIf { it.isNotBlank() },
                 )
             }
+            is TdApi.MessageVideo -> {
+                val video = content.video
+                val thumbnail = video.thumbnail?.file
+                ChatMedia.Video(
+                    fileId = video.video?.id ?: 0,
+                    path = requestFile(video.video),
+                    thumbnailFileId = thumbnail?.id,
+                    thumbnailPath = requestFile(thumbnail, priority = 12),
+                    width = video.width,
+                    height = video.height,
+                    duration = video.duration,
+                    fileName = video.fileName.takeIf { it.isNotBlank() },
+                    caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                )
+            }
+            is TdApi.MessageAnimation -> {
+                val animation = content.animation
+                val thumbnail = animation.thumbnail?.file
+                ChatMedia.Animation(
+                    fileId = animation.animation?.id ?: 0,
+                    path = requestFile(animation.animation),
+                    thumbnailFileId = thumbnail?.id,
+                    thumbnailPath = requestFile(thumbnail, priority = 12),
+                    width = animation.width,
+                    height = animation.height,
+                    fileName = animation.fileName.takeIf { it.isNotBlank() },
+                    caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                )
+            }
+            is TdApi.MessageAudio -> {
+                val audio = content.audio
+                ChatMedia.Audio(
+                    fileId = audio.audio?.id ?: 0,
+                    path = requestFile(audio.audio),
+                    duration = audio.duration,
+                    title = audio.title.takeIf { it.isNotBlank() },
+                    performer = audio.performer.takeIf { it.isNotBlank() },
+                    fileName = audio.fileName.takeIf { it.isNotBlank() },
+                    caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                )
+            }
+            is TdApi.MessageDocument -> {
+                val document = content.document
+                ChatMedia.Document(
+                    fileId = document.document?.id ?: 0,
+                    path = requestFile(document.document),
+                    fileName = document.fileName.takeIf { it.isNotBlank() },
+                    mimeType = document.mimeType.takeIf { it.isNotBlank() },
+                    size = document.document?.size ?: 0L,
+                    caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                )
+            }
             else -> null
         }
     }
@@ -1112,7 +1421,7 @@ class TdlibService private constructor(context: Context) {
             is TdApi.MessageDocument -> content.caption?.text?.takeIf { it.isNotBlank() }
                 ?: appContext.getString(R.string.preview_file)
             is TdApi.MessageAudio -> content.caption?.text?.takeIf { it.isNotBlank() }
-                ?: appContext.getString(R.string.preview_file)
+                ?: appContext.getString(R.string.preview_audio)
             is TdApi.MessageVoiceNote -> content.caption?.text?.takeIf { it.isNotBlank() }
                 ?: appContext.getString(R.string.preview_voice)
             is TdApi.MessageVideoNote -> appContext.getString(R.string.preview_video_message)
@@ -1141,7 +1450,7 @@ class TdlibService private constructor(context: Context) {
     }
 
     private fun toProfile(user: TdApi.User): UserProfile {
-        val photoFile = user.profilePhoto?.small
+        val photoFile = user.profilePhoto?.big ?: user.profilePhoto?.small
         return UserProfile(
             displayName = displayName(user),
             username = user.usernames?.activeUsernames?.firstOrNull()?.takeIf { it.isNotBlank() },

@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.core)
     implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
     implementation(files("libs/tdlib-api.jar"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     debugImplementation(libs.androidx.ui.tooling)

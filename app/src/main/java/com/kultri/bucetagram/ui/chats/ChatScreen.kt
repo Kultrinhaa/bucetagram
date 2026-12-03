@@ -1,7 +1,13 @@
 package com.kultri.bucetagram.ui.chats
 
+import android.content.Intent
 import android.media.MediaPlayer
+import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -87,15 +93,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.FileProvider
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
@@ -105,6 +114,7 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.MessageHistoryState
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -117,14 +127,23 @@ fun ChatScreen(
     onLoad: () -> Unit,
     onLoadOlder: () -> Unit,
     onSend: (String, Long?) -> Unit,
+    onAttach: (Uri, String?, Long?) -> Unit,
     onDelete: (ChatMessage) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val backSwipeModifier = rememberBackSwipeModifier(onBack)
-
     var draft by rememberSaveable(chat.id) { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
+    val attachLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onAttach(uri, draft.trim().takeIf { it.isNotBlank() }, replyingTo?.id)
+            draft = ""
+            replyingTo = null
+        }
+    }
     var actionMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
@@ -196,6 +215,7 @@ fun ChatScreen(
                 replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
                 onDraftChange = { draft = it },
                 onSend = sendMessage,
+                onAttachClick = { attachLauncher.launch(arrayOf("*/*")) },
                 onCancelReply = { replyingTo = null },
             )
         },
@@ -588,6 +608,10 @@ private fun MessageBubble(
                     is ChatMedia.Photo -> PhotoMessage(media = media, contentColor = contentColor)
                     is ChatMedia.Sticker -> StickerMessage(media = media, contentColor = contentColor)
                     is ChatMedia.Voice -> VoiceMessage(media = media, contentColor = contentColor)
+                    is ChatMedia.Video -> VideoMessage(media = media, contentColor = contentColor)
+                    is ChatMedia.Animation -> AnimationMessage(media = media, contentColor = contentColor)
+                    is ChatMedia.Audio -> AudioMessage(media = media, contentColor = contentColor)
+                    is ChatMedia.Document -> DocumentMessage(media = media, contentColor = contentColor)
                     null -> Text(
                         text = message.text,
                         style = MaterialTheme.typography.bodyLarge,
@@ -893,6 +917,339 @@ private fun VoiceMessage(
     }
 }
 
+@Composable
+private fun VideoMessage(
+    media: ChatMedia.Video,
+    contentColor: Color,
+) {
+    val videoPath = media.path
+    var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
+    var playing by remember(videoPath) { mutableStateOf(false) }
+
+    DisposableEffect(videoPath) {
+        onDispose {
+            videoView?.stopPlayback()
+            videoView = null
+        }
+    }
+
+    Column {
+        Box(
+            modifier = Modifier
+                .width(260.dp)
+                .height(180.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (videoPath != null) {
+                AndroidView(
+                    factory = { context ->
+                        VideoView(context).apply {
+                            tag = videoPath
+                            setVideoPath(videoPath)
+                            val controller = MediaController(context)
+                            controller.setAnchorView(this)
+                            setMediaController(controller)
+                            setOnCompletionListener { playing = false }
+                            videoView = this
+                        }
+                    },
+                    update = { view ->
+                        if (view.tag != videoPath) {
+                            view.tag = videoPath
+                            view.setVideoPath(videoPath)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable {
+                            val view = videoView ?: return@clickable
+                            runCatching {
+                                if (view.isPlaying) {
+                                    view.pause()
+                                    playing = false
+                                } else {
+                                    view.start()
+                                    playing = true
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!playing) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.45f),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_play),
+                                contentDescription = stringResource(R.string.preview_video),
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .size(32.dp),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                }
+            } else {
+                val thumbnailPath = media.thumbnailPath
+                if (thumbnailPath != null) {
+                    AsyncImage(
+                        model = File(thumbnailPath),
+                        contentDescription = stringResource(R.string.preview_video),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    MediaLoading(contentColor)
+                }
+            }
+        }
+        MediaCaption(caption = media.caption, contentColor = contentColor)
+    }
+}
+
+@Composable
+private fun AnimationMessage(
+    media: ChatMedia.Animation,
+    contentColor: Color,
+) {
+    val displayPath = media.path ?: media.thumbnailPath
+    if (displayPath != null) {
+        AsyncImage(
+            model = File(displayPath),
+            contentDescription = stringResource(R.string.preview_animation),
+            modifier = Modifier
+                .size(220.dp)
+                .clip(RoundedCornerShape(12.dp)),
+            contentScale = ContentScale.Fit,
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .width(220.dp)
+                .height(160.dp)
+                .clip(RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            MediaLoading(contentColor)
+        }
+    }
+    MediaCaption(caption = media.caption, contentColor = contentColor)
+}
+
+@Composable
+private fun AudioMessage(
+    media: ChatMedia.Audio,
+    contentColor: Color,
+) {
+    var player by remember(media.path) { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember(media.path) { mutableStateOf(false) }
+    val currentPlayer by rememberUpdatedState(player)
+
+    DisposableEffect(media.path) {
+        onDispose {
+            currentPlayer?.release()
+        }
+    }
+
+    fun togglePlayback() {
+        val path = media.path ?: return
+        val active = player
+        if (active == null) {
+            val created = MediaPlayer()
+            try {
+                created.setDataSource(path)
+                created.prepare()
+                created.start()
+                created.setOnCompletionListener {
+                    playing = false
+                    it.seekTo(0)
+                }
+                player = created
+                playing = true
+            } catch (_: Exception) {
+                created.release()
+                player = null
+                playing = false
+            }
+        } else if (active.isPlaying) {
+            active.pause()
+            playing = false
+        } else {
+            active.start()
+            playing = true
+        }
+    }
+
+    Row(
+        modifier = Modifier.widthIn(max = 260.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        IconButton(
+            onClick = { togglePlayback() },
+            enabled = media.path != null,
+        ) {
+            Icon(
+                painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                contentDescription = null,
+                tint = contentColor,
+            )
+        }
+        Column {
+            Text(
+                text = media.title
+                    ?: media.fileName
+                    ?: stringResource(R.string.preview_audio),
+                style = MaterialTheme.typography.bodyLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listOfNotNull(
+                    media.performer?.takeIf { it.isNotBlank() },
+                    formatDuration(media.duration),
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.7f),
+            )
+        }
+    }
+    MediaCaption(caption = media.caption, contentColor = contentColor)
+}
+
+@Composable
+private fun DocumentMessage(
+    media: ChatMedia.Document,
+    contentColor: Color,
+) {
+    val context = LocalContext.current
+    val path = media.path
+    val fileName = media.fileName
+        ?: path?.let { File(it).name }
+        ?: stringResource(R.string.preview_file)
+    val details = listOfNotNull(
+        formatFileSize(media.size).takeIf { it.isNotBlank() },
+        media.mimeType?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+
+    fun openDocument() {
+        val currentPath = path ?: return
+        val file = File(currentPath)
+        runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.files",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, media.mimeType ?: "*/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .widthIn(max = 260.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(contentColor.copy(alpha = 0.08f))
+            .clickable(enabled = path != null) { openDocument() }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_insert_drive_file),
+            contentDescription = null,
+            tint = contentColor,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = fileName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (details.isNotBlank()) {
+                Text(
+                    text = details,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (path == null) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = contentColor.copy(alpha = 0.7f),
+                strokeWidth = 2.dp,
+            )
+        }
+    }
+    MediaCaption(caption = media.caption, contentColor = contentColor)
+}
+
+@Composable
+private fun MediaLoading(contentColor: Color) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = contentColor.copy(alpha = 0.10f),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                color = contentColor.copy(alpha = 0.7f),
+                strokeWidth = 2.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaCaption(
+    caption: String?,
+    contentColor: Color,
+) {
+    if (!caption.isNullOrBlank()) {
+        Spacer(modifier = Modifier.size(4.dp))
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.bodyLarge,
+            color = contentColor,
+        )
+    }
+}
+
+private fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) {
+        return ""
+    }
+    val units = arrayOf("B", "KB", "MB", "GB")
+    var value = bytes.toDouble()
+    var unitIndex = 0
+    while (value >= 1024 && unitIndex < units.lastIndex) {
+        value /= 1024
+        unitIndex++
+    }
+    return if (unitIndex == 0) {
+        "$bytes B"
+    } else {
+        String.format(Locale.getDefault(), "%.1f %s", value, units[unitIndex])
+    }
+}
+
 private fun formatDuration(seconds: Int): String {
     val safeSeconds = seconds.coerceAtLeast(0)
     return "%d:%02d".format(safeSeconds / 60, safeSeconds % 60)
@@ -905,6 +1262,7 @@ private fun MessageComposer(
     replySender: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
+    onAttachClick: () -> Unit,
     onCancelReply: () -> Unit,
 ) {
     var lastReply by remember { mutableStateOf(replyingTo) }
@@ -985,6 +1343,15 @@ private fun MessageComposer(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
+                IconButton(
+                    onClick = onAttachClick,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_attach_file),
+                        contentDescription = stringResource(R.string.chat_action_attach),
+                    )
+                }
                 TextField(
                     value = draft,
                     onValueChange = onDraftChange,

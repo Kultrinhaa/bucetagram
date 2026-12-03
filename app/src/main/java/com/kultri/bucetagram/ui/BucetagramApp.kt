@@ -42,11 +42,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
@@ -58,6 +60,7 @@ import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
 import kotlinx.coroutines.launch
+import java.io.File
 
 private enum class AppSection(
     val titleRes: Int,
@@ -257,7 +260,15 @@ private fun DrawerHeader(profile: UserProfile?) {
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                if (profile != null) {
+                val photoPath = profile?.photoPath
+                if (photoPath != null) {
+                    AsyncImage(
+                        model = File(photoPath),
+                        contentDescription = stringResource(R.string.cd_avatar),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else if (profile != null) {
                     Text(
                         text = profile.initial,
                         style = MaterialTheme.typography.headlineMedium,

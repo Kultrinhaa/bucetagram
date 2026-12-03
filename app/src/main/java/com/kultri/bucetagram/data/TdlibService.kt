@@ -6,6 +6,7 @@ import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.Constants
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.AuthState
+import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
@@ -45,6 +46,8 @@ class TdlibService private constructor(context: Context) {
     private val chatTitles = mutableMapOf<Long, String>()
     private val userNames = mutableMapOf<Long, String>()
     private val loadedMessageChats = mutableSetOf<Long>()
+    private val filePaths = mutableMapOf<Int, String>()
+    private val downloadingFiles = mutableSetOf<Int>()
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Starting)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -263,6 +266,19 @@ class TdlibService private constructor(context: Context) {
                 _authError.value = mapError(update.error)
             }
             is TdApi.UpdateUser -> cacheUserName(update.user)
+            is TdApi.UpdateChatPhoto -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.photo = update.photo
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateFile -> {
+                val file = update.file
+                val path = file.local?.takeIf { it.isDownloadingCompleted }?.path
+                if (!path.isNullOrBlank()) {
+                    downloadingFiles.remove(file.id)
+                    applyFilePath(file.id, path)
+                }
+            }
         }
     }
 
@@ -391,6 +407,7 @@ class TdlibService private constructor(context: Context) {
 
     private fun toChatSummary(chat: TdApi.Chat): ChatSummary {
         val lastMessage = chat.lastMessage
+        val photoFile = chat.photo?.small
         val isGroup = when (chat.type) {
             is TdApi.ChatTypeBasicGroup -> true
             is TdApi.ChatTypeSupergroup -> true
@@ -404,6 +421,8 @@ class TdlibService private constructor(context: Context) {
             unreadCount = chat.unreadCount,
             isGroup = isGroup,
             lastMessageDate = lastMessage?.date ?: 0,
+            photoFileId = photoFile?.id,
+            photoPath = requestFile(photoFile),
         )
     }
 
@@ -431,6 +450,7 @@ class TdlibService private constructor(context: Context) {
             outgoing = outgoing,
             read = outgoing && message.id <= lastReadOutbox,
             replyToText = replyText?.takeIf { it.isNotBlank() },
+            media = mediaFor(message.content),
         )
     }
 
@@ -505,11 +525,16 @@ class TdlibService private constructor(context: Context) {
 
     private fun updateMessageContent(update: TdApi.UpdateMessageContent) {
         val text = messagePreview(update.newContent)
+        val media = mediaFor(update.newContent)
         _messages.update { allMessages ->
             val current = allMessages[update.chatId].orEmpty()
             allMessages + (
                 update.chatId to current.map { message ->
-                    if (message.id == update.messageId) message.copy(text = text) else message
+                    if (message.id == update.messageId) {
+                        message.copy(text = text, media = media)
+                    } else {
+                        message
+                    }
                 }
                 )
         }
@@ -528,11 +553,118 @@ class TdlibService private constructor(context: Context) {
         userNames.clear()
         loadedMessageChats.clear()
         currentUserId = 0L
+        filePaths.clear()
+        downloadingFiles.clear()
         _profile.value = null
         _chats.value = emptyList()
         _messages.value = emptyMap()
         _connectionStatus.value = ConnectionStatus.Loading
         _authState.value = AuthState.Starting
+    }
+
+    private fun requestFile(file: TdApi.File?): String? {
+        if (file == null) {
+            return null
+        }
+        val completedPath = file.local
+            ?.takeIf { it.isDownloadingCompleted }
+            ?.path
+            ?.takeIf { it.isNotBlank() }
+        if (completedPath != null) {
+            filePaths[file.id] = completedPath
+            return completedPath
+        }
+        filePaths[file.id]?.let { return it }
+        if (file.local?.canBeDownloaded == true && downloadingFiles.add(file.id)) {
+            send(
+                TdApi.DownloadFile(file.id, 16, 0, 0, false),
+                onError = { downloadingFiles.remove(file.id) },
+            )
+        }
+        return null
+    }
+
+    private fun applyFilePath(fileId: Int, path: String) {
+        if (filePaths[fileId] == path) {
+            return
+        }
+        filePaths[fileId] = path
+        _chats.update { chats ->
+            chats.map { chat ->
+                if (chat.photoFileId == fileId && chat.photoPath != path) {
+                    chat.copy(photoPath = path)
+                } else {
+                    chat
+                }
+            }
+        }
+        _messages.update { allMessages ->
+            allMessages.mapValues { (_, messages) ->
+                var changed = false
+                val updated = messages.map { message ->
+                    val media = message.media
+                    if (media != null && media.fileId == fileId && media.path != path) {
+                        changed = true
+                        message.copy(media = media.withPath(path))
+                    } else {
+                        message
+                    }
+                }
+                if (changed) updated else messages
+            }
+        }
+        _profile.update { profile ->
+            if (profile != null && profile.photoFileId == fileId && profile.photoPath != path) {
+                profile.copy(photoPath = path)
+            } else {
+                profile
+            }
+        }
+    }
+
+    private fun ChatMedia.withPath(path: String): ChatMedia = when (this) {
+        is ChatMedia.Photo -> copy(path = path)
+        is ChatMedia.Sticker -> copy(path = path)
+        is ChatMedia.Voice -> copy(path = path)
+    }
+
+    private fun mediaFor(content: TdApi.MessageContent?): ChatMedia? {
+        return when (content) {
+            is TdApi.MessagePhoto -> {
+                val sizes = content.photo.sizes.orEmpty()
+                val size = sizes.firstOrNull { it.type == "m" }
+                    ?: sizes.firstOrNull { it.type == "x" }
+                    ?: sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                    ?: return null
+                ChatMedia.Photo(
+                    fileId = size.photo.id,
+                    path = requestFile(size.photo),
+                    width = size.width,
+                    height = size.height,
+                    caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                )
+            }
+            is TdApi.MessageSticker -> {
+                val sticker = content.sticker
+                val animated = sticker.format !is TdApi.StickerFormatWebp
+                ChatMedia.Sticker(
+                    fileId = sticker.sticker?.id ?: 0,
+                    path = if (animated) null else requestFile(sticker.sticker),
+                    emoji = sticker.emoji.orEmpty(),
+                    isAnimated = animated,
+                )
+            }
+            is TdApi.MessageVoiceNote -> {
+                val note = content.voiceNote
+                ChatMedia.Voice(
+                    fileId = note.voice?.id ?: 0,
+                    path = requestFile(note.voice),
+                    duration = note.duration,
+                    caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                )
+            }
+            else -> null
+        }
     }
 
     private fun messagePreview(content: TdApi.MessageContent?): String {
@@ -576,9 +708,12 @@ class TdlibService private constructor(context: Context) {
     }
 
     private fun toProfile(user: TdApi.User): UserProfile {
+        val photoFile = user.profilePhoto?.small
         return UserProfile(
             displayName = displayName(user),
             username = user.usernames?.activeUsernames?.firstOrNull()?.takeIf { it.isNotBlank() },
+            photoFileId = photoFile?.id,
+            photoPath = requestFile(photoFile),
         )
     }
 

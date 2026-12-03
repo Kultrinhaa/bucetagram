@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.ui.chats
 
+import android.media.MediaPlayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -42,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +60,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -68,8 +72,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,9 +89,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -251,7 +260,15 @@ private fun ChatAvatar(chat: ChatSummary) {
         },
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (chat.isGroup) {
+            val photoPath = chat.photoPath
+            if (photoPath != null) {
+                AsyncImage(
+                    model = File(photoPath),
+                    contentDescription = stringResource(R.string.cd_avatar),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else if (chat.isGroup) {
                 Icon(
                     painter = painterResource(R.drawable.ic_group),
                     contentDescription = null,
@@ -496,11 +513,16 @@ private fun MessageBubble(
                     )
                 }
 
-                Text(
-                    text = message.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = contentColor,
-                )
+                when (val media = message.media) {
+                    is ChatMedia.Photo -> PhotoMessage(media = media, contentColor = contentColor)
+                    is ChatMedia.Sticker -> StickerMessage(media = media, contentColor = contentColor)
+                    is ChatMedia.Voice -> VoiceMessage(media = media, contentColor = contentColor)
+                    null -> Text(
+                        text = message.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentColor,
+                    )
+                }
 
                 Row(
                     modifier = Modifier
@@ -536,6 +558,181 @@ private fun MessageBubble(
         }
     }
     }
+}
+
+@Composable
+private fun PhotoMessage(
+    media: ChatMedia.Photo,
+    contentColor: Color,
+) {
+    val ratio = if (media.width > 0 && media.height > 0) {
+        media.width.toFloat() / media.height.toFloat()
+    } else {
+        4f / 3f
+    }
+    val maxWidth = 260.dp
+    val maxHeight = 320.dp
+    var width = maxWidth
+    var height = width / ratio.coerceAtLeast(0.1f)
+    if (height > maxHeight) {
+        height = maxHeight
+        width = height * ratio
+    }
+    height = height.coerceAtLeast(120.dp)
+
+    val photoPath = media.path
+    if (photoPath != null) {
+        AsyncImage(
+            model = File(photoPath),
+            contentDescription = stringResource(R.string.preview_photo),
+            modifier = Modifier
+                .width(width)
+                .height(height)
+                .clip(RoundedCornerShape(12.dp)),
+            contentScale = ContentScale.Crop,
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .width(width)
+                .height(height)
+                .clip(RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = contentColor.copy(alpha = 0.10f),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        color = contentColor.copy(alpha = 0.7f),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+        }
+    }
+    val caption = media.caption
+    if (!caption.isNullOrBlank()) {
+        Spacer(modifier = Modifier.size(4.dp))
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.bodyLarge,
+            color = contentColor,
+        )
+    }
+}
+
+@Composable
+private fun StickerMessage(
+    media: ChatMedia.Sticker,
+    contentColor: Color,
+) {
+    val stickerPath = media.path
+    if (!media.isAnimated && stickerPath != null) {
+        AsyncImage(
+            model = File(stickerPath),
+            contentDescription = stringResource(R.string.preview_sticker),
+            modifier = Modifier
+                .size(160.dp)
+                .clip(RoundedCornerShape(12.dp)),
+            contentScale = ContentScale.Fit,
+        )
+    } else {
+        Text(
+            text = media.emoji.ifBlank { stringResource(R.string.preview_sticker) },
+            style = MaterialTheme.typography.displayMedium,
+            color = contentColor,
+        )
+    }
+}
+
+@Composable
+private fun VoiceMessage(
+    media: ChatMedia.Voice,
+    contentColor: Color,
+) {
+    var player by remember(media.path) { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember(media.path) { mutableStateOf(false) }
+    val currentPlayer by rememberUpdatedState(player)
+
+    DisposableEffect(media.path) {
+        onDispose {
+            currentPlayer?.release()
+        }
+    }
+
+    fun togglePlayback() {
+        val path = media.path ?: return
+        val active = player
+        if (active == null) {
+            val created = MediaPlayer()
+            try {
+                created.setDataSource(path)
+                created.prepare()
+                created.start()
+                created.setOnCompletionListener {
+                    playing = false
+                    it.seekTo(0)
+                }
+                player = created
+                playing = true
+            } catch (_: Exception) {
+                created.release()
+                player = null
+                playing = false
+            }
+        } else if (active.isPlaying) {
+            active.pause()
+            playing = false
+        } else {
+            active.start()
+            playing = true
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        IconButton(
+            onClick = { togglePlayback() },
+            enabled = media.path != null,
+        ) {
+            Icon(
+                painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                contentDescription = null,
+                tint = contentColor,
+            )
+        }
+        Column {
+            Text(
+                text = formatDuration(media.duration),
+                style = MaterialTheme.typography.bodyLarge,
+                color = contentColor,
+            )
+            Text(
+                text = stringResource(R.string.preview_voice),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.7f),
+            )
+        }
+    }
+    val caption = media.caption
+    if (!caption.isNullOrBlank()) {
+        Spacer(modifier = Modifier.size(4.dp))
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.bodyLarge,
+            color = contentColor,
+        )
+    }
+}
+
+private fun formatDuration(seconds: Int): String {
+    val safeSeconds = seconds.coerceAtLeast(0)
+    return "%d:%02d".format(safeSeconds / 60, safeSeconds % 60)
 }
 
 @Composable

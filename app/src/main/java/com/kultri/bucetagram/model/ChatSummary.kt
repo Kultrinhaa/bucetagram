@@ -10,6 +10,8 @@ data class ChatSummary(
     val memberCount: Int = 0,
     val lastMessageDate: Int = 0,
     val online: Boolean = false,
+    val photoFileId: Int? = null,
+    val photoPath: String? = null,
 ) {
     val initial: String
         get() = title.trim().take(1).uppercase().ifBlank { "?" }

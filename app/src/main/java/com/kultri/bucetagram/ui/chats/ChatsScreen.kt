@@ -22,14 +22,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.ui.components.EmptyState
+import java.io.File
 
 @Composable
 fun ChatsScreen(
@@ -80,7 +83,15 @@ private fun ChatRow(
             },
         ) {
             Box(contentAlignment = Alignment.Center) {
-                if (chat.isGroup) {
+                val photoPath = chat.photoPath
+                if (photoPath != null) {
+                    AsyncImage(
+                        model = File(photoPath),
+                        contentDescription = stringResource(R.string.cd_avatar),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else if (chat.isGroup) {
                     Icon(
                         painter = painterResource(R.drawable.ic_group),
                         contentDescription = null,

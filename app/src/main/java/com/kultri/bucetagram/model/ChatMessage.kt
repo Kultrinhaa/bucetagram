@@ -11,4 +11,5 @@ data class ChatMessage(
     val read: Boolean,
     val replyToSender: String? = null,
     val replyToText: String? = null,
+    val media: ChatMedia? = null,
 )

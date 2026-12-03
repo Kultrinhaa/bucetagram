@@ -31,7 +31,19 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Check Telegram credentials
+        env:
+          BUCETAGRAM_API_ID: ${{ secrets.BUCETAGRAM_API_ID }}
+          BUCETAGRAM_API_HASH: ${{ secrets.BUCETAGRAM_API_HASH }}
+        run: |
+          if [ -z "$BUCETAGRAM_API_ID" ] || [ -z "$BUCETAGRAM_API_HASH" ]; then
+            echo "::warning::Telegram API credentials are not set; BuildConfig values will be empty."
+          fi
+
       - name: Build debug APK
+        env:
+          BUCETAGRAM_API_ID: ${{ secrets.BUCETAGRAM_API_ID }}
+          BUCETAGRAM_API_HASH: ${{ secrets.BUCETAGRAM_API_HASH }}
         run: gradle :app:assembleDebug --stacktrace
 
       - name: Upload APK

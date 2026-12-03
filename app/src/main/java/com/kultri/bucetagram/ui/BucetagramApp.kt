@@ -47,10 +47,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.UserNameFormat
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.chats.ChatsScreen
+import com.kultri.bucetagram.ui.connection.rememberConnectionStatus
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
@@ -74,6 +76,7 @@ private enum class AppSection(
 fun BucetagramApp(
     currentUser: UserProfile? = null,
     headerMode: HeaderTitleMode = HeaderTitleMode.Brand,
+    connectionStatus: ConnectionStatus = rememberConnectionStatus(),
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -107,6 +110,7 @@ fun BucetagramApp(
                     section = section,
                     currentUser = currentUser,
                     headerMode = headerMode,
+                    connectionStatus = connectionStatus,
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                 )
             },
@@ -144,10 +148,16 @@ private fun BucetagramTopBar(
     section: AppSection,
     currentUser: UserProfile?,
     headerMode: HeaderTitleMode,
+    connectionStatus: ConnectionStatus,
     onOpenDrawer: () -> Unit,
 ) {
     val sectionTitle = stringResource(section.titleRes)
-    val primaryTitle: String? = when (headerMode) {
+    val connectionTitle: String? = when (connectionStatus) {
+        ConnectionStatus.Loading -> stringResource(R.string.state_loading)
+        ConnectionStatus.Connecting -> stringResource(R.string.state_connecting)
+        ConnectionStatus.Ready -> null
+    }
+    val primaryTitle: String? = connectionTitle ?: when (headerMode) {
         HeaderTitleMode.Brand -> stringResource(R.string.app_name)
         HeaderTitleMode.SectionOnly -> null
         is HeaderTitleMode.UserName -> currentUser?.let { profile ->
@@ -217,29 +227,39 @@ private fun DrawerHeader(profile: UserProfile?) {
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = profile?.initial ?: "?",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+                if (profile != null) {
+                    Text(
+                        text = profile.initial,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = profile?.displayName ?: stringResource(R.string.state_loading),
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val username = profile?.username
-        if (username != null && username.isNotBlank()) {
+        if (profile != null) {
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "@$username",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = profile.displayName,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val username = profile.username
+            if (username != null && username.isNotBlank()) {
+                Text(
+                    text = "@$username",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

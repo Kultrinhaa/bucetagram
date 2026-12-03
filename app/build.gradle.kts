@@ -6,6 +6,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val telegramApiId: String = providers.environmentVariable("BUCETAGRAM_API_ID").orNull.orEmpty()
+val telegramApiHash: String = providers.environmentVariable("BUCETAGRAM_API_HASH").orNull.orEmpty()
+
 android {
     namespace = "com.kultri.bucetagram"
     compileSdk = 35
@@ -16,6 +19,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.ifBlank { "0" })
+        buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
     }
 
     buildTypes {
@@ -35,6 +41,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

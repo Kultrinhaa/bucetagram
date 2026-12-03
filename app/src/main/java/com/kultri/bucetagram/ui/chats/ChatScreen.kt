@@ -155,6 +155,9 @@ fun ChatScreen(
     }
 
     Scaffold(
+        modifier = Modifier.windowInsetsPadding(
+            WindowInsets.ime.union(WindowInsets.navigationBars),
+        ),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { ChatTopBar(chat = chat, onBack = onBack) },
         bottomBar = {
@@ -607,9 +610,7 @@ private fun MessageComposer(
         tonalElevation = 3.dp,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             AnimatedVisibility(
                 visible = replyingTo != null,

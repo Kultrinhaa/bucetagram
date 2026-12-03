@@ -5,11 +5,13 @@ import android.os.Build
 import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.Constants
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.model.ActiveSession
 import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import java.io.File
 import java.text.SimpleDateFormat
@@ -70,6 +72,33 @@ class TdlibService private constructor(context: Context) {
 
     private val _connectionStatus = MutableStateFlow(ConnectionStatus.Loading)
     val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
+
+    private val _sessions = MutableStateFlow<List<ActiveSession>>(emptyList())
+    val sessions: StateFlow<List<ActiveSession>> = _sessions.asStateFlow()
+
+    private val _sessionsLoading = MutableStateFlow(false)
+    val sessionsLoading: StateFlow<Boolean> = _sessionsLoading.asStateFlow()
+
+    private val _storage = MutableStateFlow<StorageInfo?>(null)
+    val storage: StateFlow<StorageInfo?> = _storage.asStateFlow()
+
+    private val _storageLoading = MutableStateFlow(false)
+    val storageLoading: StateFlow<Boolean> = _storageLoading.asStateFlow()
+
+    private val _tdlibVersion = MutableStateFlow("")
+    val tdlibVersion: StateFlow<String> = _tdlibVersion.asStateFlow()
+
+    private val _twoStepEnabled = MutableStateFlow<Boolean?>(null)
+    val twoStepEnabled: StateFlow<Boolean?> = _twoStepEnabled.asStateFlow()
+
+    private val _settingsBusy = MutableStateFlow(false)
+    val settingsBusy: StateFlow<Boolean> = _settingsBusy.asStateFlow()
+
+    private val _settingsMessage = MutableStateFlow<String?>(null)
+    val settingsMessage: StateFlow<String?> = _settingsMessage.asStateFlow()
+
+    private val _settingsError = MutableStateFlow<String?>(null)
+    val settingsError: StateFlow<String?> = _settingsError.asStateFlow()
 
     init {
         Client.setLogMessageHandler(1) { _, _ -> }
@@ -225,6 +254,202 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun clearSettingsFeedback() {
+        _settingsMessage.value = null
+        _settingsError.value = null
+    }
+
+    fun updateName(firstName: String, lastName: String) {
+        val first = firstName.trim()
+        val last = lastName.trim()
+        if (first.isEmpty()) {
+            _settingsError.value = appContext.getString(R.string.profile_name_required)
+            return
+        }
+        val current = _profile.value
+        if (current != null && first == current.firstName && last == current.lastName) {
+            return
+        }
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.SetName(first, last),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _settingsMessage.value = appContext.getString(R.string.profile_saved)
+                loadProfile()
+            }
+        }
+    }
+
+    fun updateUsername(username: String) {
+        val value = username.trim().removePrefix("@")
+        if (value == _profile.value?.username.orEmpty()) {
+            return
+        }
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.SetUsername(value),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _profile.update { it?.copy(username = value.takeIf { text -> text.isNotBlank() }) }
+                _settingsMessage.value = appContext.getString(R.string.profile_saved)
+                loadProfile()
+            }
+        }
+    }
+
+    fun updateBio(bio: String) {
+        val value = bio.trim()
+        if (value == _profile.value?.bio.orEmpty()) {
+            return
+        }
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.SetBio(value),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _profile.update { it?.copy(bio = value.takeIf { text -> text.isNotBlank() }) }
+                _settingsMessage.value = appContext.getString(R.string.profile_saved)
+                loadProfile()
+            }
+        }
+    }
+
+    fun loadSessions() {
+        scope.launch {
+            _sessionsLoading.value = true
+            send(
+                TdApi.GetActiveSessions(),
+                onError = { error ->
+                    _sessionsLoading.value = false
+                    _settingsError.value = mapError(error)
+                },
+            ) { sessions ->
+                _sessions.value = sessions.sessions
+                    .sortedWith(
+                        compareByDescending<TdApi.Session> { it.isCurrent }
+                            .thenByDescending { it.lastActiveDate },
+                    )
+                    .map(::toActiveSession)
+                _sessionsLoading.value = false
+            }
+        }
+    }
+
+    fun terminateSession(sessionId: Long) {
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.TerminateSession(sessionId),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _settingsMessage.value = appContext.getString(R.string.devices_terminated)
+                loadSessions()
+            }
+        }
+    }
+
+    fun terminateOtherSessions() {
+        val targets = _sessions.value.filterNot { it.isCurrent }
+        if (targets.isEmpty()) {
+            return
+        }
+        scope.launch {
+            _settingsBusy.value = true
+            var failed = false
+            fun terminateNext(index: Int) {
+                if (index >= targets.size) {
+                    _settingsBusy.value = false
+                    if (failed) {
+                        _settingsError.value = appContext.getString(R.string.devices_terminate_failed)
+                    } else {
+                        _settingsMessage.value = appContext.getString(R.string.devices_terminated_all)
+                    }
+                    loadSessions()
+                    return
+                }
+                send(
+                    TdApi.TerminateSession(targets[index].id),
+                    onError = {
+                        failed = true
+                        terminateNext(index + 1)
+                    },
+                ) {
+                    terminateNext(index + 1)
+                }
+            }
+            terminateNext(0)
+        }
+    }
+
+    fun loadStorage() {
+        scope.launch {
+            _storageLoading.value = true
+            send(
+                TdApi.GetStorageStatistics(20),
+                onError = { error ->
+                    _storageLoading.value = false
+                    _settingsError.value = mapError(error)
+                },
+            ) { statistics ->
+                _storage.value = StorageInfo(
+                    sizeBytes = statistics.size,
+                    fileCount = statistics.count,
+                )
+                _storageLoading.value = false
+            }
+        }
+    }
+
+    fun clearCache() {
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.OptimizeStorage(
+                    0L,
+                    -1,
+                    -1,
+                    0,
+                    emptyArray<TdApi.FileType>(),
+                    longArrayOf(),
+                    longArrayOf(),
+                    false,
+                    20,
+                ),
+                onError = ::finishSettingsError,
+            ) { statistics ->
+                filePaths.clear()
+                downloadingFiles.clear()
+                clearMessageMediaPaths()
+                _storage.value = StorageInfo(
+                    sizeBytes = statistics.size,
+                    fileCount = statistics.count,
+                )
+                _settingsBusy.value = false
+                _settingsMessage.value = appContext.getString(R.string.data_cache_cleared)
+                loadStorage()
+            }
+        }
+    }
+
+    fun loadPrivacyState() {
+        scope.launch {
+            send(
+                TdApi.GetPasswordState(),
+                onError = {},
+            ) { state ->
+                _twoStepEnabled.value = state.hasPassword
+            }
+        }
+    }
+
     private fun handleUpdate(update: TdApi.Object) {
         when (update) {
             is TdApi.UpdateAuthorizationState -> handleAuthorization(update.authorizationState)
@@ -375,8 +600,28 @@ class TdlibService private constructor(context: Context) {
     private fun loadProfile() {
         send(TdApi.GetMe()) { user ->
             currentUserId = user.id
-            _profile.value = toProfile(user)
+            _profile.update { current -> toProfile(user).copy(bio = current?.bio) }
             cacheUserName(user)
+            send(
+                TdApi.GetUserFullInfo(user.id),
+                onError = {},
+            ) { info ->
+                _profile.update { current ->
+                    current?.copy(bio = info.bio?.text?.takeIf { it.isNotBlank() })
+                }
+            }
+        }
+        loadTdlibVersion()
+    }
+
+    private fun loadTdlibVersion() {
+        send(
+            TdApi.GetOption("version"),
+            onError = {},
+        ) { option ->
+            if (option is TdApi.OptionValueString) {
+                _tdlibVersion.value = option.value
+            }
         }
     }
 
@@ -532,7 +777,7 @@ class TdlibService private constructor(context: Context) {
             }
         }
         if (user.id == currentUserId) {
-            _profile.value = toProfile(user)
+            _profile.update { current -> toProfile(user).copy(bio = current?.bio) }
         }
     }
 
@@ -601,6 +846,15 @@ class TdlibService private constructor(context: Context) {
         _messages.value = emptyMap()
         _connectionStatus.value = ConnectionStatus.Loading
         _authState.value = AuthState.Starting
+        _sessions.value = emptyList()
+        _sessionsLoading.value = false
+        _storage.value = null
+        _storageLoading.value = false
+        _tdlibVersion.value = ""
+        _twoStepEnabled.value = null
+        _settingsBusy.value = false
+        _settingsMessage.value = null
+        _settingsError.value = null
     }
 
     private fun requestChatDetails(chatId: Long) {
@@ -701,10 +955,47 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
-    private fun ChatMedia.withPath(path: String): ChatMedia = when (this) {
+    private fun ChatMedia.withPath(path: String?): ChatMedia = when (this) {
         is ChatMedia.Photo -> copy(path = path)
         is ChatMedia.Sticker -> copy(path = path)
         is ChatMedia.Voice -> copy(path = path)
+    }
+
+    private fun clearMessageMediaPaths() {
+        _messages.update { allMessages ->
+            allMessages.mapValues { (_, messages) ->
+                messages.map { message ->
+                    val media = message.media
+                    if (media != null && media.path != null && media !is ChatMedia.Sticker) {
+                        message.copy(media = media.withPath(null))
+                    } else {
+                        message
+                    }
+                }
+            }
+        }
+    }
+
+    private fun toActiveSession(session: TdApi.Session): ActiveSession {
+        val device = listOf(session.deviceModel, session.platform)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+            .ifBlank { session.applicationName.ifBlank { appContext.getString(R.string.devices_unknown) } }
+        val subtitle = listOf(session.applicationName, session.applicationVersion)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { appContext.getString(R.string.devices_unknown) }
+        val location = session.location.ifBlank { session.ipAddress }.ifBlank {
+            appContext.getString(R.string.devices_location_unknown)
+        }
+        return ActiveSession(
+            id = session.id,
+            title = device,
+            subtitle = subtitle,
+            location = location,
+            lastActive = if (session.isCurrent) "" else formatTime(session.lastActiveDate),
+            isCurrent = session.isCurrent,
+        )
     }
 
     private fun mediaFor(content: TdApi.MessageContent?): ChatMedia? {
@@ -791,6 +1082,10 @@ class TdlibService private constructor(context: Context) {
         return UserProfile(
             displayName = displayName(user),
             username = user.usernames?.activeUsernames?.firstOrNull()?.takeIf { it.isNotBlank() },
+            firstName = user.firstName,
+            lastName = user.lastName,
+            phoneNumber = user.phoneNumber?.takeIf { it.isNotBlank() },
+            bio = _profile.value?.bio,
             photoFileId = photoFile?.id,
             photoPath = requestFile(photoFile, priority = 1),
         )
@@ -841,7 +1136,20 @@ class TdlibService private constructor(context: Context) {
                 val seconds = message.removePrefix("FLOOD_WAIT_").toIntOrNull() ?: 0
                 appContext.getString(R.string.login_flood_wait, formatWait(seconds))
             }
+            message.startsWith("USERNAME_INVALID") ->
+                appContext.getString(R.string.settings_username_invalid)
+            message.startsWith("USERNAME_OCCUPIED") ->
+                appContext.getString(R.string.settings_username_occupied)
             else -> message
+        }
+    }
+
+    private fun finishSettingsError(error: TdApi.Error) {
+        _settingsBusy.value = false
+        if (error.message.endsWith("_NOT_MODIFIED")) {
+            _settingsMessage.value = appContext.getString(R.string.profile_saved)
+        } else {
+            _settingsError.value = mapError(error)
         }
     }
 

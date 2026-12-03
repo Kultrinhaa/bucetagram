@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
@@ -60,6 +61,7 @@ import com.kultri.bucetagram.ui.chats.ChatsScreen
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
+import com.kultri.bucetagram.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -87,6 +89,9 @@ fun BucetagramApp(
     onSendMessage: (Long, String, Long?) -> Unit,
     onDeleteMessage: (ChatMessage) -> Unit,
     onLogout: () -> Unit,
+    service: TdlibService,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
 ) {
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
 
@@ -180,6 +185,10 @@ fun BucetagramApp(
                         )
                         AppSection.Contacts -> ContactsScreen(modifier = Modifier.padding(innerPadding))
                         AppSection.Settings -> SettingsScreen(
+                            service = service,
+                            currentUser = currentUser,
+                            themeMode = themeMode,
+                            onThemeModeChange = onThemeModeChange,
                             modifier = Modifier.padding(innerPadding),
                             onLogout = onLogout,
                         )

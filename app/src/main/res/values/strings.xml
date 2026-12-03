@@ -34,7 +34,7 @@
     <string name="login_2fa_forgot">Forgot password?</string>
     <string name="login_2fa_recover_email">Recover via email</string>
     <string name="login_credentials_missing">Telegram API credentials are missing in this build.</string>
-    <string name="login_unsupported">This login method is not supported yet.</string>
+    <string name="login_unsupported">This login method is not supported yet...</string>
 
     <!-- Main navigation -->
     <string name="nav_chats">Chats</string>
@@ -160,6 +160,15 @@
     <string name="profile_phone">Phone</string>
     <string name="profile_username">Username</string>
     <string name="profile_bio">Bio</string>
+    <string name="profile_name">Name</string>
+    <string name="profile_first_name">First name</string>
+    <string name="profile_last_name">Last name</string>
+    <string name="profile_add_name">Add name</string>
+    <string name="profile_add_username">Add username</string>
+    <string name="profile_add_bio">Add bio</string>
+    <string name="profile_bio_empty">No bio</string>
+    <string name="profile_phone_empty">No phone number</string>
+    <string name="profile_name_required">First name is required</string>
     <string name="profile_saved">Profile updated</string>
 
     <!-- Settings: root -->
@@ -179,6 +188,9 @@
     <string name="settings_logout">Log out</string>
     <string name="settings_logout_confirm_title">Log out</string>
     <string name="settings_logout_confirm_text">Are you sure you want to log out?</string>
+    <string name="settings_username_invalid">This username is invalid</string>
+    <string name="settings_username_occupied">This username is already taken</string>
+    <string name="settings_open_system_settings">Open system settings</string>
 
     <plurals name="settings_devices_summary">
         <item quantity="one">You are signed in on %1$d device</item>
@@ -195,6 +207,11 @@
     <string name="devices_terminate_confirm_text">This device will be logged out immediately.</string>
     <string name="devices_terminate_all">Terminate all other sessions</string>
     <string name="devices_empty">No other active sessions</string>
+    <string name="devices_unknown">Unknown device</string>
+    <string name="devices_location_unknown">Unknown location</string>
+    <string name="devices_terminated">Session terminated</string>
+    <string name="devices_terminated_all">Other sessions terminated</string>
+    <string name="devices_terminate_failed">Some sessions could not be terminated</string>
 
     <!-- Settings: notifications -->
     <string name="notifications_title">Notifications</string>
@@ -206,6 +223,9 @@
     <string name="notifications_vibration">Vibration</string>
     <string name="notifications_led">LED</string>
     <string name="notifications_exceptions">Exceptions</string>
+    <string name="notifications_enabled">Notifications are enabled</string>
+    <string name="notifications_disabled">Notifications are disabled</string>
+    <string name="notifications_system_description">Notification delivery is controlled by Android. Open the system settings to allow or block notifications for this app.</string>
 
     <!-- Settings: data and storage -->
     <string name="data_title">Data and Storage</string>
@@ -221,6 +241,9 @@
     <string name="data_cache_cleared">Cache cleared</string>
     <string name="data_usage">Data usage</string>
     <string name="data_proxy">Proxy</string>
+    <string name="data_files_count">%1$s files</string>
+    <string name="data_calculating">Calculating…</string>
+    <string name="data_storage_empty">No cached media</string>
 
     <!-- Settings: privacy and security -->
     <string name="privacy_title">Privacy and Security</string>
@@ -237,6 +260,10 @@
     <string name="privacy_everybody">Everybody</string>
     <string name="privacy_my_contacts">My contacts</string>
     <string name="privacy_nobody">Nobody</string>
+    <string name="privacy_two_step_on">On</string>
+    <string name="privacy_two_step_off">Off</string>
+    <string name="privacy_two_step_unknown">Unknown</string>
+    <string name="privacy_description">Privacy options are managed by Telegram. Here you can review your active sessions and two-step verification status.</string>
 
     <!-- Settings: themes and appearance -->
     <string name="themes_title">Themes and Appearance</string>
@@ -257,10 +284,19 @@
     <string name="themes_reduce_motion">Reduce motion</string>
     <string name="themes_performance_mode">Performance mode</string>
     <string name="themes_performance_mode_description">Disables blur and heavy visual effects on slower devices.</string>
+    <string name="themes_description">Choose how the app looks. System default follows your device appearance.</string>
 
     <!-- Language -->
     <string name="language_title">Language</string>
     <string name="language_system">System default</string>
+    <string name="language_current">Current language: %1$s</string>
+    <string name="language_description">Bucetagram follows your system language. Change it in Android settings to use another language.</string>
+
+    <!-- About -->
+    <string name="about_app_version">Bucetagram %1$s</string>
+    <string name="about_tdlib_version">TDLib %1$s</string>
+    <string name="about_description">A small, open-source Telegram client built with Jetpack Compose and TDLib.</string>
+    <string name="about_source_code">Source code</string>
 
     <!-- Permissions -->
     <string name="permission_camera_title">Camera access</string>
@@ -283,6 +319,7 @@
     <string name="action_no_thanks">No, thanks</string>
     <string name="action_continue">Continue</string>
     <string name="action_save">Save</string>
+    <string name="action_refresh">Refresh</string>
     <string name="action_save_and_continue">Save and continue</string>
     <string name="action_delete">Delete</string>
     <string name="action_retry">Retry</string>

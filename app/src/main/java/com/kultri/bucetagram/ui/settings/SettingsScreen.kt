@@ -1,44 +1,1331 @@
 package com.kultri.bucetagram.ui.settings
 
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.data.TdlibService
+import com.kultri.bucetagram.model.ActiveSession
+import com.kultri.bucetagram.model.StorageInfo
+import com.kultri.bucetagram.model.UserProfile
+import com.kultri.bucetagram.ui.theme.ThemeMode
+import java.io.File
+import java.util.Locale
+
+private enum class SettingsRoute {
+    Root,
+    Profile,
+    Devices,
+    Notifications,
+    DataStorage,
+    Privacy,
+    Themes,
+    Language,
+    About,
+}
+
+private enum class ProfileField {
+    Name,
+    Username,
+    Bio,
+}
+
+private data class SettingsItem(
+    val route: SettingsRoute,
+    val titleRes: Int,
+    val iconRes: Int,
+)
 
 private val settingsItems = listOf(
-    R.string.settings_devices,
-    R.string.settings_notifications,
-    R.string.settings_data_storage,
-    R.string.settings_privacy_security,
-    R.string.settings_themes,
-    R.string.settings_language,
-    R.string.settings_about,
-    R.string.settings_logout,
+    SettingsItem(SettingsRoute.Devices, R.string.settings_devices, R.drawable.ic_devices),
+    SettingsItem(SettingsRoute.Notifications, R.string.settings_notifications, R.drawable.ic_notifications),
+    SettingsItem(SettingsRoute.DataStorage, R.string.settings_data_storage, R.drawable.ic_storage),
+    SettingsItem(SettingsRoute.Privacy, R.string.settings_privacy_security, R.drawable.ic_lock),
+    SettingsItem(SettingsRoute.Themes, R.string.settings_themes, R.drawable.ic_palette),
+    SettingsItem(SettingsRoute.Language, R.string.settings_language, R.drawable.ic_language),
+    SettingsItem(SettingsRoute.About, R.string.settings_about, R.drawable.ic_info),
 )
 
 @Composable
 fun SettingsScreen(
+    service: TdlibService,
+    currentUser: UserProfile?,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
     onLogout: () -> Unit = {},
 ) {
-    LazyColumn(modifier = modifier.fillMaxSize()) {
-        items(settingsItems) { titleRes ->
-            ListItem(
-                headlineContent = { Text(text = stringResource(titleRes)) },
-                modifier = Modifier.clickable {
-                    if (titleRes == R.string.settings_logout) {
-                        onLogout()
-                    }
-                },
-            )
-            HorizontalDivider()
+    val profile by service.profile.collectAsState()
+    val sessions by service.sessions.collectAsState()
+    val sessionsLoading by service.sessionsLoading.collectAsState()
+    val storage by service.storage.collectAsState()
+    val storageLoading by service.storageLoading.collectAsState()
+    val tdlibVersion by service.tdlibVersion.collectAsState()
+    val twoStepEnabled by service.twoStepEnabled.collectAsState()
+    val busy by service.settingsBusy.collectAsState()
+    val message by service.settingsMessage.collectAsState()
+    val error by service.settingsError.collectAsState()
+
+    var routeName by rememberSaveable { mutableStateOf(SettingsRoute.Root.name) }
+    val route = SettingsRoute.valueOf(routeName)
+    var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val feedback = error ?: message
+
+    fun openRoute(target: SettingsRoute) {
+        routeName = target.name
+    }
+
+    LaunchedEffect(feedback) {
+        if (feedback != null) {
+            snackbarHostState.showSnackbar(feedback)
+            service.clearSettingsFeedback()
         }
     }
+
+    LaunchedEffect(route) {
+        when (route) {
+            SettingsRoute.Devices -> service.loadSessions()
+            SettingsRoute.DataStorage -> service.loadStorage()
+            SettingsRoute.Privacy -> {
+                service.loadPrivacyState()
+                service.loadSessions()
+            }
+            else -> Unit
+        }
+    }
+
+    BackHandler(enabled = route != SettingsRoute.Root) {
+        openRoute(SettingsRoute.Root)
+        service.clearSettingsFeedback()
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        when (route) {
+            SettingsRoute.Root -> SettingsRoot(
+                profile = profile ?: currentUser,
+                sessionsCount = sessions.size,
+                onProfileClick = { openRoute(SettingsRoute.Profile) },
+                onItemClick = { item -> openRoute(item.route) },
+                onLogoutClick = { showLogoutConfirm = true },
+            )
+
+            SettingsRoute.Profile -> ProfileSettingsScreen(
+                profile = profile ?: currentUser,
+                busy = busy,
+                onBack = { openRoute(SettingsRoute.Root) },
+                onUpdateName = service::updateName,
+                onUpdateUsername = service::updateUsername,
+                onUpdateBio = service::updateBio,
+            )
+
+            SettingsRoute.Devices -> DevicesScreen(
+                sessions = sessions,
+                loading = sessionsLoading,
+                busy = busy,
+                onBack = { openRoute(SettingsRoute.Root) },
+                onRefresh = service::loadSessions,
+                onTerminate = service::terminateSession,
+                onTerminateAll = service::terminateOtherSessions,
+            )
+
+            SettingsRoute.Notifications -> NotificationsScreen(
+                onBack = { openRoute(SettingsRoute.Root) },
+            )
+
+            SettingsRoute.DataStorage -> DataStorageScreen(
+                storage = storage,
+                loading = storageLoading,
+                busy = busy,
+                onBack = { openRoute(SettingsRoute.Root) },
+                onRefresh = service::loadStorage,
+                onClearCache = service::clearCache,
+            )
+
+            SettingsRoute.Privacy -> PrivacyScreen(
+                twoStepEnabled = twoStepEnabled,
+                sessionsCount = sessions.size,
+                onBack = { openRoute(SettingsRoute.Root) },
+                onOpenSessions = { openRoute(SettingsRoute.Devices) },
+            )
+
+            SettingsRoute.Themes -> ThemeSettingsScreen(
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
+                onBack = { openRoute(SettingsRoute.Root) },
+            )
+
+            SettingsRoute.Language -> LanguageSettingsScreen(
+                onBack = { openRoute(SettingsRoute.Root) },
+            )
+
+            SettingsRoute.About -> AboutScreen(
+                tdlibVersion = tdlibVersion,
+                onBack = { openRoute(SettingsRoute.Root) },
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp),
+        )
+    }
+
+    if (showLogoutConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.settings_logout_confirm_title),
+            text = stringResource(R.string.settings_logout_confirm_text),
+            confirmLabel = stringResource(R.string.settings_logout),
+            destructive = true,
+            onConfirm = {
+                showLogoutConfirm = false
+                onLogout()
+            },
+            onDismiss = { showLogoutConfirm = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingsRoot(
+    profile: UserProfile?,
+    sessionsCount: Int,
+    onProfileClick: () -> Unit,
+    onItemClick: (SettingsItem) -> Unit,
+    onLogoutClick: () -> Unit,
+) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item {
+            ProfileHeader(profile = profile, onClick = onProfileClick)
+            HorizontalDivider()
+        }
+        items(settingsItems) { item ->
+            SettingsRow(
+                titleRes = item.titleRes,
+                iconRes = item.iconRes,
+                trailingText = if (item.route == SettingsRoute.Devices && sessionsCount > 0) {
+                    sessionsCount.toString()
+                } else {
+                    null
+                },
+                onClick = { onItemClick(item) },
+            )
+            HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+        }
+        item {
+            SettingsRow(
+                titleRes = R.string.settings_logout,
+                iconRes = R.drawable.ic_logout,
+                destructive = true,
+                onClick = onLogoutClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeader(
+    profile: UserProfile?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProfileAvatar(profile = profile, size = 72.dp)
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = profile?.displayName?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.settings_profile),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                    ?: stringResource(R.string.profile_add_username),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    titleRes: Int,
+    iconRes: Int,
+    onClick: () -> Unit,
+    trailingText: String? = null,
+    destructive: Boolean = false,
+) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = stringResource(titleRes),
+                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        leadingContent = {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (trailingText != null) {
+                    Text(
+                        text = trailingText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                if (!destructive) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@Composable
+private fun ProfileSettingsScreen(
+    profile: UserProfile?,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onUpdateName: (String, String) -> Unit,
+    onUpdateUsername: (String) -> Unit,
+    onUpdateBio: (String) -> Unit,
+) {
+    var field by remember { mutableStateOf<ProfileField?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(title = stringResource(R.string.profile_title), onBack = onBack)
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ProfileAvatar(profile = profile, size = 96.dp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = profile?.displayName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.settings_profile),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    profile?.username?.takeIf { it.isNotBlank() }?.let { username ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "@$username",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            item {
+                ProfileValueRow(
+                    label = stringResource(R.string.profile_name),
+                    value = listOf(profile?.firstName, profile?.lastName)
+                        .filterNotNull()
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                        .ifBlank { stringResource(R.string.profile_add_name) },
+                    onClick = { field = ProfileField.Name },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 20.dp))
+            }
+            item {
+                ProfileValueRow(
+                    label = stringResource(R.string.profile_username),
+                    value = profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                        ?: stringResource(R.string.profile_add_username),
+                    onClick = { field = ProfileField.Username },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 20.dp))
+            }
+            item {
+                ProfileValueRow(
+                    label = stringResource(R.string.profile_bio),
+                    value = profile?.bio?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.profile_add_bio),
+                    onClick = { field = ProfileField.Bio },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 20.dp))
+            }
+            item {
+                ProfileValueRow(
+                    label = stringResource(R.string.profile_phone),
+                    value = profile?.phoneNumber?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.profile_phone_empty),
+                    onClick = null,
+                )
+            }
+        }
+    }
+
+    when (field) {
+        ProfileField.Name -> NameDialog(
+            firstName = profile?.firstName.orEmpty(),
+            lastName = profile?.lastName.orEmpty(),
+            enabled = !busy,
+            onDismiss = { field = null },
+            onSave = { first, last ->
+                onUpdateName(first, last)
+                field = null
+            },
+        )
+        ProfileField.Username -> UsernameDialog(
+            username = profile?.username.orEmpty(),
+            enabled = !busy,
+            onDismiss = { field = null },
+            onSave = { username ->
+                onUpdateUsername(username)
+                field = null
+            },
+        )
+        ProfileField.Bio -> BioDialog(
+            bio = profile?.bio.orEmpty(),
+            enabled = !busy,
+            onDismiss = { field = null },
+            onSave = { bio ->
+                onUpdateBio(bio)
+                field = null
+            },
+        )
+        null -> Unit
+    }
+}
+
+@Composable
+private fun ProfileValueRow(
+    label: String,
+    value: String,
+    onClick: (() -> Unit)?,
+) {
+    val trailing: (@Composable () -> Unit)? = if (onClick != null) {
+        {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else {
+        null
+    }
+    ListItem(
+        headlineContent = { Text(text = label) },
+        supportingContent = {
+            Text(
+                text = value,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = trailing,
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = if (onClick != null) {
+            Modifier.clickable(onClick = onClick)
+        } else {
+            Modifier
+        },
+    )
+}
+
+@Composable
+private fun DevicesScreen(
+    sessions: List<ActiveSession>,
+    loading: Boolean,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onTerminate: (Long) -> Unit,
+    onTerminateAll: () -> Unit,
+) {
+    var pendingSession by remember { mutableStateOf<ActiveSession?>(null) }
+    var showTerminateAll by remember { mutableStateOf(false) }
+    val otherSessions = sessions.filterNot { it.isCurrent }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.devices_title),
+            onBack = onBack,
+            onRefresh = onRefresh,
+        )
+        if (loading && sessions.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        } else if (sessions.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.devices_empty),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(sessions, key = { it.id }) { session ->
+                    SessionRow(
+                        session = session,
+                        busy = busy,
+                        onTerminate = { pendingSession = session },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 20.dp))
+                }
+                if (otherSessions.isNotEmpty()) {
+                    item {
+                        TextButton(
+                            onClick = { showTerminateAll = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            enabled = !busy,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.devices_terminate_all),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val sessionToTerminate = pendingSession
+    if (sessionToTerminate != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.devices_terminate_confirm_title),
+            text = stringResource(R.string.devices_terminate_confirm_text),
+            confirmLabel = stringResource(R.string.devices_terminate),
+            destructive = true,
+            onConfirm = {
+                onTerminate(sessionToTerminate.id)
+                pendingSession = null
+            },
+            onDismiss = { pendingSession = null },
+        )
+    }
+
+    if (showTerminateAll) {
+        ConfirmDialog(
+            title = stringResource(R.string.devices_terminate_all),
+            text = stringResource(R.string.devices_terminate_confirm_text),
+            confirmLabel = stringResource(R.string.devices_terminate_all),
+            destructive = true,
+            onConfirm = {
+                onTerminateAll()
+                showTerminateAll = false
+            },
+            onDismiss = { showTerminateAll = false },
+        )
+    }
+}
+
+@Composable
+private fun SessionRow(
+    session: ActiveSession,
+    busy: Boolean,
+    onTerminate: () -> Unit,
+) {
+    val lastActive = if (!session.isCurrent && session.lastActive.isNotBlank()) {
+        stringResource(R.string.devices_last_active, session.lastActive)
+    } else {
+        ""
+    }
+    val supporting = listOf(session.subtitle, session.location, lastActive)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+    val trailing: (@Composable () -> Unit)? = if (!session.isCurrent) {
+        {
+            TextButton(
+                onClick = onTerminate,
+                enabled = !busy,
+            ) {
+                Text(
+                    text = stringResource(R.string.devices_terminate),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    } else {
+        {
+            Text(
+                text = stringResource(R.string.devices_current),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+
+    ListItem(
+        headlineContent = {
+            Text(
+                text = session.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Column {
+                if (session.isCurrent) {
+                    Text(
+                        text = stringResource(R.string.devices_current),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                if (supporting.isNotBlank()) {
+                    Text(
+                        text = supporting,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        trailingContent = trailing,
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
+}
+
+@Composable
+private fun DataStorageScreen(
+    storage: StorageInfo?,
+    loading: Boolean,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onClearCache: () -> Unit,
+) {
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.data_title),
+            onBack = onBack,
+            onRefresh = onRefresh,
+        )
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = when {
+                            loading && storage == null -> stringResource(R.string.data_calculating)
+                            storage == null -> stringResource(R.string.data_storage_empty)
+                            else -> formatBytes(storage?.sizeBytes ?: 0L)
+                        },
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.data_storage_usage),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val count = storage?.fileCount ?: 0
+                    if (count > 0) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.data_files_count, count.toString()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+                ListItem(
+                    headlineContent = { Text(text = stringResource(R.string.data_clear_cache)) },
+                    supportingContent = { Text(text = stringResource(R.string.data_clear_cache_confirm)) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                Button(
+                    onClick = { showClearConfirm = true },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(text = stringResource(R.string.data_clear_cache))
+                }
+            }
+        }
+    }
+
+    if (showClearConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.data_clear_cache),
+            text = stringResource(R.string.data_clear_cache_confirm),
+            confirmLabel = stringResource(R.string.data_clear_cache),
+            destructive = true,
+            onConfirm = {
+                onClearCache()
+                showClearConfirm = false
+            },
+            onDismiss = { showClearConfirm = false },
+        )
+    }
+}
+
+@Composable
+private fun NotificationsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val enabled = manager.areNotificationsEnabled()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.notifications_title),
+            onBack = onBack,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (enabled) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.errorContainer,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_notifications),
+                    contentDescription = null,
+                    tint = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                text = stringResource(
+                    if (enabled) R.string.notifications_enabled else R.string.notifications_disabled,
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.notifications_system_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(onClick = { openNotificationSettings(context) }) {
+                Text(text = stringResource(R.string.settings_open_system_settings))
+            }
+        }
+    }
+}
+
+private fun openNotificationSettings(context: Context) {
+    runCatching {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        context.startActivity(intent)
+    }
+}
+
+@Composable
+private fun PrivacyScreen(
+    twoStepEnabled: Boolean?,
+    sessionsCount: Int,
+    onBack: () -> Unit,
+    onOpenSessions: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.privacy_title),
+            onBack = onBack,
+        )
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item {
+                Text(
+                    text = stringResource(R.string.privacy_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+            }
+            item {
+                SettingsRow(
+                    titleRes = R.string.privacy_active_sessions,
+                    iconRes = R.drawable.ic_devices,
+                    trailingText = sessionsCount.takeIf { it > 0 }?.toString(),
+                    onClick = onOpenSessions,
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(text = stringResource(R.string.privacy_two_step)) },
+                    supportingContent = {
+                        Text(
+                            text = stringResource(
+                                when (twoStepEnabled) {
+                                    true -> R.string.privacy_two_step_on
+                                    false -> R.string.privacy_two_step_off
+                                    null -> R.string.privacy_two_step_unknown
+                                },
+                            ),
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lock),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSettingsScreen(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.themes_title),
+            onBack = onBack,
+        )
+        Text(
+            text = stringResource(R.string.themes_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+        )
+        ThemeOption(
+            titleRes = R.string.themes_system,
+            selected = themeMode == ThemeMode.System,
+            onClick = { onThemeModeChange(ThemeMode.System) },
+        )
+        ThemeOption(
+            titleRes = R.string.themes_light,
+            selected = themeMode == ThemeMode.Light,
+            onClick = { onThemeModeChange(ThemeMode.Light) },
+        )
+        ThemeOption(
+            titleRes = R.string.themes_dark,
+            selected = themeMode == ThemeMode.Dark,
+            onClick = { onThemeModeChange(ThemeMode.Dark) },
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        ListItem(
+            headlineContent = { Text(text = stringResource(R.string.themes_style)) },
+            supportingContent = { Text(text = stringResource(R.string.themes_style_m3_expressive)) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+}
+
+@Composable
+private fun ThemeOption(
+    titleRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(titleRes),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        RadioButton(selected = selected, onClick = onClick)
+    }
+}
+
+@Composable
+private fun LanguageSettingsScreen(onBack: () -> Unit) {
+    val configuration = LocalConfiguration.current
+    val locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        configuration.locales.get(0)
+    } else {
+        Locale.getDefault()
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.language_title),
+            onBack = onBack,
+        )
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                text = stringResource(R.string.language_current, locale.getDisplayName(locale)),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.language_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutScreen(
+    tdlibVersion: String,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.settings_about),
+            onBack = onBack,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_android_logo),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(52.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.about_app_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (tdlibVersion.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.about_tdlib_version, tdlibVersion),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.about_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        ListItem(
+            headlineContent = { Text(text = stringResource(R.string.about_source_code)) },
+            trailingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_forward),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.clickable {
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/Kultrinhaa/bucetagram"),
+                        ),
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProfileAvatar(
+    profile: UserProfile?,
+    size: Dp,
+) {
+    val photoPath = profile?.photoPath
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (photoPath != null) {
+            AsyncImage(
+                model = File(photoPath),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = profile?.initial ?: "?",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailHeader(
+    title: String,
+    onBack: () -> Unit,
+    onRefresh: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                painter = painterResource(R.drawable.ic_arrow_back),
+                contentDescription = stringResource(R.string.action_back),
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        if (onRefresh != null) {
+            IconButton(onClick = onRefresh) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sync),
+                    contentDescription = stringResource(R.string.action_refresh),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    destructive: Boolean = false,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = { Text(text = text) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = confirmLabel,
+                    color = if (destructive) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun NameDialog(
+    firstName: String,
+    lastName: String,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var first by remember(firstName) { mutableStateOf(firstName) }
+    var last by remember(lastName) { mutableStateOf(lastName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.profile_name)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = first,
+                    onValueChange = { first = it },
+                    label = { Text(text = stringResource(R.string.profile_first_name)) },
+                    singleLine = true,
+                    enabled = enabled,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        keyboardType = KeyboardType.Text,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = last,
+                    onValueChange = { last = it },
+                    label = { Text(text = stringResource(R.string.profile_last_name)) },
+                    singleLine = true,
+                    enabled = enabled,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        keyboardType = KeyboardType.Text,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(first, last) },
+                enabled = enabled,
+            ) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun UsernameDialog(
+    username: String,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var value by remember(username) { mutableStateOf(username) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.profile_username)) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it.filter { char -> char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '_' } },
+                label = { Text(text = stringResource(R.string.profile_username)) },
+                singleLine = true,
+                enabled = enabled,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    keyboardType = KeyboardType.Ascii,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(value) },
+                enabled = enabled,
+            ) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun BioDialog(
+    bio: String,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var value by remember(bio) { mutableStateOf(bio) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.profile_bio)) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                label = { Text(text = stringResource(R.string.profile_bio)) },
+                minLines = 3,
+                maxLines = 5,
+                enabled = enabled,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    keyboardType = KeyboardType.Text,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(value) },
+                enabled = enabled,
+            ) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 1024) {
+        return "$bytes B"
+    }
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes / 1024.0
+    var unitIndex = 0
+    while (value >= 1024 && unitIndex < units.lastIndex) {
+        value /= 1024
+        unitIndex++
+    }
+    return String.format(Locale.getDefault(), "%.1f %s", value, units[unitIndex])
 }

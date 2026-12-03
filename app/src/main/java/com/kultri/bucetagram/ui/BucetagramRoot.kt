@@ -8,9 +8,13 @@ import androidx.compose.ui.platform.LocalContext
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.ui.onboarding.OnboardingFlow
+import com.kultri.bucetagram.ui.theme.ThemeMode
 
 @Composable
-fun BucetagramRoot() {
+fun BucetagramRoot(
+    themeMode: ThemeMode = ThemeMode.System,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+) {
     val context = LocalContext.current
     val service = remember(context) { TdlibService.get(context) }
     val authState by service.authState.collectAsState()
@@ -30,6 +34,9 @@ fun BucetagramRoot() {
             onSendMessage = service::sendMessage,
             onDeleteMessage = service::deleteMessage,
             onLogout = service::logout,
+            service = service,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
         )
     } else {
         OnboardingFlow(

@@ -142,6 +142,7 @@ fun BucetagramApp(
                     ModalDrawerSheet {
                         DrawerHeader(profile = effectiveUser)
                         HorizontalDivider()
+                        Spacer(modifier = Modifier.height(8.dp))
                         AppSection.entries.forEach { item ->
                             NavigationDrawerItem(
                                 label = { Text(text = stringResource(item.titleRes)) },

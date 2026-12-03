@@ -1,0 +1,36 @@
+package com.kultri.bucetagram.ui.theme
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+
+@Composable
+fun BucetagramTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    stylePack: StylePack = LocalStylePack.current,
+    content: @Composable () -> Unit,
+) {
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+
+        else -> stylePack.colorScheme(darkTheme)
+    }
+
+    CompositionLocalProvider(LocalStylePack provides stylePack) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = stylePack.typography(),
+            shapes = stylePack.shapes(),
+            content = content,
+        )
+    }
+}

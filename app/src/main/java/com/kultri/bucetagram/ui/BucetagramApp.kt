@@ -1,5 +1,14 @@
 package com.kultri.bucetagram.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.ConnectionStatus
@@ -92,91 +102,111 @@ fun BucetagramApp(
     val effectiveConnectionStatus = connectionStatusForKey(connectionKey) ?: connectionStatus
 
     var openChatId by rememberSaveable { mutableStateOf<String?>(null) }
-    val openChat = fakeChats.firstOrNull { it.id == openChatId }
-
-    if (openChat != null) {
-        ChatScreen(
-            chat = openChat,
-            onBack = { openChatId = null },
-        )
-        return
-    }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var sectionName by rememberSaveable { mutableStateOf(AppSection.Chats.name) }
     val section = AppSection.valueOf(sectionName)
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = true,
-        drawerContent = {
-            ModalDrawerSheet {
-                DrawerHeader(profile = effectiveUser)
-                HorizontalDivider()
-                AppSection.entries.forEach { item ->
-                    NavigationDrawerItem(
-                        label = { Text(text = stringResource(item.titleRes)) },
-                        selected = section == item,
-                        onClick = {
-                            sectionName = item.name
-                            scope.launch { drawerState.close() }
-                        },
-                        icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                }
+    AnimatedContent(
+        targetState = openChatId,
+        transitionSpec = {
+            val opening = targetState != null
+            val slideSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)
+            val fadeSpec = tween<Float>(durationMillis = 160)
+            if (opening) {
+                (slideInHorizontally(animationSpec = slideSpec) { it } +
+                    fadeIn(animationSpec = fadeSpec)) togetherWith
+                    (slideOutHorizontally(animationSpec = slideSpec) { -it / 3 } +
+                        fadeOut(animationSpec = fadeSpec))
+            } else {
+                (slideInHorizontally(animationSpec = slideSpec) { -it / 3 } +
+                    fadeIn(animationSpec = fadeSpec)) togetherWith
+                    (slideOutHorizontally(animationSpec = slideSpec) { it } +
+                        fadeOut(animationSpec = fadeSpec))
             }
         },
-    ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                BucetagramTopBar(
-                    section = section,
-                    currentUser = effectiveUser,
-                    headerMode = effectiveHeaderMode,
-                    connectionStatus = effectiveConnectionStatus,
-                    onOpenDrawer = { scope.launch { drawerState.open() } },
-                )
-            },
-            floatingActionButton = {
-                if (section == AppSection.Chats) {
-                    FloatingActionButton(onClick = { }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_add),
-                            contentDescription = stringResource(R.string.nav_new_message),
+        label = "chatTransition",
+    ) { chatId ->
+        val chat = chatId?.let { id -> fakeChats.firstOrNull { it.id == id } }
+        if (chat != null) {
+            ChatScreen(
+                chat = chat,
+                onBack = { openChatId = null },
+            )
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = true,
+                drawerContent = {
+                    ModalDrawerSheet {
+                        DrawerHeader(profile = effectiveUser)
+                        HorizontalDivider()
+                        AppSection.entries.forEach { item ->
+                            NavigationDrawerItem(
+                                label = { Text(text = stringResource(item.titleRes)) },
+                                selected = section == item,
+                                onClick = {
+                                    sectionName = item.name
+                                    scope.launch { drawerState.close() }
+                                },
+                                icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
+                                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                            )
+                        }
+                    }
+                },
+            ) {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    topBar = {
+                        BucetagramTopBar(
+                            section = section,
+                            currentUser = effectiveUser,
+                            headerMode = effectiveHeaderMode,
+                            connectionStatus = effectiveConnectionStatus,
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                        )
+                    },
+                    floatingActionButton = {
+                        if (section == AppSection.Chats) {
+                            FloatingActionButton(onClick = { }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_add),
+                                    contentDescription = stringResource(R.string.nav_new_message),
+                                )
+                            }
+                        }
+                    },
+                ) { innerPadding ->
+                    when (section) {
+                        AppSection.Chats -> ChatsScreen(
+                            modifier = Modifier.padding(innerPadding),
+                            onChatClick = { openChatId = it.id },
+                        )
+                        AppSection.Contacts -> ContactsScreen(modifier = Modifier.padding(innerPadding))
+                        AppSection.Settings -> SettingsScreen(
+                            modifier = Modifier.padding(innerPadding),
+                            onLogout = onLogout,
+                        )
+                        AppSection.TestSettings -> TestSettingsScreen(
+                            headerModeKey = headerModeKey,
+                            onHeaderModeKeyChange = { headerModeKey = it },
+                            connectionKey = connectionKey,
+                            onConnectionKeyChange = { connectionKey = it },
+                            sampleUser = sampleUser,
+                            modifier = Modifier.padding(innerPadding),
+                        )
+                        AppSection.Search,
+                        AppSection.Archived,
+                        AppSection.SavedMessages,
+                        AppSection.Help -> EmptyState(
+                            title = stringResource(R.string.placeholder_coming_soon_title),
+                            description = stringResource(R.string.placeholder_coming_soon_description),
+                            modifier = Modifier.padding(innerPadding),
                         )
                     }
                 }
-            },
-        ) { innerPadding ->
-            when (section) {
-                AppSection.Chats -> ChatsScreen(
-                    modifier = Modifier.padding(innerPadding),
-                    onChatClick = { openChatId = it.id },
-                )
-                AppSection.Contacts -> ContactsScreen(modifier = Modifier.padding(innerPadding))
-                AppSection.Settings -> SettingsScreen(
-                    modifier = Modifier.padding(innerPadding),
-                    onLogout = onLogout,
-                )
-                AppSection.TestSettings -> TestSettingsScreen(
-                    headerModeKey = headerModeKey,
-                    onHeaderModeKeyChange = { headerModeKey = it },
-                    connectionKey = connectionKey,
-                    onConnectionKeyChange = { connectionKey = it },
-                    sampleUser = sampleUser,
-                    modifier = Modifier.padding(innerPadding),
-                )
-                AppSection.Search,
-                AppSection.Archived,
-                AppSection.SavedMessages,
-                AppSection.Help -> EmptyState(
-                    title = stringResource(R.string.placeholder_coming_soon_title),
-                    description = stringResource(R.string.placeholder_coming_soon_description),
-                    modifier = Modifier.padding(innerPadding),
-                )
             }
         }
     }

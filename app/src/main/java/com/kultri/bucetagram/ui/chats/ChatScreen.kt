@@ -1,9 +1,20 @@
 package com.kultri.bucetagram.ui.chats
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +24,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -60,8 +70,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -77,6 +89,7 @@ import com.kultri.bucetagram.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val attachmentOptions = listOf(
@@ -90,12 +103,14 @@ private val attachmentOptions = listOf(
     R.string.attach_poll,
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(
     chat: FakeChat,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val backSwipeModifier = rememberBackSwipeModifier(onBack)
 
     val messages = remember(chat.id) {
         mutableStateListOf<FakeMessage>().apply { addAll(chat.messages) }
@@ -157,7 +172,8 @@ fun ChatScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .then(backSwipeModifier),
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -169,19 +185,12 @@ fun ChatScreen(
                 items(messages, key = { it.id }) { message ->
                     MessageBubble(
                         message = message,
+                        modifier = Modifier.animateItem(),
                         onLongPress = { actionMessage = message },
                         onReplySwipe = { replyingTo = it },
                     )
                 }
             }
-
-            BackEdgeGesture(
-                onBack = onBack,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .width(28.dp),
-            )
         }
     }
 
@@ -311,8 +320,67 @@ private fun DateChip() {
 }
 
 @Composable
+private fun rememberBackSwipeModifier(
+    onBack: () -> Unit,
+    startFraction: Float = 0.8f,
+): Modifier {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val thresholdPx = with(density) { 64.dp.toPx() }
+    val currentOnBack by rememberUpdatedState(onBack)
+
+    return Modifier.pointerInput(startFraction, thresholdPx) {
+        val startLimit = size.width * startFraction
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.position.x > startLimit) {
+                return@awaitEachGesture
+            }
+            val startX = down.position.x
+            val startY = down.position.y
+            var tracking = false
+            var crossed = false
+
+            while (true) {
+                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) {
+                    if (tracking && crossed) {
+                        currentOnBack()
+                    }
+                    break
+                }
+
+                val dx = change.position.x - startX
+                val dy = change.position.y - startY
+                if (!tracking) {
+                    if (abs(dx) > viewConfiguration.touchSlop ||
+                        abs(dy) > viewConfiguration.touchSlop
+                    ) {
+                        if (dx > 0f && abs(dx) > abs(dy)) {
+                            tracking = true
+                        } else {
+                            break
+                        }
+                    }
+                }
+
+                if (tracking) {
+                    if (dx >= thresholdPx && !crossed) {
+                        crossed = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    change.consume()
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MessageBubble(
     message: FakeMessage,
+    modifier: Modifier = Modifier,
     onLongPress: (FakeMessage) -> Unit,
     onReplySwipe: (FakeMessage) -> Unit,
 ) {
@@ -338,16 +406,27 @@ private fun MessageBubble(
     val animatedOffset by animateFloatAsState(
         targetValue = if (dragging) dragOffset else 0f,
         animationSpec = if (dragging) {
-            tween(durationMillis = 0)
+            snap()
         } else {
-            tween(durationMillis = 180)
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            )
         },
         label = "messageSwipeOffset",
     )
     val currentOnReplySwipe by rememberUpdatedState(onReplySwipe)
     val replyProgress = (-animatedOffset / thresholdPx).coerceIn(0f, 1f)
+    val replyIconScale by animateFloatAsState(
+        targetValue = if (replyProgress > 0f) 0.6f + 0.4f * replyProgress else 0.6f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "replyIconScale",
+    )
 
-    Box(modifier = Modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth()) {
         Icon(
             painter = painterResource(R.drawable.ic_reply),
             contentDescription = null,
@@ -355,6 +434,7 @@ private fun MessageBubble(
                 .align(Alignment.CenterEnd)
                 .padding(end = 20.dp)
                 .size(24.dp)
+                .scale(replyIconScale)
                 .alpha(replyProgress),
             tint = MaterialTheme.colorScheme.primary,
         )
@@ -490,51 +570,6 @@ private fun MessageBubble(
 }
 
 @Composable
-private fun BackEdgeGesture(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
-    val thresholdPx = with(density) { 48.dp.toPx() }
-    val maxDragPx = with(density) { 160.dp.toPx() }
-    var dragX by remember { mutableFloatStateOf(0f) }
-    var crossed by remember { mutableStateOf(false) }
-    val currentOnBack by rememberUpdatedState(onBack)
-
-    Spacer(
-        modifier = modifier.pointerInput(Unit) {
-            detectHorizontalDragGestures(
-                onDragStart = {
-                    crossed = false
-                },
-                onHorizontalDrag = { change, dragAmount ->
-                    change.consume()
-                    dragX = (dragX + dragAmount).coerceIn(0f, maxDragPx)
-                    val isCrossed = dragX >= thresholdPx
-                    if (isCrossed && !crossed) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                    crossed = isCrossed
-                },
-                onDragEnd = {
-                    val goBack = dragX >= thresholdPx
-                    dragX = 0f
-                    crossed = false
-                    if (goBack) {
-                        currentOnBack()
-                    }
-                },
-                onDragCancel = {
-                    dragX = 0f
-                    crossed = false
-                },
-            )
-        },
-    )
-}
-
-@Composable
 private fun MessageComposer(
     draft: String,
     replyingTo: FakeMessage?,
@@ -544,6 +579,29 @@ private fun MessageComposer(
     onAttach: () -> Unit,
     onCancelReply: () -> Unit,
 ) {
+    var lastReply by remember { mutableStateOf(replyingTo) }
+    var lastReplySender by remember { mutableStateOf(replySender) }
+    LaunchedEffect(replyingTo) {
+        if (replyingTo != null) {
+            lastReply = replyingTo
+        }
+    }
+    LaunchedEffect(replySender) {
+        if (replySender.isNotBlank()) {
+            lastReplySender = replySender
+        }
+    }
+    val visibleReply = replyingTo ?: lastReply
+    val visibleReplySender = if (replyingTo != null) replySender else lastReplySender
+    val sendScale by animateFloatAsState(
+        targetValue = if (draft.isNotBlank()) 1f else 0.82f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "sendScale",
+    )
+
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 3.dp,
@@ -553,34 +611,44 @@ private fun MessageComposer(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
         ) {
-            if (replyingTo != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 4.dp, top = 8.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.chat_reply_to, replySender),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = replyingTo.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = onCancelReply) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.cd_close),
-                        )
+            AnimatedVisibility(
+                visible = replyingTo != null,
+                enter = expandVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                ) + fadeIn(animationSpec = tween(durationMillis = 120)),
+                exit = shrinkVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+            ) {
+                if (visibleReply != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 4.dp, top = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.chat_reply_to, visibleReplySender),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = visibleReply.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = onCancelReply) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.cd_close),
+                            )
+                        }
                     }
                 }
             }
@@ -618,6 +686,7 @@ private fun MessageComposer(
                 FilledIconButton(
                     onClick = onSend,
                     enabled = draft.isNotBlank(),
+                    modifier = Modifier.scale(sendScale),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_send),

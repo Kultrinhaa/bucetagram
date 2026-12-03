@@ -373,5 +373,10 @@
     <string name="test_connection_loading">Loading</string>
     <string name="test_section_sample_user">Sample user</string>
     <string name="test_sample_user_summary">%1$s (@%2$s)</string>
+    <string name="test_section_gestures">Gestures</string>
+    <string name="test_gesture_reply">Swipe a message left to reply</string>
+    <string name="test_gesture_drawer">Swipe from the left edge to open the drawer</string>
+    <string name="test_gesture_back">Swipe from the left edge in a chat to go back</string>
+    <string name="test_gesture_long_press">Long-press a message for actions</string>
 
 </resources>

@@ -127,7 +127,25 @@ fun TestSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            SectionTitle(text = stringResource(R.string.test_section_gestures))
+        }
+        item { GestureHint(R.string.test_gesture_reply) }
+        item { GestureHint(R.string.test_gesture_drawer) }
+        item { GestureHint(R.string.test_gesture_back) }
+        item { GestureHint(R.string.test_gesture_long_press) }
     }
+}
+
+@Composable
+private fun GestureHint(labelRes: Int) {
+    Text(
+        text = stringResource(labelRes),
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

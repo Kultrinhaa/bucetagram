@@ -120,6 +120,7 @@ fun BucetagramApp(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = true,
         drawerContent = {
             ModalDrawerSheet {
                 DrawerHeader(profile = effectiveUser)

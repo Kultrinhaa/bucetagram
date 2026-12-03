@@ -1,7 +1,10 @@
 package com.kultri.bucetagram.ui.chats
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,11 +13,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -50,26 +55,34 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val attachmentOptions = listOf(
     R.string.attach_photo,
@@ -131,37 +144,48 @@ fun ChatScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = { ChatTopBar(chat = chat, onBack = onBack) },
-        bottomBar = {
-            MessageComposer(
-                draft = draft,
-                replyingTo = replyingTo,
-                replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
-                onDraftChange = { draft = it },
-                onSend = sendMessage,
-                onAttach = { showAttachments = true },
-                onCancelReply = { replyingTo = null },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            state = listState,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            item(key = "date") { DateChip() }
-            items(messages, key = { it.id }) { message ->
-                MessageBubble(
-                    message = message,
-                    onLongPress = { actionMessage = message },
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = { ChatTopBar(chat = chat, onBack = onBack) },
+            bottomBar = {
+                MessageComposer(
+                    draft = draft,
+                    replyingTo = replyingTo,
+                    replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
+                    onDraftChange = { draft = it },
+                    onSend = sendMessage,
+                    onAttach = { showAttachments = true },
+                    onCancelReply = { replyingTo = null },
                 )
+            },
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                item(key = "date") { DateChip() }
+                items(messages, key = { it.id }) { message ->
+                    MessageBubble(
+                        message = message,
+                        onLongPress = { actionMessage = message },
+                        onReplySwipe = { replyingTo = it },
+                    )
+                }
             }
         }
+
+        BackEdgeGesture(
+            onBack = onBack,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .width(12.dp),
+        )
     }
 
     if (showAttachments) {
@@ -293,6 +317,7 @@ private fun DateChip() {
 private fun MessageBubble(
     message: FakeMessage,
     onLongPress: (FakeMessage) -> Unit,
+    onReplySwipe: (FakeMessage) -> Unit,
 ) {
     val outgoing = message.outgoing
     val containerColor = if (outgoing) {
@@ -306,16 +331,79 @@ private fun MessageBubble(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
-    ) {
-        Surface(
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val thresholdPx = with(density) { 56.dp.toPx() }
+    val maxDragPx = with(density) { 96.dp.toPx() }
+    var dragOffset by remember(message.id) { mutableFloatStateOf(0f) }
+    var dragging by remember(message.id) { mutableStateOf(false) }
+    var thresholdCrossed by remember(message.id) { mutableStateOf(false) }
+    val animatedOffset by animateFloatAsState(
+        targetValue = if (dragging) dragOffset else 0f,
+        animationSpec = if (dragging) {
+            tween(durationMillis = 0)
+        } else {
+            tween(durationMillis = 180)
+        },
+        label = "messageSwipeOffset",
+    )
+    val currentOnReplySwipe by rememberUpdatedState(onReplySwipe)
+    val replyProgress = (-animatedOffset / thresholdPx).coerceIn(0f, 1f)
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Icon(
+            painter = painterResource(R.drawable.ic_reply),
+            contentDescription = null,
             modifier = Modifier
-                .widthIn(max = 300.dp)
-                .pointerInput(message.id) {
-                    detectTapGestures(onLongPress = { onLongPress(message) })
-                },
+                .align(Alignment.CenterEnd)
+                .padding(end = 20.dp)
+                .size(24.dp)
+                .alpha(replyProgress),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                    .pointerInput(message.id) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                thresholdCrossed = false
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffset = (dragOffset + dragAmount).coerceIn(-maxDragPx, 0f)
+                                val crossed = dragOffset <= -thresholdPx
+                                if (crossed && !thresholdCrossed) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                thresholdCrossed = crossed
+                            },
+                            onDragEnd = {
+                                val shouldReply = dragOffset <= -thresholdPx
+                                dragging = false
+                                dragOffset = 0f
+                                thresholdCrossed = false
+                                if (shouldReply) {
+                                    currentOnReplySwipe(message)
+                                }
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                dragOffset = 0f
+                                thresholdCrossed = false
+                            },
+                        )
+                    }
+                    .pointerInput(message.id) {
+                        detectTapGestures(onLongPress = { onLongPress(message) })
+                    },
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,
@@ -400,6 +488,52 @@ private fun MessageBubble(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun BackEdgeGesture(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val thresholdPx = with(density) { 72.dp.toPx() }
+    val maxDragPx = with(density) { 128.dp.toPx() }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var crossed by remember { mutableStateOf(false) }
+    val currentOnBack by rememberUpdatedState(onBack)
+
+    Spacer(
+        modifier = modifier.pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    crossed = false
+                },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    dragX = (dragX + dragAmount).coerceIn(0f, maxDragPx)
+                    val isCrossed = dragX >= thresholdPx
+                    if (isCrossed && !crossed) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    crossed = isCrossed
+                },
+                onDragEnd = {
+                    val goBack = dragX >= thresholdPx
+                    dragX = 0f
+                    crossed = false
+                    if (goBack) {
+                        currentOnBack()
+                    }
+                },
+                onDragCancel = {
+                    dragX = 0f
+                    crossed = false
+                },
+            )
+        },
+    )
 }
 
 @Composable

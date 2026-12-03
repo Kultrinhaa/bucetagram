@@ -24,12 +24,19 @@ private val settingsItems = listOf(
 )
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    onLogout: () -> Unit = {},
+) {
     LazyColumn(modifier = modifier.fillMaxSize()) {
         items(settingsItems) { titleRes ->
             ListItem(
                 headlineContent = { Text(text = stringResource(titleRes)) },
-                modifier = Modifier.clickable { },
+                modifier = Modifier.clickable {
+                    if (titleRes == R.string.settings_logout) {
+                        onLogout()
+                    }
+                },
             )
             HorizontalDivider()
         }

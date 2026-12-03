@@ -77,6 +77,7 @@ fun BucetagramApp(
     currentUser: UserProfile? = null,
     headerMode: HeaderTitleMode = HeaderTitleMode.Brand,
     connectionStatus: ConnectionStatus = rememberConnectionStatus(),
+    onLogout: () -> Unit = {},
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -105,6 +106,7 @@ fun BucetagramApp(
         },
     ) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 BucetagramTopBar(
                     section = section,
@@ -128,7 +130,10 @@ fun BucetagramApp(
             when (section) {
                 AppSection.Chats -> ChatsScreen(modifier = Modifier.padding(innerPadding))
                 AppSection.Contacts -> ContactsScreen(modifier = Modifier.padding(innerPadding))
-                AppSection.Settings -> SettingsScreen(modifier = Modifier.padding(innerPadding))
+                AppSection.Settings -> SettingsScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    onLogout = onLogout,
+                )
                 AppSection.Search,
                 AppSection.Archived,
                 AppSection.SavedMessages,

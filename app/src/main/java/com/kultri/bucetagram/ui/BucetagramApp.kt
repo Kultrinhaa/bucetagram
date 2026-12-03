@@ -51,7 +51,9 @@ import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.UserNameFormat
 import com.kultri.bucetagram.model.UserProfile
+import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
+import com.kultri.bucetagram.ui.chats.fakeChats
 import com.kultri.bucetagram.ui.connection.rememberConnectionStatus
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
@@ -79,6 +81,17 @@ fun BucetagramApp(
     connectionStatus: ConnectionStatus = rememberConnectionStatus(),
     onLogout: () -> Unit = {},
 ) {
+    var openChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openChat = fakeChats.firstOrNull { it.id == openChatId }
+
+    if (openChat != null) {
+        ChatScreen(
+            chat = openChat,
+            onBack = { openChatId = null },
+        )
+        return
+    }
+
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var sectionName by rememberSaveable { mutableStateOf(AppSection.Chats.name) }
@@ -128,7 +141,10 @@ fun BucetagramApp(
             },
         ) { innerPadding ->
             when (section) {
-                AppSection.Chats -> ChatsScreen(modifier = Modifier.padding(innerPadding))
+                AppSection.Chats -> ChatsScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    onChatClick = { openChatId = it.id },
+                )
                 AppSection.Contacts -> ContactsScreen(modifier = Modifier.padding(innerPadding))
                 AppSection.Settings -> SettingsScreen(
                     modifier = Modifier.padding(innerPadding),

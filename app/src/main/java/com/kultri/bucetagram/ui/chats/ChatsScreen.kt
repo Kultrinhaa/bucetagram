@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.ui.chats
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,37 +25,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private data class FakeChat(
-    val name: String,
-    val lastMessage: String,
-    val time: String,
-    val unread: Int = 0,
-)
-
-private val fakeChats = listOf(
-    FakeChat(name = "Alice", lastMessage = "See you later!", time = "10:42", unread = 2),
-    FakeChat(name = "Bob", lastMessage = "The build passed.", time = "09:15"),
-    FakeChat(name = "Carol", lastMessage = "Sending the files now.", time = "Yesterday", unread = 5),
-    FakeChat(name = "Dave", lastMessage = "Thanks!", time = "Mon"),
-)
-
 @Composable
-fun ChatsScreen(modifier: Modifier = Modifier) {
+fun ChatsScreen(
+    modifier: Modifier = Modifier,
+    onChatClick: (FakeChat) -> Unit = {},
+) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
     ) {
         items(fakeChats) { chat ->
-            ChatRow(chat = chat)
+            ChatRow(
+                chat = chat,
+                onClick = { onChatClick(chat) },
+            )
         }
     }
 }
 
 @Composable
-private fun ChatRow(chat: FakeChat) {
+private fun ChatRow(
+    chat: FakeChat,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

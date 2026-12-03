@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.kultri.bucetagram.data.AppPreferences
+import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.ui.BucetagramRoot
 import com.kultri.bucetagram.ui.theme.BucetagramTheme
 import com.kultri.bucetagram.ui.theme.ThemeMode
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
             var themeMode by remember { mutableStateOf(preferences.themeMode) }
             var headerTitleMode by remember { mutableStateOf(preferences.headerTitleMode) }
             var customHeaderText by remember { mutableStateOf(preferences.customHeaderText) }
+            var headerPosition by remember { mutableStateOf(preferences.headerPosition) }
             val darkTheme = when (themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
@@ -52,6 +54,11 @@ class MainActivity : ComponentActivity() {
                         onCustomHeaderTextChange = { text ->
                             preferences.customHeaderText = text
                             customHeaderText = text
+                        },
+                        headerPosition = headerPosition,
+                        onHeaderPositionChange = { position ->
+                            preferences.headerPosition = position
+                            headerPosition = position
                         },
                     )
                 }

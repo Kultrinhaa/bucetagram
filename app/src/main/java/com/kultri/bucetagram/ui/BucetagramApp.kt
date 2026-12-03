@@ -13,6 +13,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +36,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +59,7 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.UserProfile
@@ -102,6 +106,8 @@ fun BucetagramApp(
     customHeaderText: String,
     onHeaderTitleModeChange: (HeaderTitleMode) -> Unit,
     onCustomHeaderTextChange: (String) -> Unit,
+    headerPosition: HeaderPosition = HeaderPosition.Top,
+    onHeaderPositionChange: (HeaderPosition) -> Unit = {},
 ) {
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
 
@@ -144,6 +150,10 @@ fun BucetagramApp(
                 onAttach = { uri, caption, replyToMessageId ->
                     onSendMedia(chat.id, uri, caption, replyToMessageId)
                 },
+                onEdit = { message, text ->
+                    service.editMessage(message.chatId, message.id, text)
+                },
+                onPinToggle = service::setMessagePinned,
                 onDelete = onDeleteMessage,
                 onBack = { openChatId = null },
             )
@@ -174,14 +184,30 @@ fun BucetagramApp(
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     topBar = {
-                        BucetagramTopBar(
-                            section = section,
-                            currentUser = currentUser,
-                            connectionStatus = connectionStatus,
-                            headerTitleMode = headerTitleMode,
-                            customHeaderText = customHeaderText,
-                            onOpenDrawer = { scope.launch { drawerState.open() } },
-                        )
+                        if (headerPosition == HeaderPosition.Top) {
+                            BucetagramTopBar(
+                                section = section,
+                                currentUser = currentUser,
+                                connectionStatus = connectionStatus,
+                                headerTitleMode = headerTitleMode,
+                                customHeaderText = customHeaderText,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                windowInsets = TopAppBarDefaults.windowInsets,
+                            )
+                        }
+                    },
+                    bottomBar = {
+                        if (headerPosition == HeaderPosition.Bottom) {
+                            BucetagramTopBar(
+                                section = section,
+                                currentUser = currentUser,
+                                connectionStatus = connectionStatus,
+                                headerTitleMode = headerTitleMode,
+                                customHeaderText = customHeaderText,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                windowInsets = WindowInsets.navigationBars,
+                            )
+                        }
                     },
                     floatingActionButton = {
                         if (section == AppSection.Chats) {
@@ -222,6 +248,11 @@ fun BucetagramApp(
                                 chats = chats,
                                 modifier = Modifier.fillMaxSize(),
                                 onChatClick = { openChatId = it.id },
+                                onChatPinToggle = service::setChatPinned,
+                                onChatMarkRead = service::markChatRead,
+                                onChatMarkUnread = service::markChatUnread,
+                                onChatLeave = service::leaveChat,
+                                onChatDelete = service::deleteChat,
                             )
                             AppSection.Contacts -> ContactsScreen(modifier = Modifier.fillMaxSize())
                             AppSection.Settings -> SettingsScreen(
@@ -233,6 +264,8 @@ fun BucetagramApp(
                                 customHeaderText = customHeaderText,
                                 onHeaderTitleModeChange = onHeaderTitleModeChange,
                                 onCustomHeaderTextChange = onCustomHeaderTextChange,
+                                headerPosition = headerPosition,
+                                onHeaderPositionChange = onHeaderPositionChange,
                                 modifier = Modifier.fillMaxSize(),
                                 onLogout = onLogout,
                             )
@@ -261,6 +294,7 @@ private fun BucetagramTopBar(
     headerTitleMode: HeaderTitleMode,
     customHeaderText: String,
     onOpenDrawer: () -> Unit,
+    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
 ) {
     val sectionTitle = stringResource(section.titleRes)
     val brandName = stringResource(R.string.app_name)
@@ -290,6 +324,7 @@ private fun BucetagramTopBar(
     val primaryTitle = connectionTitle ?: headerTitle
 
     TopAppBar(
+        windowInsets = windowInsets,
         title = {
             Column(
                 modifier = Modifier.fillMaxWidth(),

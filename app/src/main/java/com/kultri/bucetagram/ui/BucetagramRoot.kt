@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.AuthState
+import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.ui.onboarding.OnboardingFlow
 import com.kultri.bucetagram.ui.theme.ThemeMode
@@ -19,6 +20,8 @@ fun BucetagramRoot(
     customHeaderText: String = "",
     onHeaderTitleModeChange: (HeaderTitleMode) -> Unit = {},
     onCustomHeaderTextChange: (String) -> Unit = {},
+    headerPosition: HeaderPosition = HeaderPosition.Top,
+    onHeaderPositionChange: (HeaderPosition) -> Unit = {},
 ) {
     val context = LocalContext.current
     val service = remember(context) { TdlibService.get(context) }
@@ -50,6 +53,8 @@ fun BucetagramRoot(
             customHeaderText = customHeaderText,
             onHeaderTitleModeChange = onHeaderTitleModeChange,
             onCustomHeaderTextChange = onCustomHeaderTextChange,
+            headerPosition = headerPosition,
+            onHeaderPositionChange = onHeaderPositionChange,
         )
     } else {
         OnboardingFlow(

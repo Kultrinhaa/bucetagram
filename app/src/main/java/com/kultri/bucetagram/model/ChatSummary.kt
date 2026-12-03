@@ -12,6 +12,12 @@ data class ChatSummary(
     val online: Boolean = false,
     val photoFileId: Int? = null,
     val photoPath: String? = null,
+    val isPinned: Boolean = false,
+    val isMarkedAsUnread: Boolean = false,
+    val order: Long = 0L,
+    val lastMessageId: Long = 0L,
+    val lastMessageOutgoing: Boolean = false,
+    val lastMessageRead: Boolean = false,
 ) {
     val initial: String
         get() = title.trim().take(1).uppercase().ifBlank { "?" }

@@ -14,4 +14,5 @@ data class ChatMessage(
     val media: ChatMedia? = null,
     val senderPhotoFileId: Int? = null,
     val senderPhotoPath: String? = null,
+    val isPinned: Boolean = false,
 )

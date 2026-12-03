@@ -75,6 +75,7 @@ import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ActiveSession
+import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
@@ -112,7 +113,6 @@ private val settingsItems = listOf(
     SettingsItem(SettingsRoute.Notifications, R.string.settings_notifications, R.drawable.ic_notifications),
     SettingsItem(SettingsRoute.DataStorage, R.string.settings_data_storage, R.drawable.ic_storage),
     SettingsItem(SettingsRoute.Privacy, R.string.settings_privacy_security, R.drawable.ic_lock),
-    SettingsItem(SettingsRoute.Customization, R.string.settings_customization, R.drawable.ic_edit),
     SettingsItem(SettingsRoute.Themes, R.string.settings_themes, R.drawable.ic_palette),
     SettingsItem(SettingsRoute.Language, R.string.settings_language, R.drawable.ic_language),
     SettingsItem(SettingsRoute.About, R.string.settings_about, R.drawable.ic_info),
@@ -128,6 +128,8 @@ fun SettingsScreen(
     customHeaderText: String,
     onHeaderTitleModeChange: (HeaderTitleMode) -> Unit,
     onCustomHeaderTextChange: (String) -> Unit,
+    headerPosition: HeaderPosition,
+    onHeaderPositionChange: (HeaderPosition) -> Unit,
     modifier: Modifier = Modifier,
     onLogout: () -> Unit = {},
 ) {
@@ -251,12 +253,15 @@ fun SettingsScreen(
                 customHeaderText = customHeaderText,
                 onHeaderTitleModeChange = onHeaderTitleModeChange,
                 onCustomHeaderTextChange = onCustomHeaderTextChange,
-                onBack = { openRoute(SettingsRoute.Root) },
+                onBack = { openRoute(SettingsRoute.Themes) },
             )
 
             SettingsRoute.Themes -> ThemeSettingsScreen(
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
+                headerPosition = headerPosition,
+                onHeaderPositionChange = onHeaderPositionChange,
+                onOpenCustomization = { openRoute(SettingsRoute.Customization) },
                 onBack = { openRoute(SettingsRoute.Root) },
             )
 
@@ -1013,6 +1018,9 @@ private fun CustomizationScreen(
 private fun ThemeSettingsScreen(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    headerPosition: HeaderPosition,
+    onHeaderPositionChange: (HeaderPosition) -> Unit,
+    onOpenCustomization: () -> Unit,
     onBack: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1020,33 +1028,82 @@ private fun ThemeSettingsScreen(
             title = stringResource(R.string.themes_title),
             onBack = onBack,
         )
-        Text(
-            text = stringResource(R.string.themes_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-        )
-        ThemeOption(
-            titleRes = R.string.themes_system,
-            selected = themeMode == ThemeMode.System,
-            onClick = { onThemeModeChange(ThemeMode.System) },
-        )
-        ThemeOption(
-            titleRes = R.string.themes_light,
-            selected = themeMode == ThemeMode.Light,
-            onClick = { onThemeModeChange(ThemeMode.Light) },
-        )
-        ThemeOption(
-            titleRes = R.string.themes_dark,
-            selected = themeMode == ThemeMode.Dark,
-            onClick = { onThemeModeChange(ThemeMode.Dark) },
-        )
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        ListItem(
-            headlineContent = { Text(text = stringResource(R.string.themes_style)) },
-            supportingContent = { Text(text = stringResource(R.string.themes_style_m3_expressive)) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item {
+                Text(
+                    text = stringResource(R.string.themes_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+            }
+            item {
+                ThemeOption(
+                    titleRes = R.string.themes_system,
+                    selected = themeMode == ThemeMode.System,
+                    onClick = { onThemeModeChange(ThemeMode.System) },
+                )
+            }
+            item {
+                ThemeOption(
+                    titleRes = R.string.themes_light,
+                    selected = themeMode == ThemeMode.Light,
+                    onClick = { onThemeModeChange(ThemeMode.Light) },
+                )
+            }
+            item {
+                ThemeOption(
+                    titleRes = R.string.themes_dark,
+                    selected = themeMode == ThemeMode.Dark,
+                    onClick = { onThemeModeChange(ThemeMode.Dark) },
+                )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(text = stringResource(R.string.themes_style)) },
+                    supportingContent = { Text(text = stringResource(R.string.themes_style_m3_expressive)) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.themes_header_position),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+            item {
+                ThemeOption(
+                    titleRes = R.string.themes_header_position_top,
+                    selected = headerPosition == HeaderPosition.Top,
+                    onClick = { onHeaderPositionChange(HeaderPosition.Top) },
+                )
+            }
+            item {
+                ThemeOption(
+                    titleRes = R.string.themes_header_position_bottom,
+                    selected = headerPosition == HeaderPosition.Bottom,
+                    onClick = { onHeaderPositionChange(HeaderPosition.Bottom) },
+                )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                SettingsRow(
+                    titleRes = R.string.themes_custom_header,
+                    iconRes = R.drawable.ic_edit,
+                    onClick = onOpenCustomization,
+                )
+            }
+        }
     }
 }
 

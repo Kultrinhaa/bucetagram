@@ -314,6 +314,46 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    private fun applyChatPosition(chat: TdApi.Chat, position: TdApi.ChatPosition) {
+        val positions = chat.positions?.toMutableList() ?: mutableListOf()
+        val index = positions.indexOfFirst { it.list.javaClass == position.list.javaClass }
+        if (position.order == 0L) {
+            if (index >= 0) {
+                positions.removeAt(index)
+            }
+        } else if (index >= 0) {
+            positions[index] = position
+        } else {
+            positions.add(position)
+        }
+        chat.positions = positions.toTypedArray()
+        upsertChat(toChatSummary(chat))
+    }
+
+    private fun markMessagesRead(chatId: Long, lastReadMessageId: Long) {
+        _messages.update { allMessages ->
+            val current = allMessages[chatId] ?: return@update allMessages
+            allMessages + (
+                chatId to current.map { message ->
+                    if (message.outgoing && message.id <= lastReadMessageId && !message.read) {
+                        message.copy(read = true)
+                    } else {
+                        message
+                    }
+                }
+                )
+        }
+    }
+
+    private fun removeChat(chatId: Long) {
+        chatCache.remove(chatId)
+        chatTitles.remove(chatId)
+        loadedMessageChats.remove(chatId)
+        loadedChatDetails.remove(chatId)
+        _chats.update { chats -> chats.filterNot { it.id == chatId } }
+        _messages.update { messages -> messages - chatId }
+    }
+
     private fun updateHistoryState(
         chatId: Long,
         transform: (MessageHistoryState) -> MessageHistoryState,
@@ -321,6 +361,93 @@ class TdlibService private constructor(context: Context) {
         _historyStates.update { states ->
             val current = states[chatId] ?: MessageHistoryState()
             states + (chatId to transform(current))
+        }
+    }
+
+    fun editMessage(chatId: Long, messageId: Long, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.EditMessageText(
+                    chatId,
+                    messageId,
+                    null,
+                    TdApi.InputMessageText(
+                        TdApi.FormattedText(trimmed, emptyArray()),
+                        null,
+                        true,
+                    ),
+                ),
+            )
+        }
+    }
+
+    fun setMessagePinned(message: ChatMessage, pinned: Boolean) {
+        scope.launch {
+            if (pinned) {
+                send(
+                    TdApi.PinChatMessage(message.chatId, message.id, true, false),
+                )
+            } else {
+                send(
+                    TdApi.UnpinChatMessage(message.chatId, message.id),
+                )
+            }
+        }
+    }
+
+    fun setChatPinned(chat: ChatSummary, pinned: Boolean) {
+        scope.launch {
+            send(
+                TdApi.ToggleChatIsPinned(TdApi.ChatListMain(), chat.id, pinned),
+            )
+        }
+    }
+
+    fun markChatRead(chat: ChatSummary) {
+        val lastMessageId = chat.lastMessageId
+        if (lastMessageId == 0L) {
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.ViewMessages(chat.id, longArrayOf(lastMessageId), null, true),
+            ) {
+                chatCache[chat.id]?.let { cached ->
+                    cached.unreadCount = 0
+                    cached.isMarkedAsUnread = false
+                    upsertChat(toChatSummary(cached))
+                }
+            }
+        }
+    }
+
+    fun markChatUnread(chat: ChatSummary) {
+        scope.launch {
+            send(
+                TdApi.ToggleChatIsMarkedAsUnread(chat.id, true),
+            )
+        }
+    }
+
+    fun leaveChat(chat: ChatSummary) {
+        scope.launch {
+            send(TdApi.LeaveChat(chat.id)) {
+                removeChat(chat.id)
+            }
+        }
+    }
+
+    fun deleteChat(chat: ChatSummary) {
+        scope.launch {
+            send(
+                TdApi.DeleteChatHistory(chat.id, true, false),
+            ) {
+                removeChat(chat.id)
+            }
         }
     }
 
@@ -744,7 +871,12 @@ class TdlibService private constructor(context: Context) {
             is TdApi.UpdateChatLastMessage -> {
                 val chat = chatCache[update.chatId] ?: return
                 chat.lastMessage = update.lastMessage
+                update.positions?.takeIf { it.isNotEmpty() }?.let { chat.positions = it }
                 upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatPosition -> {
+                val chat = chatCache[update.chatId] ?: return
+                applyChatPosition(chat, update.position)
             }
             is TdApi.UpdateChatTitle -> {
                 val chat = chatCache[update.chatId] ?: return
@@ -755,7 +887,33 @@ class TdlibService private constructor(context: Context) {
             is TdApi.UpdateChatReadInbox -> {
                 val chat = chatCache[update.chatId] ?: return
                 chat.unreadCount = update.unreadCount
+                chat.lastReadInboxMessageId = update.lastReadInboxMessageId
                 upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatReadOutbox -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.lastReadOutboxMessageId = update.lastReadOutboxMessageId
+                markMessagesRead(update.chatId, update.lastReadOutboxMessageId)
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatIsMarkedAsUnread -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.isMarkedAsUnread = update.isMarkedAsUnread
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateMessageIsPinned -> {
+                _messages.update { allMessages ->
+                    val current = allMessages[update.chatId] ?: return@update allMessages
+                    allMessages + (
+                        update.chatId to current.map { message ->
+                            if (message.id == update.messageId) {
+                                message.copy(isPinned = update.isPinned)
+                            } else {
+                                message
+                            }
+                        }
+                        )
+                }
             }
             is TdApi.UpdateNewMessage -> {
                 val message = update.message
@@ -945,12 +1103,17 @@ class TdlibService private constructor(context: Context) {
     private fun upsertChat(summary: ChatSummary) {
         _chats.update { current ->
             (current.filterNot { it.id == summary.id } + summary)
-                .sortedByDescending { it.lastMessageDate }
+                .sortedWith(
+                    compareByDescending<ChatSummary> { it.isPinned }
+                        .thenByDescending { it.order }
+                        .thenByDescending { it.lastMessageDate },
+                )
         }
     }
 
     private fun toChatSummary(chat: TdApi.Chat): ChatSummary {
         val lastMessage = chat.lastMessage
+        val mainPosition = chat.positions?.firstOrNull { it.list is TdApi.ChatListMain }
         val photoFile = chat.photo?.big ?: chat.photo?.small
         val isGroup = when (chat.type) {
             is TdApi.ChatTypeBasicGroup -> true
@@ -968,6 +1131,14 @@ class TdlibService private constructor(context: Context) {
             lastMessageDate = lastMessage?.date ?: 0,
             photoFileId = photoFile?.id,
             photoPath = requestFile(photoFile, priority = 1),
+            isPinned = mainPosition?.isPinned == true,
+            isMarkedAsUnread = chat.isMarkedAsUnread,
+            order = mainPosition?.order ?: 0L,
+            lastMessageId = lastMessage?.id ?: 0L,
+            lastMessageOutgoing = lastMessage?.isOutgoing == true,
+            lastMessageRead = lastMessage?.let {
+                it.isOutgoing && it.id <= chat.lastReadOutboxMessageId
+            } == true,
         )
     }
 
@@ -998,6 +1169,7 @@ class TdlibService private constructor(context: Context) {
             media = mediaFor(message.content),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
+            isPinned = message.isPinned,
         )
     }
 

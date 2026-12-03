@@ -74,6 +74,14 @@
     <string name="chat_action_reply">Reply</string>
     <string name="chat_action_copy">Copy</string>
     <string name="chat_action_delete">Delete</string>
+    <string name="chat_action_edit">Edit</string>
+    <string name="chat_action_pin">Pin</string>
+    <string name="chat_action_unpin">Unpin</string>
+    <string name="chat_scroll_to_bottom">Scroll to bottom</string>
+    <string name="chat_list_mark_read">Mark as read</string>
+    <string name="chat_list_mark_unread">Mark as unread</string>
+    <string name="chat_list_leave">Leave chat</string>
+    <string name="chat_list_delete">Delete chat</string>
     <string name="chat_reply_to">Reply to %1$s</string>
     <string name="chat_load_older">Load older messages</string>
     <string name="chat_history_start">Beginning of conversation</string>
@@ -105,7 +113,6 @@
     <string name="settings_notifications">Notifications</string>
     <string name="settings_data_storage">Data and Storage</string>
     <string name="settings_privacy_security">Privacy and Security</string>
-    <string name="settings_customization">Customization</string>
     <string name="settings_themes">Themes and Appearance</string>
     <string name="settings_language">Language</string>
     <string name="settings_about">About</string>
@@ -176,6 +183,10 @@
     <string name="themes_style">Interface style</string>
     <string name="themes_style_m3_expressive" translatable="false">Material 3 Expressive</string>
     <string name="themes_description">Choose how the app looks. System default follows your device appearance.</string>
+    <string name="themes_header_position">Header position</string>
+    <string name="themes_header_position_top">Top</string>
+    <string name="themes_header_position_bottom">Bottom</string>
+    <string name="themes_custom_header">Custom header</string>
 
     <!-- Language -->
     <string name="language_title">Language</string>

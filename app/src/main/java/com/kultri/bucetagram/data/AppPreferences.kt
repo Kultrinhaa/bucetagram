@@ -1,6 +1,7 @@
 package com.kultri.bucetagram.data
 
 import android.content.Context
+import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.ui.theme.ThemeMode
 
@@ -34,9 +35,21 @@ class AppPreferences(context: Context) {
             preferences.edit().putString(KEY_CUSTOM_HEADER_TEXT, value).apply()
         }
 
+    var headerPosition: HeaderPosition
+        get() = runCatching {
+            HeaderPosition.valueOf(
+                preferences.getString(KEY_HEADER_POSITION, HeaderPosition.Top.name)
+                    ?: HeaderPosition.Top.name,
+            )
+        }.getOrDefault(HeaderPosition.Top)
+        set(value) {
+            preferences.edit().putString(KEY_HEADER_POSITION, value.name).apply()
+        }
+
     private companion object {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_HEADER_TITLE_MODE = "header_title_mode"
         const val KEY_CUSTOM_HEADER_TEXT = "custom_header_text"
+        const val KEY_HEADER_POSITION = "header_position"
     }
 }

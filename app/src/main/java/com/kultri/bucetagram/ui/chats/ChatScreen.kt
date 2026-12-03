@@ -53,15 +53,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,6 +78,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -84,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -115,6 +118,7 @@ import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.MessageHistoryState
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -128,6 +132,8 @@ fun ChatScreen(
     onLoadOlder: () -> Unit,
     onSend: (String, Long?) -> Unit,
     onAttach: (Uri, String?, Long?) -> Unit,
+    onEdit: (ChatMessage, String) -> Unit,
+    onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -144,8 +150,9 @@ fun ChatScreen(
             replyingTo = null
         }
     }
-    var actionMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val youLabel = stringResource(R.string.chats_you)
 
@@ -244,29 +251,49 @@ fun ChatScreen(
                         chat = chat,
                         message = message,
                         modifier = Modifier.animateItem(),
-                        onLongPress = { actionMessage = message },
                         onReplySwipe = { replyingTo = it },
+                        onReply = { replyingTo = it },
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(it.text))
+                        },
+                        onEdit = { editingMessage = it },
+                        onPinToggle = onPinToggle,
+                        onDelete = onDelete,
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = !isAtBottom && messages.isNotEmpty(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+                enter = fadeIn(animationSpec = tween(120)),
+                exit = fadeOut(animationSpec = tween(120)),
+            ) {
+                FilledIconButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            listState.animateScrollToItem(messages.size)
+                        }
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_forward),
+                        contentDescription = stringResource(R.string.chat_scroll_to_bottom),
+                        modifier = Modifier.rotate(90f),
                     )
                 }
             }
         }
     }
 
-    actionMessage?.let { message ->
-        MessageActionsSheet(
+    editingMessage?.let { message ->
+        EditMessageDialog(
             message = message,
-            onDismiss = { actionMessage = null },
-            onReply = {
-                replyingTo = message
-                actionMessage = null
-            },
-            onCopy = {
-                clipboard.setText(AnnotatedString(message.text))
-                actionMessage = null
-            },
-            onDelete = {
-                onDelete(message)
-                actionMessage = null
+            onDismiss = { editingMessage = null },
+            onSave = { text ->
+                onEdit(message, text)
+                editingMessage = null
             },
         )
     }
@@ -453,9 +480,14 @@ private fun MessageBubble(
     chat: ChatSummary,
     message: ChatMessage,
     modifier: Modifier = Modifier,
-    onLongPress: (ChatMessage) -> Unit,
     onReplySwipe: (ChatMessage) -> Unit,
+    onReply: (ChatMessage) -> Unit,
+    onCopy: (ChatMessage) -> Unit,
+    onEdit: (ChatMessage) -> Unit,
+    onPinToggle: (ChatMessage, Boolean) -> Unit,
+    onDelete: (ChatMessage) -> Unit,
 ) {
+    var showMenu by remember(message.id) { mutableStateOf(false) }
     val outgoing = message.outgoing
     val containerColor = if (outgoing) {
         MaterialTheme.colorScheme.primaryContainer
@@ -546,7 +578,12 @@ private fun MessageBubble(
                     )
                 }
                 .pointerInput(message.id) {
-                    detectTapGestures(onLongPress = { onLongPress(message) })
+                    detectTapGestures(
+                        onLongPress = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showMenu = true
+                        },
+                    )
                 },
             horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.Bottom,
@@ -555,10 +592,12 @@ private fun MessageBubble(
                 SenderAvatar(message = message)
                 Spacer(modifier = Modifier.width(6.dp))
             }
-            Surface(
+            Box(
                 modifier = Modifier
                     .widthIn(max = 300.dp)
                     .offset { IntOffset(animatedOffset.roundToInt(), 0) },
+            ) {
+            Surface(
                 shape = RoundedCornerShape(
                     topStart = 18.dp,
                     topEnd = 18.dp,
@@ -649,6 +688,63 @@ private fun MessageBubble(
                         }
                     }
                 }
+            }
+            }
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.chat_action_reply)) },
+                    onClick = {
+                        showMenu = false
+                        onReply(message)
+                    },
+                )
+                if (message.text.isNotBlank()) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.chat_action_copy)) },
+                        onClick = {
+                            showMenu = false
+                            onCopy(message)
+                        },
+                    )
+                }
+                if (message.outgoing && message.media == null && message.text.isNotBlank()) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.chat_action_edit)) },
+                        onClick = {
+                            showMenu = false
+                            onEdit(message)
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(
+                                if (message.isPinned) R.string.chat_action_unpin
+                                else R.string.chat_action_pin,
+                            ),
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        onPinToggle(message, !message.isPinned)
+                    },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_action_delete),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        onDelete(message)
+                    },
+                )
             }
         }
     }
@@ -1385,58 +1481,37 @@ private fun MessageComposer(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MessageActionsSheet(
+private fun EditMessageDialog(
     message: ChatMessage,
     onDismiss: () -> Unit,
-    onReply: () -> Unit,
-    onCopy: () -> Unit,
-    onDelete: () -> Unit,
+    onSave: (String) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text(
-            text = message.text,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        HorizontalDivider()
-        ActionRow(
-            label = stringResource(R.string.chat_action_reply),
-            onClick = onReply,
-        )
-        ActionRow(
-            label = stringResource(R.string.chat_action_copy),
-            onClick = onCopy,
-        )
-        ActionRow(
-            label = stringResource(R.string.chat_action_delete),
-            onClick = onDelete,
-            destructive = true,
-        )
-        Spacer(modifier = Modifier.size(16.dp))
-    }
-}
-
-@Composable
-private fun ActionRow(
-    label: String,
-    onClick: () -> Unit,
-    destructive: Boolean = false,
-) {
-    ListItem(
-        headlineContent = {
-            Text(
-                text = label,
-                color = if (destructive) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    Color.Unspecified
-                },
+    var text by remember(message.id) { mutableStateOf(message.text) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.chat_action_edit)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 6,
             )
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(text) },
+                enabled = text.trim().isNotEmpty(),
+            ) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
     )
 }

@@ -55,6 +55,7 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
@@ -85,7 +86,9 @@ fun BucetagramApp(
     connectionStatus: ConnectionStatus,
     chats: List<ChatSummary>,
     messages: Map<Long, List<ChatMessage>>,
+    historyStates: Map<Long, MessageHistoryState>,
     onLoadMessages: (Long) -> Unit,
+    onLoadOlderMessages: (Long) -> Unit,
     onSendMessage: (Long, String, Long?) -> Unit,
     onDeleteMessage: (ChatMessage) -> Unit,
     onLogout: () -> Unit,
@@ -125,7 +128,9 @@ fun BucetagramApp(
             ChatScreen(
                 chat = chat,
                 messages = messages[chat.id].orEmpty(),
+                historyState = historyStates[chat.id] ?: MessageHistoryState(),
                 onLoad = { onLoadMessages(chat.id) },
+                onLoadOlder = { onLoadOlderMessages(chat.id) },
                 onSend = { text, replyToMessageId ->
                     onSendMessage(chat.id, text, replyToMessageId)
                 },
@@ -177,29 +182,53 @@ fun BucetagramApp(
                         }
                     },
                 ) { innerPadding ->
-                    when (section) {
-                        AppSection.Chats -> ChatsScreen(
-                            chats = chats,
-                            modifier = Modifier.padding(innerPadding),
-                            onChatClick = { openChatId = it.id },
-                        )
-                        AppSection.Contacts -> ContactsScreen(modifier = Modifier.padding(innerPadding))
-                        AppSection.Settings -> SettingsScreen(
-                            service = service,
-                            currentUser = currentUser,
-                            themeMode = themeMode,
-                            onThemeModeChange = onThemeModeChange,
-                            modifier = Modifier.padding(innerPadding),
-                            onLogout = onLogout,
-                        )
-                        AppSection.Search,
-                        AppSection.Archived,
-                        AppSection.SavedMessages,
-                        AppSection.Help -> EmptyState(
-                            title = stringResource(R.string.placeholder_coming_soon_title),
-                            description = stringResource(R.string.placeholder_coming_soon_description),
-                            modifier = Modifier.padding(innerPadding),
-                        )
+                    AnimatedContent(
+                        targetState = section,
+                        modifier = Modifier
+                            .padding(innerPadding)
+                            .fillMaxSize(),
+                        transitionSpec = {
+                            val forward = targetState.ordinal > initialState.ordinal
+                            val slideSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)
+                            val fadeSpec = tween<Float>(durationMillis = 160)
+                            if (forward) {
+                                (slideInHorizontally(animationSpec = slideSpec) { it / 4 } +
+                                    fadeIn(animationSpec = fadeSpec)) togetherWith
+                                    (slideOutHorizontally(animationSpec = slideSpec) { -it / 4 } +
+                                        fadeOut(animationSpec = fadeSpec))
+                            } else {
+                                (slideInHorizontally(animationSpec = slideSpec) { -it / 4 } +
+                                    fadeIn(animationSpec = fadeSpec)) togetherWith
+                                    (slideOutHorizontally(animationSpec = slideSpec) { it / 4 } +
+                                        fadeOut(animationSpec = fadeSpec))
+                            }
+                        },
+                        label = "sectionTransition",
+                    ) { currentSection ->
+                        when (currentSection) {
+                            AppSection.Chats -> ChatsScreen(
+                                chats = chats,
+                                modifier = Modifier.fillMaxSize(),
+                                onChatClick = { openChatId = it.id },
+                            )
+                            AppSection.Contacts -> ContactsScreen(modifier = Modifier.fillMaxSize())
+                            AppSection.Settings -> SettingsScreen(
+                                service = service,
+                                currentUser = currentUser,
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange,
+                                modifier = Modifier.fillMaxSize(),
+                                onLogout = onLogout,
+                            )
+                            AppSection.Search,
+                            AppSection.Archived,
+                            AppSection.SavedMessages,
+                            AppSection.Help -> EmptyState(
+                                title = stringResource(R.string.placeholder_coming_soon_title),
+                                description = stringResource(R.string.placeholder_coming_soon_description),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             }

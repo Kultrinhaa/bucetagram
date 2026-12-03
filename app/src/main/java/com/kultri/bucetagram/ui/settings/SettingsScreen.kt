@@ -7,6 +7,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -61,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.BuildConfig
@@ -162,7 +170,28 @@ fun SettingsScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        when (route) {
+        AnimatedContent(
+            targetState = route,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val forward = targetState != SettingsRoute.Root
+                val slideSpec = tween<IntOffset>(durationMillis = 240)
+                val fadeSpec = tween<Float>(durationMillis = 160)
+                if (forward) {
+                    (slideInHorizontally(animationSpec = slideSpec) { it / 3 } +
+                        fadeIn(animationSpec = fadeSpec)) togetherWith
+                        (slideOutHorizontally(animationSpec = slideSpec) { -it / 4 } +
+                            fadeOut(animationSpec = fadeSpec))
+                } else {
+                    (slideInHorizontally(animationSpec = slideSpec) { -it / 4 } +
+                        fadeIn(animationSpec = fadeSpec)) togetherWith
+                        (slideOutHorizontally(animationSpec = slideSpec) { it / 3 } +
+                            fadeOut(animationSpec = fadeSpec))
+                }
+            },
+            label = "settingsTransition",
+        ) { currentRoute ->
+            when (currentRoute) {
             SettingsRoute.Root -> SettingsRoot(
                 profile = profile ?: currentUser,
                 sessionsCount = sessions.size,
@@ -224,6 +253,7 @@ fun SettingsScreen(
                 tdlibVersion = tdlibVersion,
                 onBack = { openRoute(SettingsRoute.Root) },
             )
+            }
         }
 
         SnackbarHost(

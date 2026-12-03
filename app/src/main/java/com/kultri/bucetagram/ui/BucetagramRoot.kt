@@ -22,6 +22,7 @@ fun BucetagramRoot(
     val profile by service.profile.collectAsState()
     val chats by service.chats.collectAsState()
     val messages by service.messages.collectAsState()
+    val historyStates by service.historyStates.collectAsState()
     val connectionStatus by service.connectionStatus.collectAsState()
 
     if (authState is AuthState.Ready) {
@@ -30,7 +31,9 @@ fun BucetagramRoot(
             connectionStatus = connectionStatus,
             chats = chats,
             messages = messages,
+            historyStates = historyStates,
             onLoadMessages = service::loadMessages,
+            onLoadOlderMessages = service::loadOlderMessages,
             onSendMessage = service::sendMessage,
             onDeleteMessage = service::deleteMessage,
             onLogout = service::logout,

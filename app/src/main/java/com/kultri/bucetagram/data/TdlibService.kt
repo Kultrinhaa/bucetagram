@@ -11,6 +11,7 @@ import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import java.io.File
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+
+private const val MESSAGE_PAGE_SIZE = 50
 
 class TdlibService private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -99,6 +102,9 @@ class TdlibService private constructor(context: Context) {
 
     private val _settingsError = MutableStateFlow<String?>(null)
     val settingsError: StateFlow<String?> = _settingsError.asStateFlow()
+
+    private val _historyStates = MutableStateFlow<Map<Long, MessageHistoryState>>(emptyMap())
+    val historyStates: StateFlow<Map<Long, MessageHistoryState>> = _historyStates.asStateFlow()
 
     init {
         Client.setLogMessageHandler(1) { _, _ -> }
@@ -200,14 +206,22 @@ class TdlibService private constructor(context: Context) {
             if (!loadedMessageChats.add(chatId)) {
                 return@launch
             }
+            updateHistoryState(chatId) { it.copy(isLoading = true) }
             send(
-                TdApi.GetChatHistory(chatId, 0, 0, 50, false),
+                TdApi.GetChatHistory(chatId, 0, 0, MESSAGE_PAGE_SIZE, false),
                 onError = {
                     loadedMessageChats.remove(chatId)
+                    updateHistoryState(chatId) { it.copy(isLoading = false) }
                 },
             ) { result ->
                 val loaded = result.messages.map(::toChatMessage).reversed()
                 _messages.update { it + (chatId to loaded) }
+                updateHistoryState(chatId) {
+                    it.copy(
+                        isLoading = false,
+                        hasMore = result.messages.isNotEmpty(),
+                    )
+                }
                 loaded.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
                 result.messages.lastOrNull()?.let { last ->
                     send(
@@ -216,6 +230,54 @@ class TdlibService private constructor(context: Context) {
                     )
                 }
             }
+        }
+    }
+
+    fun loadOlderMessages(chatId: Long) {
+        scope.launch {
+            val state = _historyStates.value[chatId] ?: MessageHistoryState()
+            val oldestId = _messages.value[chatId]?.firstOrNull()?.id ?: 0L
+            if (state.isLoading || !state.hasMore || oldestId == 0L) {
+                return@launch
+            }
+            updateHistoryState(chatId) { it.copy(isLoading = true) }
+            send(
+                TdApi.GetChatHistory(chatId, oldestId, 0, MESSAGE_PAGE_SIZE, false),
+                onError = {
+                    updateHistoryState(chatId) { it.copy(isLoading = false) }
+                },
+            ) { result ->
+                val older = result.messages.map(::toChatMessage).reversed()
+                val existingIds = _messages.value[chatId].orEmpty().mapTo(mutableSetOf()) { it.id }
+                val newMessages = older.filterNot { it.id in existingIds }
+                if (newMessages.isNotEmpty()) {
+                    _messages.update { allMessages ->
+                        val latest = allMessages[chatId].orEmpty()
+                        allMessages + (
+                            chatId to (newMessages + latest)
+                                .distinctBy { it.id }
+                                .sortedBy { it.id }
+                        )
+                    }
+                    newMessages.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
+                }
+                updateHistoryState(chatId) {
+                    it.copy(
+                        isLoading = false,
+                        hasMore = newMessages.isNotEmpty(),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateHistoryState(
+        chatId: Long,
+        transform: (MessageHistoryState) -> MessageHistoryState,
+    ) {
+        _historyStates.update { states ->
+            val current = states[chatId] ?: MessageHistoryState()
+            states + (chatId to transform(current))
         }
     }
 
@@ -855,6 +917,7 @@ class TdlibService private constructor(context: Context) {
         _settingsBusy.value = false
         _settingsMessage.value = null
         _settingsError.value = null
+        _historyStates.value = emptyMap()
     }
 
     private fun requestChatDetails(chatId: Long) {

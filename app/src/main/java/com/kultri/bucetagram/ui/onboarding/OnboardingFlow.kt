@@ -1,6 +1,13 @@
 package com.kultri.bucetagram.ui.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.AuthState
@@ -47,76 +55,97 @@ fun OnboardingFlow(
         showStart = true
     }
 
-    when (authState) {
-        AuthState.Starting -> {
-            if (showStart) {
-                StartScreen(onContinue = { showStart = false })
+    AnimatedContent(
+        targetState = authState to showStart,
+        transitionSpec = {
+            val forward = !targetState.second
+            val slideSpec = tween<IntOffset>(durationMillis = 260)
+            val fadeSpec = tween<Float>(durationMillis = 180)
+            if (forward) {
+                (slideInHorizontally(animationSpec = slideSpec) { it / 3 } +
+                    fadeIn(animationSpec = fadeSpec)) togetherWith
+                    (slideOutHorizontally(animationSpec = slideSpec) { -it / 3 } +
+                        fadeOut(animationSpec = fadeSpec))
             } else {
-                LoginLoadingScreen()
+                (slideInHorizontally(animationSpec = slideSpec) { -it / 3 } +
+                    fadeIn(animationSpec = fadeSpec)) togetherWith
+                    (slideOutHorizontally(animationSpec = slideSpec) { it / 3 } +
+                        fadeOut(animationSpec = fadeSpec))
             }
-        }
+        },
+        label = "onboardingTransition",
+    ) { (state, start) ->
+        when (state) {
+            AuthState.Starting -> {
+                if (start) {
+                    StartScreen(onContinue = { showStart = false })
+                } else {
+                    LoginLoadingScreen()
+                }
+            }
 
-        AuthState.WaitPhone -> {
-            if (showStart) {
-                StartScreen(onContinue = { showStart = false })
-            } else {
-                PhoneLoginScreen(
+            AuthState.WaitPhone -> {
+                if (start) {
+                    StartScreen(onContinue = { showStart = false })
+                } else {
+                    PhoneLoginScreen(
+                        dialCode = dialCode,
+                        phone = phone,
+                        onDialCodeChange = { dialCode = it },
+                        onPhoneChange = { phone = it.filter(Char::isDigit).take(15) },
+                        error = authError,
+                        onContinue = {
+                            code = ""
+                            password = ""
+                            onPhoneSubmit(dialCode, phone)
+                        },
+                        onBack = { showStart = true },
+                    )
+                }
+            }
+
+            is AuthState.WaitCode -> {
+                CodeLoginScreen(
                     dialCode = dialCode,
                     phone = phone,
-                    onDialCodeChange = { dialCode = it },
-                    onPhoneChange = { phone = it.filter(Char::isDigit).take(15) },
+                    code = code,
+                    onCodeChange = { code = it.filter(Char::isDigit).take(state.codeLength) },
+                    codeLength = state.codeLength,
+                    resendTimeout = state.resendTimeout,
+                    sentPhone = state.phoneNumber.ifBlank { dialCode + phone },
                     error = authError,
-                    onContinue = {
-                        code = ""
-                        password = ""
-                        onPhoneSubmit(dialCode, phone)
-                    },
-                    onBack = { showStart = true },
+                    onContinue = { onCodeSubmit(code) },
+                    onResend = onResendCode,
+                    onBack = {},
                 )
             }
-        }
 
-        is AuthState.WaitCode -> {
-            CodeLoginScreen(
-                dialCode = dialCode,
-                phone = phone,
-                code = code,
-                onCodeChange = { code = it.filter(Char::isDigit).take(authState.codeLength) },
-                codeLength = authState.codeLength,
-                resendTimeout = authState.resendTimeout,
-                sentPhone = authState.phoneNumber.ifBlank { dialCode + phone },
-                error = authError,
-                onContinue = { onCodeSubmit(code) },
-                onResend = onResendCode,
-                onBack = {},
-            )
-        }
+            is AuthState.WaitPassword -> {
+                TwoFactorScreen(
+                    password = password,
+                    onPasswordChange = { password = it },
+                    hint = state.hint,
+                    error = authError,
+                    onContinue = { onPasswordSubmit(password) },
+                    onBack = {},
+                )
+            }
 
-        is AuthState.WaitPassword -> {
-            TwoFactorScreen(
-                password = password,
-                onPasswordChange = { password = it },
-                hint = authState.hint,
-                error = authError,
-                onContinue = { onPasswordSubmit(password) },
-                onBack = {},
-            )
-        }
+            AuthState.Ready -> LoginLoadingScreen()
 
-        AuthState.Ready -> LoginLoadingScreen()
+            is AuthState.Unsupported -> {
+                LoginMessageScreen(
+                    message = authError ?: stringResource(R.string.login_unsupported),
+                    onRetry = onRetry,
+                )
+            }
 
-        is AuthState.Unsupported -> {
-            LoginMessageScreen(
-                message = authError ?: stringResource(R.string.login_unsupported),
-                onRetry = onRetry,
-            )
-        }
-
-        AuthState.Closed -> {
-            LoginMessageScreen(
-                message = authError ?: stringResource(R.string.login_unsupported),
-                onRetry = onRetry,
-            )
+            AuthState.Closed -> {
+                LoginMessageScreen(
+                    message = authError ?: stringResource(R.string.login_unsupported),
+                    onRetry = onRetry,
+                )
+            }
         }
     }
 }

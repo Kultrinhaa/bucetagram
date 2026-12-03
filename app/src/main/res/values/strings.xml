@@ -119,6 +119,9 @@
     <string name="chat_edited">edited</string>
     <string name="chat_new_messages">New messages</string>
     <string name="chat_jump_to_date">Jump to date</string>
+    <string name="chat_load_older">Load older messages</string>
+    <string name="chat_history_start">Beginning of conversation</string>
+    <string name="chat_no_messages">No messages yet</string>
 
     <!-- Attachments -->
     <string name="attach_photo">Photo</string>

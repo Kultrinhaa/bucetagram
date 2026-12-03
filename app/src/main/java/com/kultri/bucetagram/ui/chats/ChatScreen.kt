@@ -59,12 +59,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,6 +103,7 @@ import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.model.MessageHistoryState
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -110,7 +113,9 @@ import kotlin.math.roundToInt
 fun ChatScreen(
     chat: ChatSummary,
     messages: List<ChatMessage>,
+    historyState: MessageHistoryState,
     onLoad: () -> Unit,
+    onLoadOlder: () -> Unit,
     onSend: (String, Long?) -> Unit,
     onDelete: (ChatMessage) -> Unit,
     onBack: () -> Unit,
@@ -141,9 +146,40 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
+    var lastNewestId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    val isAtBottom by remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            layoutInfo.totalItemsCount == 0 || lastVisible >= layoutInfo.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(messages) {
+        val newest = messages.lastOrNull()?.id ?: return@LaunchedEffect
+        val previousNewest = lastNewestId
+        if (previousNewest == null) {
+            listState.scrollToItem(messages.size)
+        } else if (newest > previousNewest && isAtBottom) {
             listState.animateScrollToItem(messages.size)
+        }
+        lastNewestId = newest
+    }
+
+    val shouldLoadOlder by remember(messages) {
+        derivedStateOf {
+            messages.isNotEmpty() && listState.firstVisibleItemIndex <= 1
+        }
+    }
+    var autoLoadAllowed by remember(chat.id) { mutableStateOf(true) }
+    LaunchedEffect(listState.firstVisibleItemIndex) {
+        if (listState.firstVisibleItemIndex > 3) {
+            autoLoadAllowed = true
+        }
+    }
+    LaunchedEffect(shouldLoadOlder, historyState.isLoading, historyState.hasMore) {
+        if (shouldLoadOlder && autoLoadAllowed && !historyState.isLoading && historyState.hasMore) {
+            autoLoadAllowed = false
+            onLoadOlder()
         }
     }
 
@@ -176,7 +212,13 @@ fun ChatScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                item(key = "date") { DateChip() }
+                item(key = "history_header") {
+                    HistoryHeader(
+                        hasMessages = messages.isNotEmpty(),
+                        historyState = historyState,
+                        onLoadOlder = onLoadOlder,
+                    )
+                }
                 items(messages, key = { it.id }) { message ->
                     MessageBubble(
                         chat = chat,
@@ -298,18 +340,29 @@ private fun ChatAvatar(chat: ChatSummary) {
 }
 
 @Composable
-private fun DateChip() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
+private fun HistoryHeader(
+    hasMessages: Boolean,
+    historyState: MessageHistoryState,
+    onLoadOlder: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        ) {
-            Text(
-                text = stringResource(R.string.time_today),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        when {
+            historyState.isLoading -> CircularProgressIndicator(modifier = Modifier.size(22.dp))
+            !hasMessages -> Text(
+                text = stringResource(R.string.chat_no_messages),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            historyState.hasMore -> TextButton(onClick = onLoadOlder) {
+                Text(text = stringResource(R.string.chat_load_older))
+            }
+            else -> Text(
+                text = stringResource(R.string.chat_history_start),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

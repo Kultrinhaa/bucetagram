@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -61,7 +60,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,65 +84,44 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatSummary
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-private val attachmentOptions = listOf(
-    R.string.attach_photo,
-    R.string.attach_camera,
-    R.string.attach_video,
-    R.string.attach_file,
-    R.string.attach_audio,
-    R.string.attach_location,
-    R.string.attach_contact,
-    R.string.attach_poll,
-)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(
-    chat: FakeChat,
+    chat: ChatSummary,
+    messages: List<ChatMessage>,
+    onLoad: () -> Unit,
+    onSend: (String, Long?) -> Unit,
+    onDelete: (ChatMessage) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val backSwipeModifier = rememberBackSwipeModifier(onBack)
 
-    val messages = remember(chat.id) {
-        mutableStateListOf<FakeMessage>().apply { addAll(chat.messages) }
-    }
     var draft by rememberSaveable(chat.id) { mutableStateOf("") }
-    var replyingTo by remember { mutableStateOf<FakeMessage?>(null) }
-    var actionMessage by remember { mutableStateOf<FakeMessage?>(null) }
-    var showAttachments by remember { mutableStateOf(false) }
+    var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
+    var actionMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val listState = rememberLazyListState()
-    val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val clipboard = LocalClipboardManager.current
     val youLabel = stringResource(R.string.chats_you)
 
-    fun senderLabel(message: FakeMessage): String =
-        if (message.outgoing) youLabel else message.senderName ?: chat.name
+    fun senderLabel(message: ChatMessage): String =
+        if (message.outgoing) youLabel else message.senderName ?: chat.title
 
-    fun appendOutgoing(text: String) {
-        val reply = replyingTo
-        messages += FakeMessage(
-            id = System.currentTimeMillis(),
-            text = text,
-            time = timeFormatter.format(Date()),
-            outgoing = true,
-            replyToSender = reply?.let { senderLabel(it) },
-            replyToText = reply?.text,
-        )
-        replyingTo = null
+    LaunchedEffect(chat.id) {
+        onLoad()
     }
 
     val sendMessage: () -> Unit = {
         val text = draft.trim()
         if (text.isNotEmpty()) {
-            appendOutgoing(text)
+            onSend(text, replyingTo?.id)
             draft = ""
+            replyingTo = null
         }
     }
 
@@ -167,7 +144,6 @@ fun ChatScreen(
                 replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
                 onDraftChange = { draft = it },
                 onSend = sendMessage,
-                onAttach = { showAttachments = true },
                 onCancelReply = { replyingTo = null },
             )
         },
@@ -197,16 +173,6 @@ fun ChatScreen(
         }
     }
 
-    if (showAttachments) {
-        AttachmentSheet(
-            onDismiss = { showAttachments = false },
-            onSelect = { label ->
-                showAttachments = false
-                appendOutgoing(label)
-            },
-        )
-    }
-
     actionMessage?.let { message ->
         MessageActionsSheet(
             message = message,
@@ -220,7 +186,7 @@ fun ChatScreen(
                 actionMessage = null
             },
             onDelete = {
-                messages.remove(message)
+                onDelete(message)
                 actionMessage = null
             },
         )
@@ -230,7 +196,7 @@ fun ChatScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatTopBar(
-    chat: FakeChat,
+    chat: ChatSummary,
     onBack: () -> Unit,
 ) {
     TopAppBar(
@@ -248,7 +214,7 @@ private fun ChatTopBar(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = chat.name,
+                        text = chat.title,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -274,7 +240,7 @@ private fun ChatTopBar(
 }
 
 @Composable
-private fun ChatAvatar(chat: FakeChat) {
+private fun ChatAvatar(chat: ChatSummary) {
     Surface(
         modifier = Modifier.size(36.dp),
         shape = CircleShape,
@@ -293,7 +259,7 @@ private fun ChatAvatar(chat: FakeChat) {
                 )
             } else {
                 Text(
-                    text = chat.name.take(1),
+                    text = chat.initial,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -382,10 +348,10 @@ private fun rememberBackSwipeModifier(
 
 @Composable
 private fun MessageBubble(
-    message: FakeMessage,
+    message: ChatMessage,
     modifier: Modifier = Modifier,
-    onLongPress: (FakeMessage) -> Unit,
-    onReplySwipe: (FakeMessage) -> Unit,
+    onLongPress: (ChatMessage) -> Unit,
+    onReplySwipe: (ChatMessage) -> Unit,
 ) {
     val outgoing = message.outgoing
     val containerColor = if (outgoing) {
@@ -575,11 +541,10 @@ private fun MessageBubble(
 @Composable
 private fun MessageComposer(
     draft: String,
-    replyingTo: FakeMessage?,
+    replyingTo: ChatMessage?,
     replySender: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
-    onAttach: () -> Unit,
     onCancelReply: () -> Unit,
 ) {
     var lastReply by remember { mutableStateOf(replyingTo) }
@@ -660,12 +625,6 @@ private fun MessageComposer(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                IconButton(onClick = onAttach) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_attach_file),
-                        contentDescription = stringResource(R.string.cd_attach),
-                    )
-                }
                 TextField(
                     value = draft,
                     onValueChange = onDraftChange,
@@ -701,28 +660,8 @@ private fun MessageComposer(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AttachmentSheet(
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
-            items(attachmentOptions) { labelRes ->
-                val label = stringResource(labelRes)
-                ListItem(
-                    headlineContent = { Text(text = label) },
-                    modifier = Modifier.clickable { onSelect(label) },
-                )
-            }
-        }
-        Spacer(modifier = Modifier.size(8.dp))
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun MessageActionsSheet(
-    message: FakeMessage,
+    message: ChatMessage,
     onDismiss: () -> Unit,
     onReply: () -> Unit,
     onCopy: () -> Unit,

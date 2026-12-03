@@ -22,6 +22,10 @@ android {
 
         buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.ifBlank { "0" })
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
+
+        ndk {
+            abiFilters.add("arm64-v8a")
+        }
     }
 
     buildTypes {
@@ -62,5 +66,7 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.core)
+    implementation(files("libs/tdlib-api.jar"))
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     debugImplementation(libs.androidx.ui.tooling)
 }

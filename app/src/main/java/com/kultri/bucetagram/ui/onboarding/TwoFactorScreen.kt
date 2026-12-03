@@ -29,6 +29,8 @@ import com.kultri.bucetagram.R
 fun TwoFactorScreen(
     password: String,
     onPasswordChange: (String) -> Unit,
+    hint: String?,
+    error: String?,
     onContinue: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -50,6 +52,14 @@ fun TwoFactorScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (hint != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(modifier = Modifier.height(24.dp))
         OutlinedTextField(
             value = password,
@@ -65,6 +75,14 @@ fun TwoFactorScreen(
             ),
             keyboardActions = KeyboardActions(onDone = { if (canContinue) onContinue() }),
         )
+        if (error != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         TextButton(
             onClick = { showRecovery = true },
             modifier = Modifier.align(Alignment.End),

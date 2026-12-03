@@ -23,21 +23,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.ui.components.EmptyState
 
 @Composable
 fun ChatsScreen(
+    chats: List<ChatSummary>,
     modifier: Modifier = Modifier,
-    onChatClick: (FakeChat) -> Unit = {},
+    onChatClick: (ChatSummary) -> Unit = {},
 ) {
+    if (chats.isEmpty()) {
+        EmptyState(
+            title = stringResource(R.string.chats_empty_title),
+            description = stringResource(R.string.chats_empty_description),
+            modifier = modifier,
+        )
+        return
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
     ) {
-        items(fakeChats) { chat ->
+        items(chats, key = { it.id }) { chat ->
             ChatRow(
                 chat = chat,
                 onClick = { onChatClick(chat) },
@@ -48,7 +60,7 @@ fun ChatsScreen(
 
 @Composable
 private fun ChatRow(
-    chat: FakeChat,
+    chat: ChatSummary,
     onClick: () -> Unit,
 ) {
     Row(
@@ -76,7 +88,7 @@ private fun ChatRow(
                     )
                 } else {
                     Text(
-                        text = chat.name.take(1),
+                        text = chat.initial,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -88,7 +100,7 @@ private fun ChatRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = chat.name,
+                text = chat.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -114,13 +126,13 @@ private fun ChatRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (chat.unread > 0) {
+            if (chat.unreadCount > 0) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                 ) {
                     Text(
-                        text = chat.unread.toString(),
+                        text = chat.unreadCount.toString(),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimary,

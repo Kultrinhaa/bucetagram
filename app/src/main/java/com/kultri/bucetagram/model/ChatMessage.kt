@@ -1,0 +1,14 @@
+package com.kultri.bucetagram.model
+
+data class ChatMessage(
+    val id: Long,
+    val chatId: Long,
+    val senderId: Long?,
+    val senderName: String?,
+    val text: String,
+    val time: String,
+    val outgoing: Boolean,
+    val read: Boolean,
+    val replyToSender: String? = null,
+    val replyToText: String? = null,
+)

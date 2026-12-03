@@ -48,22 +48,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
-import com.kultri.bucetagram.model.HeaderTitleMode
-import com.kultri.bucetagram.model.UserNameFormat
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
-import com.kultri.bucetagram.ui.chats.fakeChats
-import com.kultri.bucetagram.ui.connection.rememberConnectionStatus
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
-import com.kultri.bucetagram.ui.testing.TestSettingsKeys
-import com.kultri.bucetagram.ui.testing.TestSettingsScreen
-import com.kultri.bucetagram.ui.testing.connectionStatusForKey
-import com.kultri.bucetagram.ui.testing.headerModeForKey
-import com.kultri.bucetagram.ui.testing.toTestSettingsKey
 import kotlinx.coroutines.launch
 
 private enum class AppSection(
@@ -76,32 +69,22 @@ private enum class AppSection(
     Contacts(R.string.nav_contacts, R.drawable.ic_contacts),
     SavedMessages(R.string.menu_saved_messages, R.drawable.ic_bookmark),
     Settings(R.string.nav_settings, R.drawable.ic_settings),
-    TestSettings(R.string.test_settings_title, R.drawable.ic_science),
     Help(R.string.menu_help, R.drawable.ic_help),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BucetagramApp(
-    currentUser: UserProfile? = null,
-    headerMode: HeaderTitleMode = HeaderTitleMode.Brand,
-    connectionStatus: ConnectionStatus = rememberConnectionStatus(),
-    onLogout: () -> Unit = {},
+    currentUser: UserProfile?,
+    connectionStatus: ConnectionStatus,
+    chats: List<ChatSummary>,
+    messages: Map<Long, List<ChatMessage>>,
+    onLoadMessages: (Long) -> Unit,
+    onSendMessage: (Long, String, Long?) -> Unit,
+    onDeleteMessage: (ChatMessage) -> Unit,
+    onLogout: () -> Unit,
 ) {
-    var headerModeKey by rememberSaveable {
-        mutableStateOf(headerMode.toTestSettingsKey())
-    }
-    var connectionKey by rememberSaveable {
-        mutableStateOf(TestSettingsKeys.ConnectionLive)
-    }
-    val sampleUser = remember {
-        UserProfile(displayName = "Kultri Test", username = "kultri")
-    }
-    val effectiveUser = currentUser ?: sampleUser
-    val effectiveHeaderMode = headerModeForKey(headerModeKey)
-    val effectiveConnectionStatus = connectionStatusForKey(connectionKey) ?: connectionStatus
-
-    var openChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -128,10 +111,16 @@ fun BucetagramApp(
         },
         label = "chatTransition",
     ) { chatId ->
-        val chat = chatId?.let { id -> fakeChats.firstOrNull { it.id == id } }
+        val chat = chatId?.let { id -> chats.firstOrNull { it.id == id } }
         if (chat != null) {
             ChatScreen(
                 chat = chat,
+                messages = messages[chat.id].orEmpty(),
+                onLoad = { onLoadMessages(chat.id) },
+                onSend = { text, replyToMessageId ->
+                    onSendMessage(chat.id, text, replyToMessageId)
+                },
+                onDelete = onDeleteMessage,
                 onBack = { openChatId = null },
             )
         } else {
@@ -140,7 +129,7 @@ fun BucetagramApp(
                 gesturesEnabled = true,
                 drawerContent = {
                     ModalDrawerSheet {
-                        DrawerHeader(profile = effectiveUser)
+                        DrawerHeader(profile = currentUser)
                         HorizontalDivider()
                         Spacer(modifier = Modifier.height(10.dp))
                         AppSection.entries.forEach { item ->
@@ -163,9 +152,8 @@ fun BucetagramApp(
                     topBar = {
                         BucetagramTopBar(
                             section = section,
-                            currentUser = effectiveUser,
-                            headerMode = effectiveHeaderMode,
-                            connectionStatus = effectiveConnectionStatus,
+                            currentUser = currentUser,
+                            connectionStatus = connectionStatus,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                         )
                     },
@@ -182,6 +170,7 @@ fun BucetagramApp(
                 ) { innerPadding ->
                     when (section) {
                         AppSection.Chats -> ChatsScreen(
+                            chats = chats,
                             modifier = Modifier.padding(innerPadding),
                             onChatClick = { openChatId = it.id },
                         )
@@ -189,14 +178,6 @@ fun BucetagramApp(
                         AppSection.Settings -> SettingsScreen(
                             modifier = Modifier.padding(innerPadding),
                             onLogout = onLogout,
-                        )
-                        AppSection.TestSettings -> TestSettingsScreen(
-                            headerModeKey = headerModeKey,
-                            onHeaderModeKeyChange = { headerModeKey = it },
-                            connectionKey = connectionKey,
-                            onConnectionKeyChange = { connectionKey = it },
-                            sampleUser = sampleUser,
-                            modifier = Modifier.padding(innerPadding),
                         )
                         AppSection.Search,
                         AppSection.Archived,
@@ -218,7 +199,6 @@ fun BucetagramApp(
 private fun BucetagramTopBar(
     section: AppSection,
     currentUser: UserProfile?,
-    headerMode: HeaderTitleMode,
     connectionStatus: ConnectionStatus,
     onOpenDrawer: () -> Unit,
 ) {
@@ -228,21 +208,9 @@ private fun BucetagramTopBar(
         ConnectionStatus.Connecting -> stringResource(R.string.state_connecting)
         ConnectionStatus.Ready -> null
     }
-    val primaryTitle: String? = connectionTitle ?: when (headerMode) {
-        HeaderTitleMode.Brand -> stringResource(R.string.app_name)
-        HeaderTitleMode.SectionOnly -> null
-        is HeaderTitleMode.UserName -> currentUser?.let { profile ->
-            when (headerMode.format) {
-                UserNameFormat.FirstName -> profile.displayName.trim().substringBefore(' ')
-                UserNameFormat.Username -> profile.username
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { "@$it" }
-                    ?: profile.displayName
-
-                UserNameFormat.FullName -> profile.displayName
-            }
-        }
-    }
+    val primaryTitle = connectionTitle
+        ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.app_name)
 
     TopAppBar(
         title = {
@@ -250,28 +218,19 @@ private fun BucetagramTopBar(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.End,
             ) {
-                if (primaryTitle != null) {
-                    Text(
-                        text = primaryTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = sectionTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    Text(
-                        text = sectionTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = primaryTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = sectionTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         },
         navigationIcon = {

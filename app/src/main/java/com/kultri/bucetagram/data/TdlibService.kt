@@ -1,0 +1,682 @@
+package com.kultri.bucetagram.data
+
+import android.content.Context
+import android.os.Build
+import com.kultri.bucetagram.BuildConfig
+import com.kultri.bucetagram.Constants
+import com.kultri.bucetagram.R
+import com.kultri.bucetagram.model.AuthState
+import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.UserProfile
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+
+class TdlibService private constructor(context: Context) {
+    private val appContext = context.applicationContext
+    private val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "tdlib-service")
+    }.asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val updateChannel = Channel<TdApi.Object>(Channel.UNLIMITED)
+
+    @Volatile
+    private var client: Client? = null
+    private var currentUserId = 0L
+    private var loggingOut = false
+
+    private val chatCache = mutableMapOf<Long, TdApi.Chat>()
+    private val chatTitles = mutableMapOf<Long, String>()
+    private val userNames = mutableMapOf<Long, String>()
+    private val loadedMessageChats = mutableSetOf<Long>()
+
+    private val _authState = MutableStateFlow<AuthState>(AuthState.Starting)
+    val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _profile = MutableStateFlow<UserProfile?>(null)
+    val profile: StateFlow<UserProfile?> = _profile.asStateFlow()
+
+    private val _chats = MutableStateFlow<List<ChatSummary>>(emptyList())
+    val chats: StateFlow<List<ChatSummary>> = _chats.asStateFlow()
+
+    private val _messages = MutableStateFlow<Map<Long, List<ChatMessage>>>(emptyMap())
+    val messages: StateFlow<Map<Long, List<ChatMessage>>> = _messages.asStateFlow()
+
+    private val _connectionStatus = MutableStateFlow(ConnectionStatus.Loading)
+    val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
+
+    init {
+        Client.setLogMessageHandler(1) { _, _ -> }
+        scope.launch {
+            startClient()
+            for (update in updateChannel) {
+                handleUpdate(update)
+            }
+        }
+    }
+
+    private fun startClient() {
+        client = try {
+            Client.create(
+                { update -> updateChannel.trySend(update) },
+                { exception ->
+                    scope.launch {
+                        _authError.value = exception.message ?: appContext.getString(R.string.login_unsupported)
+                    }
+                },
+                { exception ->
+                    scope.launch {
+                        _authError.value = exception.message ?: appContext.getString(R.string.login_unsupported)
+                    }
+                },
+            )
+        } catch (throwable: Throwable) {
+            _authState.value = AuthState.Closed
+            _authError.value = throwable.message ?: appContext.getString(R.string.login_unsupported)
+            null
+        }
+    }
+
+    fun clearError() {
+        _authError.value = null
+    }
+
+    fun submitPhone(dialCode: String, phone: String) {
+        scope.launch {
+            _authError.value = null
+            val fullNumber = dialCode.trim().let { if (it.startsWith("+")) it else "+$it" } +
+                phone.filter(Char::isDigit)
+            val settings = TdApi.PhoneNumberAuthenticationSettings(
+                false,
+                true,
+                false,
+                false,
+                false,
+                null,
+                null,
+            )
+            send(TdApi.SetAuthenticationPhoneNumber(fullNumber, settings))
+        }
+    }
+
+    fun submitCode(code: String) {
+        scope.launch {
+            _authError.value = null
+            send(TdApi.CheckAuthenticationCode(code))
+        }
+    }
+
+    fun submitPassword(password: String) {
+        scope.launch {
+            _authError.value = null
+            send(TdApi.CheckAuthenticationPassword(password))
+        }
+    }
+
+    fun resendCode() {
+        scope.launch {
+            _authError.value = null
+            send(TdApi.ResendAuthenticationCode(TdApi.ResendCodeReasonUserRequest()))
+        }
+    }
+
+    fun logout() {
+        scope.launch {
+            loggingOut = true
+            _authError.value = null
+            send(TdApi.LogOut(), onError = { error ->
+                loggingOut = false
+                _authError.value = mapError(error)
+            })
+        }
+    }
+
+    fun restart() {
+        scope.launch {
+            client = null
+            resetState()
+            startClient()
+        }
+    }
+
+    fun loadMessages(chatId: Long) {
+        scope.launch {
+            if (!loadedMessageChats.add(chatId)) {
+                return@launch
+            }
+            send(
+                TdApi.GetChatHistory(chatId, 0, 0, 50, false),
+                onError = {
+                    loadedMessageChats.remove(chatId)
+                },
+            ) { result ->
+                val loaded = result.messages.map(::toChatMessage).reversed()
+                _messages.update { it + (chatId to loaded) }
+                loaded.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
+                result.messages.lastOrNull()?.let { last ->
+                    send(
+                        TdApi.ViewMessages(chatId, longArrayOf(last.id), null, true),
+                        onError = {},
+                    )
+                }
+            }
+        }
+    }
+
+    fun sendMessage(chatId: Long, text: String, replyToMessageId: Long?) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            return
+        }
+        scope.launch {
+            _authError.value = null
+            val content = TdApi.InputMessageText(
+                TdApi.FormattedText(trimmed, emptyArray()),
+                null,
+                true,
+            )
+            val replyTo = replyToMessageId?.let {
+                TdApi.InputMessageReplyToMessage(it, null, 0, null)
+            }
+            send(
+                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+            ) { message ->
+                if (loadedMessageChats.contains(chatId)) {
+                    upsertMessage(message)
+                }
+            }
+        }
+    }
+
+    fun deleteMessage(message: ChatMessage) {
+        scope.launch {
+            send(
+                TdApi.DeleteMessages(message.chatId, longArrayOf(message.id), true),
+            ) {
+                removeMessage(message.chatId, message.id)
+            }
+        }
+    }
+
+    private fun handleUpdate(update: TdApi.Object) {
+        when (update) {
+            is TdApi.UpdateAuthorizationState -> handleAuthorization(update.authorizationState)
+            is TdApi.UpdateConnectionState -> handleConnection(update.state)
+            is TdApi.UpdateNewChat -> updateChat(update.chat)
+            is TdApi.UpdateChatLastMessage -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.lastMessage = update.lastMessage
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatTitle -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.title = update.title
+                chatTitles[update.chatId] = update.title
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatReadInbox -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.unreadCount = update.unreadCount
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateNewMessage -> {
+                val message = update.message
+                val chat = chatCache[message.chatId]
+                if (chat != null) {
+                    chat.lastMessage = message
+                    upsertChat(toChatSummary(chat))
+                }
+                if (loadedMessageChats.contains(message.chatId)) {
+                    upsertMessage(message)
+                }
+            }
+            is TdApi.UpdateMessageContent -> updateMessageContent(update)
+            is TdApi.UpdateDeleteMessages -> {
+                update.messageIds.forEach { messageId ->
+                    removeMessage(update.chatId, messageId)
+                }
+            }
+            is TdApi.UpdateMessageSendSucceeded -> {
+                replaceMessageId(update.message, update.oldMessageId)
+            }
+            is TdApi.UpdateMessageSendFailed -> {
+                removeMessage(update.message.chatId, update.oldMessageId)
+                _authError.value = mapError(update.error)
+            }
+            is TdApi.UpdateUser -> cacheUserName(update.user)
+        }
+    }
+
+    private fun handleAuthorization(state: TdApi.AuthorizationState) {
+        when (state) {
+            is TdApi.AuthorizationStateWaitTdlibParameters -> sendTdlibParameters()
+            is TdApi.AuthorizationStateWaitPhoneNumber -> {
+                _authState.value = AuthState.WaitPhone
+                _authError.value = null
+            }
+            is TdApi.AuthorizationStateWaitCode -> {
+                val info = state.codeInfo
+                _authState.value = AuthState.WaitCode(
+                    phoneNumber = info.phoneNumber,
+                    codeLength = codeLength(info.type),
+                    resendTimeout = info.timeout,
+                    isCall = info.type is TdApi.AuthenticationCodeTypeCall ||
+                        info.type is TdApi.AuthenticationCodeTypeMissedCall,
+                )
+                _authError.value = null
+            }
+            is TdApi.AuthorizationStateWaitPassword -> {
+                _authState.value = AuthState.WaitPassword(
+                    state.passwordHint.takeIf { it.isNotBlank() },
+                )
+                _authError.value = null
+            }
+            is TdApi.AuthorizationStateReady -> {
+                _authState.value = AuthState.Ready
+                _authError.value = null
+                loadProfile()
+                loadChats()
+            }
+            is TdApi.AuthorizationStateLoggingOut -> Unit
+            is TdApi.AuthorizationStateClosing -> Unit
+            is TdApi.AuthorizationStateClosed -> {
+                _authState.value = AuthState.Closed
+                if (loggingOut) {
+                    loggingOut = false
+                    resetState()
+                    startClient()
+                }
+            }
+            else -> {
+                _authState.value = AuthState.Unsupported(state.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun handleConnection(state: TdApi.ConnectionState) {
+        _connectionStatus.value = when (state) {
+            is TdApi.ConnectionStateReady -> ConnectionStatus.Ready
+            is TdApi.ConnectionStateUpdating -> ConnectionStatus.Connecting
+            is TdApi.ConnectionStateConnecting -> ConnectionStatus.Connecting
+            is TdApi.ConnectionStateConnectingToProxy -> ConnectionStatus.Connecting
+            is TdApi.ConnectionStateWaitingForNetwork -> ConnectionStatus.Connecting
+            else -> ConnectionStatus.Loading
+        }
+    }
+
+    private fun sendTdlibParameters() {
+        if (!Constants.hasTelegramCredentials) {
+            _authState.value = AuthState.Closed
+            _authError.value = appContext.getString(R.string.login_credentials_missing)
+            return
+        }
+        val databaseDirectory = File(appContext.filesDir, "tdlib/database").apply { mkdirs() }
+        val filesDirectory = File(appContext.filesDir, "tdlib/files").apply { mkdirs() }
+        send(
+            TdApi.SetTdlibParameters(
+                false,
+                databaseDirectory.absolutePath,
+                filesDirectory.absolutePath,
+                null,
+                true,
+                true,
+                true,
+                false,
+                Constants.telegramApiId,
+                Constants.telegramApiHash,
+                Locale.getDefault().language.ifBlank { "en" },
+                Build.MODEL.ifBlank { "Android" },
+                Build.VERSION.RELEASE.ifBlank { "" },
+                BuildConfig.VERSION_NAME,
+            ),
+        )
+    }
+
+    private fun loadProfile() {
+        send(TdApi.GetMe()) { user ->
+            currentUserId = user.id
+            _profile.value = toProfile(user)
+            cacheUserName(user)
+        }
+    }
+
+    private fun loadChats() {
+        send(
+            TdApi.LoadChats(TdApi.ChatListMain(), 100),
+            onError = {},
+        )
+        send(
+            TdApi.GetChats(TdApi.ChatListMain(), 100),
+            onError = {},
+        ) { result ->
+            result.chatIds.forEach { chatId ->
+                send(TdApi.GetChat(chatId), onError = {}) { chat ->
+                    updateChat(chat)
+                }
+            }
+        }
+    }
+
+    private fun updateChat(chat: TdApi.Chat) {
+        chatCache[chat.id] = chat
+        chatTitles[chat.id] = chat.title
+        upsertChat(toChatSummary(chat))
+    }
+
+    private fun upsertChat(summary: ChatSummary) {
+        _chats.update { current ->
+            (current.filterNot { it.id == summary.id } + summary)
+                .sortedByDescending { it.lastMessageDate }
+        }
+    }
+
+    private fun toChatSummary(chat: TdApi.Chat): ChatSummary {
+        val lastMessage = chat.lastMessage
+        val isGroup = when (chat.type) {
+            is TdApi.ChatTypeBasicGroup -> true
+            is TdApi.ChatTypeSupergroup -> true
+            else -> false
+        }
+        return ChatSummary(
+            id = chat.id,
+            title = chat.title,
+            lastMessage = lastMessage?.let { messagePreview(it.content) }.orEmpty(),
+            time = formatTime(lastMessage?.date ?: 0),
+            unreadCount = chat.unreadCount,
+            isGroup = isGroup,
+            lastMessageDate = lastMessage?.date ?: 0,
+        )
+    }
+
+    private fun toChatMessage(message: TdApi.Message): ChatMessage {
+        val outgoing = message.isOutgoing
+        val (senderId, senderName) = if (outgoing) {
+            null to null
+        } else {
+            senderInfo(message.senderId)
+        }
+        val reply = message.replyTo
+        val replyText = if (reply is TdApi.MessageReplyToMessage) {
+            messagePreview(reply.content)
+        } else {
+            null
+        }
+        val lastReadOutbox = chatCache[message.chatId]?.lastReadOutboxMessageId ?: 0L
+        return ChatMessage(
+            id = message.id,
+            chatId = message.chatId,
+            senderId = senderId,
+            senderName = senderName,
+            text = messagePreview(message.content),
+            time = formatTime(message.date),
+            outgoing = outgoing,
+            read = outgoing && message.id <= lastReadOutbox,
+            replyToText = replyText?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun senderInfo(sender: TdApi.MessageSender?): Pair<Long?, String?> {
+        return when (sender) {
+            is TdApi.MessageSenderUser -> {
+                if (sender.userId == currentUserId) {
+                    null to null
+                } else {
+                    sender.userId to userNames[sender.userId]
+                }
+            }
+            is TdApi.MessageSenderChat -> {
+                null to chatTitles[sender.chatId]
+            }
+            else -> null to null
+        }
+    }
+
+    private fun requestUserName(userId: Long) {
+        if (userNames.containsKey(userId)) {
+            return
+        }
+        userNames[userId] = ""
+        send(TdApi.GetUser(userId), onError = {}) { user ->
+            cacheUserName(user)
+        }
+    }
+
+    private fun cacheUserName(user: TdApi.User) {
+        val name = displayName(user)
+        userNames[user.id] = name
+        _messages.update { allMessages ->
+            allMessages.mapValues { (_, messages) ->
+                messages.map { message ->
+                    if (message.senderId == user.id && message.senderName != name) {
+                        message.copy(senderName = name)
+                    } else {
+                        message
+                    }
+                }
+            }
+        }
+        if (user.id == currentUserId) {
+            _profile.value = toProfile(user)
+        }
+    }
+
+    private fun upsertMessage(message: TdApi.Message) {
+        val uiMessage = toChatMessage(message)
+        _messages.update { allMessages ->
+            val current = allMessages[message.chatId].orEmpty()
+            val updated = (current.filterNot { it.id == uiMessage.id } + uiMessage)
+                .sortedBy { it.id }
+            allMessages + (message.chatId to updated)
+        }
+        uiMessage.senderId?.let(::requestUserName)
+    }
+
+    private fun replaceMessageId(message: TdApi.Message, oldMessageId: Long) {
+        if (!loadedMessageChats.contains(message.chatId)) {
+            return
+        }
+        val uiMessage = toChatMessage(message)
+        _messages.update { allMessages ->
+            val current = allMessages[message.chatId].orEmpty()
+            val updated = (current.filterNot { it.id == oldMessageId || it.id == uiMessage.id } + uiMessage)
+                .sortedBy { it.id }
+            allMessages + (message.chatId to updated)
+        }
+    }
+
+    private fun updateMessageContent(update: TdApi.UpdateMessageContent) {
+        val text = messagePreview(update.newContent)
+        _messages.update { allMessages ->
+            val current = allMessages[update.chatId].orEmpty()
+            allMessages + (
+                update.chatId to current.map { message ->
+                    if (message.id == update.messageId) message.copy(text = text) else message
+                }
+                )
+        }
+    }
+
+    private fun removeMessage(chatId: Long, messageId: Long) {
+        _messages.update { allMessages ->
+            val current = allMessages[chatId] ?: return@update allMessages
+            allMessages + (chatId to current.filterNot { it.id == messageId })
+        }
+    }
+
+    private fun resetState() {
+        chatCache.clear()
+        chatTitles.clear()
+        userNames.clear()
+        loadedMessageChats.clear()
+        currentUserId = 0L
+        _profile.value = null
+        _chats.value = emptyList()
+        _messages.value = emptyMap()
+        _connectionStatus.value = ConnectionStatus.Loading
+        _authState.value = AuthState.Starting
+    }
+
+    private fun messagePreview(content: TdApi.MessageContent?): String {
+        return when (content) {
+            is TdApi.MessageText -> content.text.text
+            is TdApi.MessagePhoto -> content.caption?.text?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.preview_photo)
+            is TdApi.MessageVideo -> content.caption?.text?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.preview_video)
+            is TdApi.MessageAnimation -> content.caption?.text?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.preview_gif)
+            is TdApi.MessageDocument -> content.caption?.text?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.preview_file)
+            is TdApi.MessageAudio -> content.caption?.text?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.preview_file)
+            is TdApi.MessageVoiceNote -> content.caption?.text?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.preview_voice)
+            is TdApi.MessageVideoNote -> appContext.getString(R.string.preview_video_message)
+            is TdApi.MessageSticker -> content.sticker.emoji.ifBlank {
+                appContext.getString(R.string.preview_sticker)
+            }
+            is TdApi.MessageLocation -> appContext.getString(R.string.preview_location)
+            is TdApi.MessageContact -> appContext.getString(R.string.preview_contact)
+            is TdApi.MessagePoll -> content.poll.question.text.ifBlank {
+                appContext.getString(R.string.preview_poll)
+            }
+            is TdApi.MessageCall -> appContext.getString(R.string.preview_call)
+            else -> ""
+        }
+    }
+
+    private fun displayName(user: TdApi.User): String {
+        val fullName = listOf(user.firstName, user.lastName)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        if (fullName.isNotBlank()) {
+            return fullName
+        }
+        return user.usernames?.activeUsernames?.firstOrNull()?.takeIf { it.isNotBlank() }
+            ?: appContext.getString(R.string.app_name)
+    }
+
+    private fun toProfile(user: TdApi.User): UserProfile {
+        return UserProfile(
+            displayName = displayName(user),
+            username = user.usernames?.activeUsernames?.firstOrNull()?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun codeLength(type: TdApi.AuthenticationCodeType?): Int {
+        return when (type) {
+            is TdApi.AuthenticationCodeTypeSms -> type.length
+            is TdApi.AuthenticationCodeTypeCall -> type.length
+            is TdApi.AuthenticationCodeTypeFlashCall -> type.pattern.length
+            is TdApi.AuthenticationCodeTypeMissedCall -> type.length
+            is TdApi.AuthenticationCodeTypeFragment -> type.length
+            is TdApi.AuthenticationCodeTypeFirebaseAndroid -> type.length
+            else -> 5
+        }
+    }
+
+    private fun formatTime(seconds: Int): String {
+        if (seconds <= 0) {
+            return ""
+        }
+        val date = Date(seconds * 1000L)
+        val now = Calendar.getInstance()
+        val then = Calendar.getInstance().apply { time = date }
+        return when {
+            now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+                now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR) ->
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
+            now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+                now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR) == 1 ->
+                appContext.getString(R.string.time_yesterday)
+            else -> SimpleDateFormat("dd/MM/yy", Locale.getDefault()).format(date)
+        }
+    }
+
+    private fun mapError(error: TdApi.Error): String {
+        val message = error.message
+        return when {
+            message.startsWith("PHONE_NUMBER_INVALID") ->
+                appContext.getString(R.string.login_phone_invalid)
+            message.startsWith("PHONE_CODE_INVALID") ->
+                appContext.getString(R.string.login_code_invalid)
+            message.startsWith("PHONE_CODE_EXPIRED") ->
+                appContext.getString(R.string.login_code_expired)
+            message.startsWith("PASSWORD_HASH_INVALID") ->
+                appContext.getString(R.string.login_2fa_password_invalid)
+            message.startsWith("FLOOD_WAIT_") -> {
+                val seconds = message.removePrefix("FLOOD_WAIT_").toIntOrNull() ?: 0
+                appContext.getString(R.string.login_flood_wait, formatWait(seconds))
+            }
+            else -> message
+        }
+    }
+
+    private fun formatWait(seconds: Int): String {
+        return if (seconds >= 60) {
+            String.format(Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60)
+        } else {
+            "${seconds}s"
+        }
+    }
+
+    private fun <T : TdApi.Object> send(
+        function: TdApi.Function<T>,
+        onError: (TdApi.Error) -> Unit = { error -> _authError.value = mapError(error) },
+        onResult: (T) -> Unit = {},
+    ) {
+        val activeClient = client
+        if (activeClient == null) {
+            _authError.value = appContext.getString(R.string.login_unsupported)
+            return
+        }
+        activeClient.send(
+            function,
+            { result ->
+                scope.launch {
+                    if (result is TdApi.Error) {
+                        onError(result)
+                    } else {
+                        @Suppress("UNCHECKED_CAST")
+                        onResult(result as T)
+                    }
+                }
+            },
+            { exception ->
+                scope.launch {
+                    _authError.value = exception.message ?: appContext.getString(R.string.login_unsupported)
+                }
+            },
+        )
+    }
+
+    companion object {
+        @Volatile
+        private var instance: TdlibService? = null
+
+        fun get(context: Context): TdlibService {
+            return instance ?: synchronized(this) {
+                instance ?: TdlibService(context).also { instance = it }
+            }
+        }
+    }
+}

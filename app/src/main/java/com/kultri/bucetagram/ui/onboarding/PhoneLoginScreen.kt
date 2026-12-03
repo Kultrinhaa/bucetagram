@@ -20,6 +20,7 @@ fun PhoneLoginScreen(
     phone: String,
     onDialCodeChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
+    error: String?,
     onContinue: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -51,10 +52,10 @@ fun PhoneLoginScreen(
             onPhoneChange = onPhoneChange,
             onDone = { if (canContinue) onContinue() },
         )
-        if (showInvalid) {
+        if (showInvalid || error != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.login_phone_invalid),
+                text = error ?: stringResource(R.string.login_phone_invalid),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )

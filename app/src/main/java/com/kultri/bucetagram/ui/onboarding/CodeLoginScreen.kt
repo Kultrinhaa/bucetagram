@@ -15,9 +15,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -33,21 +32,19 @@ fun CodeLoginScreen(
     dialCode: String,
     phone: String,
     code: String,
-    onDialCodeChange: (String) -> Unit,
-    onPhoneChange: (String) -> Unit,
     onCodeChange: (String) -> Unit,
+    codeLength: Int,
+    resendTimeout: Int,
+    sentPhone: String,
+    error: String?,
     onContinue: () -> Unit,
+    onResend: () -> Unit,
     onBack: () -> Unit,
 ) {
-    var codeDelivered by rememberSaveable { mutableStateOf(false) }
-    var showCountryPicker by remember { mutableStateOf(false) }
-    var resendSeconds by rememberSaveable { mutableStateOf(60) }
-    val canContinue = code.length == 5
-
-    LaunchedEffect(Unit) {
-        delay(1200)
-        codeDelivered = true
+    var resendSeconds by remember(resendTimeout, sentPhone) {
+        mutableIntStateOf(resendTimeout.coerceAtLeast(0))
     }
+    val canContinue = code.length == codeLength
 
     LaunchedEffect(resendSeconds) {
         if (resendSeconds > 0) {
@@ -67,7 +64,7 @@ fun CodeLoginScreen(
         },
     ) {
         Text(
-            text = stringResource(R.string.login_code_sent, phone.takeLast(2)),
+            text = stringResource(R.string.login_code_sent, sentPhone.takeLast(2)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -75,10 +72,10 @@ fun CodeLoginScreen(
         PhoneInput(
             dialCode = dialCode,
             phone = phone,
-            editable = codeDelivered,
-            onDialCodeClick = { showCountryPicker = true },
-            onPhoneChange = onPhoneChange,
-            onDone = { },
+            editable = false,
+            onDialCodeClick = {},
+            onPhoneChange = {},
+            onDone = {},
         )
         Spacer(modifier = Modifier.height(16.dp))
         OutlinedTextField(
@@ -94,6 +91,14 @@ fun CodeLoginScreen(
             ),
             keyboardActions = KeyboardActions(onDone = { if (canContinue) onContinue() }),
         )
+        if (error != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -101,7 +106,10 @@ fun CodeLoginScreen(
         ) {
             TextButton(
                 enabled = resendSeconds == 0,
-                onClick = { resendSeconds = 60 },
+                onClick = {
+                    onResend()
+                    resendSeconds = 60
+                },
             ) {
                 Text(
                     text = if (resendSeconds > 0) {
@@ -116,23 +124,13 @@ fun CodeLoginScreen(
             }
             TextButton(
                 onClick = {
-                    codeDelivered = true
+                    onResend()
                     resendSeconds = 60
                 },
             ) {
                 Text(text = stringResource(R.string.login_call_me))
             }
         }
-    }
-
-    if (showCountryPicker) {
-        CountryPickerSheet(
-            onDismiss = { showCountryPicker = false },
-            onSelect = { country ->
-                onDialCodeChange(country.dialCode)
-                showCountryPicker = false
-            },
-        )
     }
 }
 

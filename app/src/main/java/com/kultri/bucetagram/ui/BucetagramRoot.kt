@@ -1,33 +1,45 @@
 package com.kultri.bucetagram.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.kultri.bucetagram.data.SessionStore
+import com.kultri.bucetagram.data.TdlibService
+import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.ui.onboarding.OnboardingFlow
 
 @Composable
 fun BucetagramRoot() {
     val context = LocalContext.current
-    val sessionStore = remember(context) { SessionStore(context) }
-    var signedIn by remember { mutableStateOf(sessionStore.isOnboardingComplete) }
+    val service = remember(context) { TdlibService.get(context) }
+    val authState by service.authState.collectAsState()
+    val authError by service.authError.collectAsState()
+    val profile by service.profile.collectAsState()
+    val chats by service.chats.collectAsState()
+    val messages by service.messages.collectAsState()
+    val connectionStatus by service.connectionStatus.collectAsState()
 
-    if (signedIn) {
+    if (authState is AuthState.Ready) {
         BucetagramApp(
-            onLogout = {
-                sessionStore.clear()
-                signedIn = false
-            },
+            currentUser = profile,
+            connectionStatus = connectionStatus,
+            chats = chats,
+            messages = messages,
+            onLoadMessages = service::loadMessages,
+            onSendMessage = service::sendMessage,
+            onDeleteMessage = service::deleteMessage,
+            onLogout = service::logout,
         )
     } else {
         OnboardingFlow(
-            onFinished = {
-                sessionStore.isOnboardingComplete = true
-                signedIn = true
-            },
+            authState = authState,
+            authError = authError,
+            onPhoneSubmit = service::submitPhone,
+            onCodeSubmit = service::submitCode,
+            onPasswordSubmit = service::submitPassword,
+            onResendCode = service::resendCode,
+            onRetry = service::restart,
         )
     }
 }

@@ -66,7 +66,9 @@ import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
 import com.kultri.bucetagram.ui.components.EmptyState
+import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
+import com.kultri.bucetagram.ui.search.GlobalSearchScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
 import com.kultri.bucetagram.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
@@ -91,6 +93,8 @@ fun BucetagramApp(
     currentUser: UserProfile?,
     connectionStatus: ConnectionStatus,
     chats: List<ChatSummary>,
+    archivedChats: List<ChatSummary>,
+    archivedLoading: Boolean,
     messages: Map<Long, List<ChatMessage>>,
     historyStates: Map<Long, MessageHistoryState>,
     onLoadMessages: (Long) -> Unit,
@@ -108,8 +112,11 @@ fun BucetagramApp(
     onCustomHeaderTextChange: (String) -> Unit,
     headerPosition: HeaderPosition = HeaderPosition.Top,
     onHeaderPositionChange: (HeaderPosition) -> Unit = {},
+    blurMenuBackground: Boolean = true,
+    onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
 ) {
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openedChat by remember { mutableStateOf<ChatSummary?>(null) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -136,7 +143,11 @@ fun BucetagramApp(
         },
         label = "chatTransition",
     ) { chatId ->
-        val chat = chatId?.let { id -> chats.firstOrNull { it.id == id } }
+        val chat = chatId?.let { id ->
+            chats.firstOrNull { it.id == id }
+                ?: archivedChats.firstOrNull { it.id == id }
+                ?: openedChat?.takeIf { it.id == id }
+        }
         if (chat != null) {
             ChatScreen(
                 chat = chat,
@@ -155,7 +166,11 @@ fun BucetagramApp(
                 },
                 onPinToggle = service::setMessagePinned,
                 onDelete = onDeleteMessage,
-                onBack = { openChatId = null },
+                blurMenuBackground = blurMenuBackground,
+                onBack = {
+                    openChatId = null
+                    openedChat = null
+                },
             )
         } else {
             ModalNavigationDrawer(
@@ -247,10 +262,38 @@ fun BucetagramApp(
                             AppSection.Chats -> ChatsScreen(
                                 chats = chats,
                                 modifier = Modifier.fillMaxSize(),
-                                onChatClick = { openChatId = it.id },
+                                onChatClick = { chat ->
+                                    openedChat = null
+                                    openChatId = chat.id
+                                },
                                 onChatPinToggle = service::setChatPinned,
                                 onChatMarkRead = service::markChatRead,
                                 onChatMarkUnread = service::markChatUnread,
+                                onChatArchiveToggle = service::setChatArchived,
+                                onChatLeave = service::leaveChat,
+                                onChatDelete = service::deleteChat,
+                            )
+                            AppSection.Search -> GlobalSearchScreen(
+                                service = service,
+                                onOpenChat = { chat ->
+                                    openedChat = chat
+                                    openChatId = chat.id
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            AppSection.Archived -> ArchivedChatsScreen(
+                                chats = archivedChats,
+                                loading = archivedLoading,
+                                onLoad = service::loadArchivedChats,
+                                modifier = Modifier.fillMaxSize(),
+                                onChatClick = { chat ->
+                                    openedChat = null
+                                    openChatId = chat.id
+                                },
+                                onChatPinToggle = service::setChatPinned,
+                                onChatMarkRead = service::markChatRead,
+                                onChatMarkUnread = service::markChatUnread,
+                                onChatArchiveToggle = service::setChatArchived,
                                 onChatLeave = service::leaveChat,
                                 onChatDelete = service::deleteChat,
                             )
@@ -266,11 +309,11 @@ fun BucetagramApp(
                                 onCustomHeaderTextChange = onCustomHeaderTextChange,
                                 headerPosition = headerPosition,
                                 onHeaderPositionChange = onHeaderPositionChange,
+                                blurMenuBackground = blurMenuBackground,
+                                onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                                 modifier = Modifier.fillMaxSize(),
                                 onLogout = onLogout,
                             )
-                            AppSection.Search,
-                            AppSection.Archived,
                             AppSection.SavedMessages,
                             AppSection.Help -> EmptyState(
                                 title = stringResource(R.string.placeholder_coming_soon_title),

@@ -22,6 +22,8 @@ fun BucetagramRoot(
     onCustomHeaderTextChange: (String) -> Unit = {},
     headerPosition: HeaderPosition = HeaderPosition.Top,
     onHeaderPositionChange: (HeaderPosition) -> Unit = {},
+    blurMenuBackground: Boolean = true,
+    onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val service = remember(context) { TdlibService.get(context) }
@@ -29,6 +31,8 @@ fun BucetagramRoot(
     val authError by service.authError.collectAsState()
     val profile by service.profile.collectAsState()
     val chats by service.chats.collectAsState()
+    val archivedChats by service.archivedChats.collectAsState()
+    val archivedLoading by service.archivedLoading.collectAsState()
     val messages by service.messages.collectAsState()
     val historyStates by service.historyStates.collectAsState()
     val connectionStatus by service.connectionStatus.collectAsState()
@@ -38,6 +42,8 @@ fun BucetagramRoot(
             currentUser = profile,
             connectionStatus = connectionStatus,
             chats = chats,
+            archivedChats = archivedChats,
+            archivedLoading = archivedLoading,
             messages = messages,
             historyStates = historyStates,
             onLoadMessages = service::loadMessages,
@@ -55,6 +61,8 @@ fun BucetagramRoot(
             onCustomHeaderTextChange = onCustomHeaderTextChange,
             headerPosition = headerPosition,
             onHeaderPositionChange = onHeaderPositionChange,
+            blurMenuBackground = blurMenuBackground,
+            onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
         )
     } else {
         OnboardingFlow(

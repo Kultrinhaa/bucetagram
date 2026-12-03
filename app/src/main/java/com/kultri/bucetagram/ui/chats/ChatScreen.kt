@@ -85,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -135,6 +136,7 @@ fun ChatScreen(
     onEdit: (ChatMessage, String) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
+    blurMenuBackground: Boolean,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -151,6 +153,8 @@ fun ChatScreen(
         }
     }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var menuMessageId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    val chatBlurred = blurMenuBackground && menuMessageId != null
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -214,9 +218,16 @@ fun ChatScreen(
             WindowInsets.ime.union(WindowInsets.navigationBars),
         ),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { ChatTopBar(chat = chat, onBack = onBack) },
+        topBar = {
+            ChatTopBar(
+                chat = chat,
+                onBack = onBack,
+                modifier = if (chatBlurred) Modifier.blur(12.dp) else Modifier,
+            )
+        },
         bottomBar = {
             MessageComposer(
+                modifier = if (chatBlurred) Modifier.blur(12.dp) else Modifier,
                 draft = draft,
                 replyingTo = replyingTo,
                 replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
@@ -244,6 +255,7 @@ fun ChatScreen(
                         hasMessages = messages.isNotEmpty(),
                         historyState = historyState,
                         onLoadOlder = onLoadOlder,
+                        modifier = if (chatBlurred) Modifier.blur(12.dp) else Modifier,
                     )
                 }
                 items(messages, key = { it.id }) { message ->
@@ -259,11 +271,23 @@ fun ChatScreen(
                         onEdit = { editingMessage = it },
                         onPinToggle = onPinToggle,
                         onDelete = onDelete,
+                        menuExpanded = menuMessageId == message.id,
+                        onMenuExpandedChange = { expanded ->
+                            menuMessageId = if (expanded) message.id else null
+                        },
+                        blurred = chatBlurred && menuMessageId != message.id,
                     )
                 }
             }
+            if (chatBlurred) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.16f)),
+                )
+            }
             AnimatedVisibility(
-                visible = !isAtBottom && messages.isNotEmpty(),
+                visible = !isAtBottom && messages.isNotEmpty() && menuMessageId == null,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp),
@@ -304,8 +328,10 @@ fun ChatScreen(
 private fun ChatTopBar(
     chat: ChatSummary,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     TopAppBar(
+        modifier = modifier,
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(
@@ -391,9 +417,10 @@ private fun HistoryHeader(
     hasMessages: Boolean,
     historyState: MessageHistoryState,
     onLoadOlder: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
@@ -486,8 +513,10 @@ private fun MessageBubble(
     onEdit: (ChatMessage) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
+    blurred: Boolean,
 ) {
-    var showMenu by remember(message.id) { mutableStateOf(false) }
     val outgoing = message.outgoing
     val containerColor = if (outgoing) {
         MaterialTheme.colorScheme.primaryContainer
@@ -530,7 +559,11 @@ private fun MessageBubble(
         label = "replyIconScale",
     )
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (blurred) Modifier.blur(10.dp) else Modifier),
+    ) {
         Icon(
             painter = painterResource(R.drawable.ic_reply),
             contentDescription = null,
@@ -581,10 +614,11 @@ private fun MessageBubble(
                     detectTapGestures(
                         onLongPress = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            showMenu = true
+                            onMenuExpandedChange(true)
                         },
                     )
-                },
+                }
+                .padding(vertical = 4.dp),
             horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -691,30 +725,64 @@ private fun MessageBubble(
             }
             }
             DropdownMenu(
-                expanded = showMenu,
-                onDismissRequest = { showMenu = false },
+                expanded = menuExpanded,
+                onDismissRequest = { onMenuExpandedChange(false) },
+                modifier = Modifier.widthIn(min = 240.dp),
             ) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.chat_action_reply)) },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_action_reply),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_reply),
+                            contentDescription = null,
+                        )
+                    },
                     onClick = {
-                        showMenu = false
+                        onMenuExpandedChange(false)
                         onReply(message)
                     },
                 )
                 if (message.text.isNotBlank()) {
                     DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.chat_action_copy)) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_copy),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_content_copy),
+                                contentDescription = null,
+                            )
+                        },
                         onClick = {
-                            showMenu = false
+                            onMenuExpandedChange(false)
                             onCopy(message)
                         },
                     )
                 }
                 if (message.outgoing && message.media == null && message.text.isNotBlank()) {
                     DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.chat_action_edit)) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_edit),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_edit),
+                                contentDescription = null,
+                            )
+                        },
                         onClick = {
-                            showMenu = false
+                            onMenuExpandedChange(false)
                             onEdit(message)
                         },
                     )
@@ -726,10 +794,17 @@ private fun MessageBubble(
                                 if (message.isPinned) R.string.chat_action_unpin
                                 else R.string.chat_action_pin,
                             ),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_push_pin),
+                            contentDescription = null,
                         )
                     },
                     onClick = {
-                        showMenu = false
+                        onMenuExpandedChange(false)
                         onPinToggle(message, !message.isPinned)
                     },
                 )
@@ -738,10 +813,18 @@ private fun MessageBubble(
                         Text(
                             text = stringResource(R.string.chat_action_delete),
                             color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_delete),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
                         )
                     },
                     onClick = {
-                        showMenu = false
+                        onMenuExpandedChange(false)
                         onDelete(message)
                     },
                 )
@@ -1353,6 +1436,7 @@ private fun formatDuration(seconds: Int): String {
 
 @Composable
 private fun MessageComposer(
+    modifier: Modifier = Modifier,
     draft: String,
     replyingTo: ChatMessage?,
     replySender: String,
@@ -1385,6 +1469,7 @@ private fun MessageComposer(
     )
 
     Surface(
+        modifier = modifier,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 3.dp,
     ) {

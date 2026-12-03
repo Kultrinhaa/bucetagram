@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -23,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +47,53 @@ import com.kultri.bucetagram.ui.components.EmptyState
 import java.io.File
 
 @Composable
+fun ArchivedChatsScreen(
+    chats: List<ChatSummary>,
+    loading: Boolean,
+    onLoad: () -> Unit,
+    modifier: Modifier = Modifier,
+    onChatClick: (ChatSummary) -> Unit = {},
+    onChatPinToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
+    onChatMarkRead: (ChatSummary) -> Unit = {},
+    onChatMarkUnread: (ChatSummary) -> Unit = {},
+    onChatArchiveToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
+    onChatLeave: (ChatSummary) -> Unit = {},
+    onChatDelete: (ChatSummary) -> Unit = {},
+) {
+    LaunchedEffect(Unit) {
+        onLoad()
+    }
+    if (chats.isEmpty()) {
+        if (loading) {
+            Box(
+                modifier = modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            EmptyState(
+                title = stringResource(R.string.chats_archived_empty_title),
+                description = stringResource(R.string.chats_archived_empty_description),
+                modifier = modifier,
+            )
+        }
+        return
+    }
+    ChatsScreen(
+        chats = chats,
+        modifier = modifier,
+        onChatClick = onChatClick,
+        onChatPinToggle = onChatPinToggle,
+        onChatMarkRead = onChatMarkRead,
+        onChatMarkUnread = onChatMarkUnread,
+        onChatArchiveToggle = onChatArchiveToggle,
+        onChatLeave = onChatLeave,
+        onChatDelete = onChatDelete,
+    )
+}
+
+@Composable
 fun ChatsScreen(
     chats: List<ChatSummary>,
     modifier: Modifier = Modifier,
@@ -51,6 +101,7 @@ fun ChatsScreen(
     onChatPinToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
     onChatMarkRead: (ChatSummary) -> Unit = {},
     onChatMarkUnread: (ChatSummary) -> Unit = {},
+    onChatArchiveToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
     onChatLeave: (ChatSummary) -> Unit = {},
     onChatDelete: (ChatSummary) -> Unit = {},
 ) {
@@ -73,6 +124,7 @@ fun ChatsScreen(
                 onPinToggle = { onChatPinToggle(chat, it) },
                 onMarkRead = { onChatMarkRead(chat) },
                 onMarkUnread = { onChatMarkUnread(chat) },
+                onArchiveToggle = { onChatArchiveToggle(chat, it) },
                 onLeave = { onChatLeave(chat) },
                 onDelete = { onChatDelete(chat) },
             )
@@ -88,6 +140,7 @@ private fun ChatRow(
     onPinToggle: (Boolean) -> Unit,
     onMarkRead: () -> Unit,
     onMarkUnread: () -> Unit,
+    onArchiveToggle: (Boolean) -> Unit,
     onLeave: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -226,6 +279,7 @@ private fun ChatRow(
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
+            modifier = Modifier.widthIn(min = 240.dp),
         ) {
             DropdownMenuItem(
                 text = {
@@ -233,6 +287,13 @@ private fun ChatRow(
                         text = stringResource(
                             if (chat.isPinned) R.string.chat_action_unpin else R.string.chat_action_pin,
                         ),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_push_pin),
+                        contentDescription = null,
                     )
                 },
                 onClick = {
@@ -242,7 +303,18 @@ private fun ChatRow(
             )
             if (chat.unreadCount > 0) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.chat_list_mark_read)) },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_list_mark_read),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_done_all),
+                            contentDescription = null,
+                        )
+                    },
                     onClick = {
                         showMenu = false
                         onMarkRead()
@@ -250,16 +322,59 @@ private fun ChatRow(
                 )
             } else {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.chat_list_mark_unread)) },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_list_mark_unread),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chat),
+                            contentDescription = null,
+                        )
+                    },
                     onClick = {
                         showMenu = false
                         onMarkUnread()
                     },
                 )
             }
-            if (chat.isGroup) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(
+                            if (chat.isArchived) R.string.chat_list_unarchive
+                            else R.string.chat_list_archive,
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_archive),
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    showMenu = false
+                    onArchiveToggle(!chat.isArchived)
+                },
+            )
+            if (chat.isGroup && !chat.isArchived) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.chat_list_leave)) },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_list_leave),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_logout),
+                            contentDescription = null,
+                        )
+                    },
                     onClick = {
                         showMenu = false
                         onLeave()
@@ -271,6 +386,14 @@ private fun ChatRow(
                     Text(
                         text = stringResource(R.string.chat_list_delete),
                         color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
                     )
                 },
                 onClick = {

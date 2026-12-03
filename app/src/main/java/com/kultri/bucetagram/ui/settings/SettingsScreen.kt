@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -130,6 +131,8 @@ fun SettingsScreen(
     onCustomHeaderTextChange: (String) -> Unit,
     headerPosition: HeaderPosition,
     onHeaderPositionChange: (HeaderPosition) -> Unit,
+    blurMenuBackground: Boolean,
+    onBlurMenuBackgroundChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onLogout: () -> Unit = {},
 ) {
@@ -261,6 +264,8 @@ fun SettingsScreen(
                 onThemeModeChange = onThemeModeChange,
                 headerPosition = headerPosition,
                 onHeaderPositionChange = onHeaderPositionChange,
+                blurMenuBackground = blurMenuBackground,
+                onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                 onOpenCustomization = { openRoute(SettingsRoute.Customization) },
                 onBack = { openRoute(SettingsRoute.Root) },
             )
@@ -1020,6 +1025,8 @@ private fun ThemeSettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     headerPosition: HeaderPosition,
     onHeaderPositionChange: (HeaderPosition) -> Unit,
+    blurMenuBackground: Boolean,
+    onBlurMenuBackgroundChange: (Boolean) -> Unit,
     onOpenCustomization: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1091,6 +1098,27 @@ private fun ThemeSettingsScreen(
                     titleRes = R.string.themes_header_position_bottom,
                     selected = headerPosition == HeaderPosition.Bottom,
                     onClick = { onHeaderPositionChange(HeaderPosition.Bottom) },
+                )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(text = stringResource(R.string.themes_blur_menu)) },
+                    supportingContent = {
+                        Text(text = stringResource(R.string.themes_blur_menu_description))
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = blurMenuBackground,
+                            onCheckedChange = onBlurMenuBackgroundChange,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        onBlurMenuBackgroundChange(!blurMenuBackground)
+                    },
                 )
             }
             item {

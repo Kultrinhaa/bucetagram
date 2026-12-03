@@ -16,6 +16,8 @@ import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.GlobalMessageResult
+import com.kultri.bucetagram.model.GlobalSearchState
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
@@ -27,6 +29,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
@@ -100,6 +103,7 @@ class TdlibService private constructor(context: Context) {
     private val userPhotoPaths = mutableMapOf<Long, String>()
     private val groupMemberCounts = mutableMapOf<Long, Int>()
     private val loadedChatDetails = mutableSetOf<Long>()
+    private var searchJob: Job? = null
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Starting)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -112,6 +116,15 @@ class TdlibService private constructor(context: Context) {
 
     private val _chats = MutableStateFlow<List<ChatSummary>>(emptyList())
     val chats: StateFlow<List<ChatSummary>> = _chats.asStateFlow()
+
+    private val _archivedChats = MutableStateFlow<List<ChatSummary>>(emptyList())
+    val archivedChats: StateFlow<List<ChatSummary>> = _archivedChats.asStateFlow()
+
+    private val _archivedLoading = MutableStateFlow(false)
+    val archivedLoading: StateFlow<Boolean> = _archivedLoading.asStateFlow()
+
+    private val _globalSearch = MutableStateFlow(GlobalSearchState())
+    val globalSearch: StateFlow<GlobalSearchState> = _globalSearch.asStateFlow()
 
     private val _messages = MutableStateFlow<Map<Long, List<ChatMessage>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<ChatMessage>>> = _messages.asStateFlow()
@@ -351,6 +364,7 @@ class TdlibService private constructor(context: Context) {
         loadedMessageChats.remove(chatId)
         loadedChatDetails.remove(chatId)
         _chats.update { chats -> chats.filterNot { it.id == chatId } }
+        _archivedChats.update { chats -> chats.filterNot { it.id == chatId } }
         _messages.update { messages -> messages - chatId }
     }
 
@@ -448,6 +462,17 @@ class TdlibService private constructor(context: Context) {
             ) {
                 removeChat(chat.id)
             }
+        }
+    }
+
+    fun setChatArchived(chat: ChatSummary, archived: Boolean) {
+        scope.launch {
+            send(
+                TdApi.AddChatToList(
+                    chat.id,
+                    if (archived) TdApi.ChatListArchive() else TdApi.ChatListMain(),
+                ),
+            )
         }
     }
 
@@ -1094,6 +1119,145 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun loadArchivedChats() {
+        if (_archivedLoading.value) {
+            return
+        }
+        _archivedLoading.value = true
+        send(
+            TdApi.LoadChats(TdApi.ChatListArchive(), 100),
+            onError = { loadArchivedChatsFromCache() },
+        ) {
+            loadArchivedChatsFromCache()
+        }
+    }
+
+    private fun loadArchivedChatsFromCache() {
+        send(
+            TdApi.GetChats(TdApi.ChatListArchive(), 100),
+            onError = { _archivedLoading.value = false },
+        ) { result ->
+            if (result.chatIds.isEmpty()) {
+                _archivedLoading.value = false
+                return@send
+            }
+            var pending = result.chatIds.size
+            fun finishOne() {
+                pending -= 1
+                if (pending <= 0) {
+                    _archivedLoading.value = false
+                }
+            }
+            result.chatIds.forEach { chatId ->
+                val cached = chatCache[chatId]
+                if (cached != null) {
+                    val summary = toChatSummary(cached)
+                    if (summary.isArchived) {
+                        upsertChat(summary)
+                    }
+                    finishOne()
+                } else {
+                    send(
+                        TdApi.GetChat(chatId),
+                        onError = { finishOne() },
+                    ) { chat ->
+                        updateChat(chat)
+                        finishOne()
+                    }
+                }
+            }
+        }
+    }
+
+    fun searchGlobal(rawQuery: String) {
+        val query = rawQuery.trim()
+        searchJob?.cancel()
+        if (query.isEmpty()) {
+            _globalSearch.value = GlobalSearchState()
+            return
+        }
+        _globalSearch.value = GlobalSearchState(query = query, isLoading = true)
+        searchJob = scope.launch {
+            send(
+                TdApi.SearchChats(query, null, 30),
+                onError = {},
+            ) { result ->
+                if (_globalSearch.value.query != query) {
+                    return@send
+                }
+                result.chatIds.forEach { chatId -> addSearchChat(chatId, query) }
+            }
+            send(
+                TdApi.SearchMessages(
+                    TdApi.ChatListMain(),
+                    query,
+                    "",
+                    30,
+                    TdApi.SearchMessagesFilterEmpty(),
+                    null,
+                    0,
+                    0,
+                ),
+                onError = {
+                    _globalSearch.update { state ->
+                        if (state.query == query) state.copy(isLoading = false) else state
+                    }
+                },
+            ) { result ->
+                if (_globalSearch.value.query != query) {
+                    return@send
+                }
+                val messages = result.messages.mapNotNull { message ->
+                    val cached = chatCache[message.chatId]
+                    if (cached == null) {
+                        send(TdApi.GetChat(message.chatId), onError = {}) { chat ->
+                            updateChat(chat)
+                        }
+                        null
+                    } else {
+                        GlobalMessageResult(
+                            chat = toChatSummary(cached),
+                            message = toChatMessage(message),
+                        )
+                    }
+                }
+                _globalSearch.update { state ->
+                    if (state.query == query) {
+                        state.copy(messages = messages, isLoading = false)
+                    } else {
+                        state
+                    }
+                }
+                result.messages.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
+            }
+        }
+    }
+
+    private fun addSearchChat(chatId: Long, query: String) {
+        val cached = chatCache[chatId]
+        if (cached != null) {
+            addSearchChatSummary(toChatSummary(cached), query)
+            return
+        }
+        send(TdApi.GetChat(chatId), onError = {}) { chat ->
+            updateChat(chat)
+            addSearchChatSummary(toChatSummary(chat), query)
+        }
+    }
+
+    private fun addSearchChatSummary(summary: ChatSummary, query: String) {
+        _globalSearch.update { state ->
+            if (state.query != query) {
+                state
+            } else {
+                state.copy(
+                    chats = (state.chats.filterNot { it.id == summary.id } + summary)
+                        .sortedByDescending { it.lastMessageDate },
+                )
+            }
+        }
+    }
+
     private fun updateChat(chat: TdApi.Chat) {
         chatCache[chat.id] = chat
         chatTitles[chat.id] = chat.title
@@ -1101,19 +1265,30 @@ class TdlibService private constructor(context: Context) {
     }
 
     private fun upsertChat(summary: ChatSummary) {
-        _chats.update { current ->
-            (current.filterNot { it.id == summary.id } + summary)
-                .sortedWith(
-                    compareByDescending<ChatSummary> { it.isPinned }
-                        .thenByDescending { it.order }
-                        .thenByDescending { it.lastMessageDate },
-                )
+        if (summary.isArchived) {
+            _chats.update { current -> current.filterNot { it.id == summary.id } }
+            _archivedChats.update { current ->
+                (current.filterNot { it.id == summary.id } + summary)
+                    .sortedByDescending { it.lastMessageDate }
+            }
+        } else {
+            _archivedChats.update { current -> current.filterNot { it.id == summary.id } }
+            _chats.update { current ->
+                (current.filterNot { it.id == summary.id } + summary)
+                    .sortedWith(
+                        compareByDescending<ChatSummary> { it.isPinned }
+                            .thenByDescending { it.order }
+                            .thenByDescending { it.lastMessageDate },
+                    )
+            }
         }
     }
 
     private fun toChatSummary(chat: TdApi.Chat): ChatSummary {
         val lastMessage = chat.lastMessage
         val mainPosition = chat.positions?.firstOrNull { it.list is TdApi.ChatListMain }
+        val archivePosition = chat.positions?.firstOrNull { it.list is TdApi.ChatListArchive }
+        val position = mainPosition ?: archivePosition
         val photoFile = chat.photo?.big ?: chat.photo?.small
         val isGroup = when (chat.type) {
             is TdApi.ChatTypeBasicGroup -> true
@@ -1133,7 +1308,8 @@ class TdlibService private constructor(context: Context) {
             photoPath = requestFile(photoFile, priority = 1),
             isPinned = mainPosition?.isPinned == true,
             isMarkedAsUnread = chat.isMarkedAsUnread,
-            order = mainPosition?.order ?: 0L,
+            isArchived = (archivePosition?.order ?: 0L) != 0L,
+            order = position?.order ?: 0L,
             lastMessageId = lastMessage?.id ?: 0L,
             lastMessageOutgoing = lastMessage?.isOutgoing == true,
             lastMessageRead = lastMessage?.let {
@@ -1301,6 +1477,9 @@ class TdlibService private constructor(context: Context) {
         loadedChatDetails.clear()
         _profile.value = null
         _chats.value = emptyList()
+        _archivedChats.value = emptyList()
+        _archivedLoading.value = false
+        _globalSearch.value = GlobalSearchState()
         _messages.value = emptyMap()
         _connectionStatus.value = ConnectionStatus.Loading
         _authState.value = AuthState.Starting

@@ -14,6 +14,7 @@ data class ChatSummary(
     val photoPath: String? = null,
     val isPinned: Boolean = false,
     val isMarkedAsUnread: Boolean = false,
+    val isArchived: Boolean = false,
     val order: Long = 0L,
     val lastMessageId: Long = 0L,
     val lastMessageOutgoing: Boolean = false,

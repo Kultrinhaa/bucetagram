@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
             var headerTitleMode by remember { mutableStateOf(preferences.headerTitleMode) }
             var customHeaderText by remember { mutableStateOf(preferences.customHeaderText) }
             var headerPosition by remember { mutableStateOf(preferences.headerPosition) }
+            var blurMenuBackground by remember { mutableStateOf(preferences.blurMenuBackground) }
             val darkTheme = when (themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
@@ -59,6 +60,11 @@ class MainActivity : ComponentActivity() {
                         onHeaderPositionChange = { position ->
                             preferences.headerPosition = position
                             headerPosition = position
+                        },
+                        blurMenuBackground = blurMenuBackground,
+                        onBlurMenuBackgroundChange = { enabled ->
+                            preferences.blurMenuBackground = enabled
+                            blurMenuBackground = enabled
                         },
                     )
                 }

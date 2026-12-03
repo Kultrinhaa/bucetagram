@@ -49,9 +49,18 @@
     <string name="chats_empty_title">No chats yet...</string>
     <string name="chats_empty_description">Start a conversation to see it here!</string>
     <string name="chats_archived">Archived</string>
+    <string name="chats_archived_empty_title">No archived chats</string>
+    <string name="chats_archived_empty_description">Chats you archive will appear here.</string>
     <string name="chats_you">You</string>
     <string name="chats_online">online</string>
     <string name="chats_last_seen_recently">last seen recently</string>
+    <string name="search_hint">Search chats and messages</string>
+    <string name="search_empty_title">Search Bucetagram</string>
+    <string name="search_empty_description">Find chats and messages across your account.</string>
+    <string name="search_chats_section">Chats</string>
+    <string name="search_messages_section">Messages</string>
+    <string name="search_no_results">No results</string>
+    <string name="search_no_results_description">Try a different search term.</string>
 
     <!-- Message previews -->
     <string name="preview_photo">Photo</string>
@@ -82,6 +91,8 @@
     <string name="chat_list_mark_unread">Mark as unread</string>
     <string name="chat_list_leave">Leave chat</string>
     <string name="chat_list_delete">Delete chat</string>
+    <string name="chat_list_archive">Archive chat</string>
+    <string name="chat_list_unarchive">Unarchive chat</string>
     <string name="chat_reply_to">Reply to %1$s</string>
     <string name="chat_load_older">Load older messages</string>
     <string name="chat_history_start">Beginning of conversation</string>
@@ -187,6 +198,8 @@
     <string name="themes_header_position_top">Top</string>
     <string name="themes_header_position_bottom">Bottom</string>
     <string name="themes_custom_header">Custom header</string>
+    <string name="themes_blur_menu">Blur background</string>
+    <string name="themes_blur_menu_description">Blur the chat behind the message menu and keep the selected message in focus.</string>
 
     <!-- Language -->
     <string name="language_title">Language</string>

@@ -35,6 +35,12 @@ class AppPreferences(context: Context) {
             preferences.edit().putString(KEY_CUSTOM_HEADER_TEXT, value).apply()
         }
 
+    var blurMenuBackground: Boolean
+        get() = preferences.getBoolean(KEY_BLUR_MENU_BACKGROUND, true)
+        set(value) {
+            preferences.edit().putBoolean(KEY_BLUR_MENU_BACKGROUND, value).apply()
+        }
+
     var headerPosition: HeaderPosition
         get() = runCatching {
             HeaderPosition.valueOf(
@@ -51,5 +57,6 @@ class AppPreferences(context: Context) {
         const val KEY_HEADER_TITLE_MODE = "header_title_mode"
         const val KEY_CUSTOM_HEADER_TEXT = "custom_header_text"
         const val KEY_HEADER_POSITION = "header_position"
+        const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"
     }
 }

@@ -33,11 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -144,26 +139,28 @@ fun ChatScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = { ChatTopBar(chat = chat, onBack = onBack) },
-            bottomBar = {
-                MessageComposer(
-                    draft = draft,
-                    replyingTo = replyingTo,
-                    replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
-                    onDraftChange = { draft = it },
-                    onSend = sendMessage,
-                    onAttach = { showAttachments = true },
-                    onCancelReply = { replyingTo = null },
-                )
-            },
-        ) { innerPadding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { ChatTopBar(chat = chat, onBack = onBack) },
+        bottomBar = {
+            MessageComposer(
+                draft = draft,
+                replyingTo = replyingTo,
+                replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
+                onDraftChange = { draft = it },
+                onSend = sendMessage,
+                onAttach = { showAttachments = true },
+                onCancelReply = { replyingTo = null },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -177,15 +174,15 @@ fun ChatScreen(
                     )
                 }
             }
-        }
 
-        BackEdgeGesture(
-            onBack = onBack,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                .width(12.dp),
-        )
+            BackEdgeGesture(
+                onBack = onBack,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(28.dp),
+            )
+        }
     }
 
     if (showAttachments) {
@@ -228,7 +225,7 @@ private fun ChatTopBar(
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.Default.ArrowBack,
+                    painter = painterResource(R.drawable.ic_arrow_back),
                     contentDescription = stringResource(R.string.cd_back),
                 )
             }
@@ -363,55 +360,56 @@ private fun MessageBubble(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(message.id) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            dragging = true
+                            thresholdCrossed = false
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragOffset = (dragOffset + dragAmount).coerceIn(-maxDragPx, 0f)
+                            val crossed = dragOffset <= -thresholdPx
+                            if (crossed && !thresholdCrossed) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            thresholdCrossed = crossed
+                        },
+                        onDragEnd = {
+                            val shouldReply = dragOffset <= -thresholdPx
+                            dragging = false
+                            dragOffset = 0f
+                            thresholdCrossed = false
+                            if (shouldReply) {
+                                currentOnReplySwipe(message)
+                            }
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            dragOffset = 0f
+                            thresholdCrossed = false
+                        },
+                    )
+                }
+                .pointerInput(message.id) {
+                    detectTapGestures(onLongPress = { onLongPress(message) })
+                },
             horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
         ) {
             Surface(
                 modifier = Modifier
                     .widthIn(max = 300.dp)
-                    .offset { IntOffset(animatedOffset.roundToInt(), 0) }
-                    .pointerInput(message.id) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                dragging = true
-                                thresholdCrossed = false
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                dragOffset = (dragOffset + dragAmount).coerceIn(-maxDragPx, 0f)
-                                val crossed = dragOffset <= -thresholdPx
-                                if (crossed && !thresholdCrossed) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                }
-                                thresholdCrossed = crossed
-                            },
-                            onDragEnd = {
-                                val shouldReply = dragOffset <= -thresholdPx
-                                dragging = false
-                                dragOffset = 0f
-                                thresholdCrossed = false
-                                if (shouldReply) {
-                                    currentOnReplySwipe(message)
-                                }
-                            },
-                            onDragCancel = {
-                                dragging = false
-                                dragOffset = 0f
-                                thresholdCrossed = false
-                            },
-                        )
-                    }
-                    .pointerInput(message.id) {
-                        detectTapGestures(onLongPress = { onLongPress(message) })
-                    },
-            shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = if (outgoing) 18.dp else 4.dp,
-                bottomEnd = if (outgoing) 4.dp else 18.dp,
-            ),
-            color = containerColor,
-        ) {
+                    .offset { IntOffset(animatedOffset.roundToInt(), 0) },
+                shape = RoundedCornerShape(
+                    topStart = 18.dp,
+                    topEnd = 18.dp,
+                    bottomStart = if (outgoing) 18.dp else 4.dp,
+                    bottomEnd = if (outgoing) 4.dp else 18.dp,
+                ),
+                color = containerColor,
+            ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 if (message.replyToText != null) {
                     Surface(
@@ -477,7 +475,7 @@ private fun MessageBubble(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Default.Done,
+                                painter = painterResource(R.drawable.ic_done),
                                 contentDescription = null,
                                 modifier = Modifier.size(14.dp),
                                 tint = contentColor.copy(alpha = 0.7f),
@@ -498,8 +496,8 @@ private fun BackEdgeGesture(
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    val thresholdPx = with(density) { 72.dp.toPx() }
-    val maxDragPx = with(density) { 128.dp.toPx() }
+    val thresholdPx = with(density) { 48.dp.toPx() }
+    val maxDragPx = with(density) { 160.dp.toPx() }
     var dragX by remember { mutableFloatStateOf(0f) }
     var crossed by remember { mutableStateOf(false) }
     val currentOnBack by rememberUpdatedState(onBack)
@@ -580,7 +578,7 @@ private fun MessageComposer(
                     }
                     IconButton(onClick = onCancelReply) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            painter = painterResource(R.drawable.ic_close),
                             contentDescription = stringResource(R.string.cd_close),
                         )
                     }
@@ -622,7 +620,7 @@ private fun MessageComposer(
                     enabled = draft.isNotBlank(),
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Send,
+                        painter = painterResource(R.drawable.ic_send),
                         contentDescription = stringResource(R.string.cd_send),
                     )
                 }

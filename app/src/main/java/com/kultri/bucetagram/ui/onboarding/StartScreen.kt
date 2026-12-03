@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +62,7 @@ fun StartScreen(onContinue: () -> Unit) {
             shape = CircleShape,
         ) {
             Icon(
-                imageVector = Icons.Default.ArrowForward,
+                painter = painterResource(R.drawable.ic_arrow_forward),
                 contentDescription = stringResource(R.string.action_continue),
             )
         }

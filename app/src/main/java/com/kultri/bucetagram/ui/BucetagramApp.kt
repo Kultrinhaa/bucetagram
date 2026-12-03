@@ -8,17 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -44,7 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,16 +58,16 @@ import kotlinx.coroutines.launch
 
 private enum class AppSection(
     val titleRes: Int,
-    val icon: ImageVector,
+    val iconRes: Int,
 ) {
-    Chats(R.string.nav_chats, Icons.Default.Send),
-    Search(R.string.nav_search, Icons.Default.Search),
-    Archived(R.string.chats_archived, Icons.Default.List),
-    Contacts(R.string.nav_contacts, Icons.Default.Person),
-    SavedMessages(R.string.menu_saved_messages, Icons.Default.Star),
-    Settings(R.string.nav_settings, Icons.Default.Settings),
-    TestSettings(R.string.test_settings_title, Icons.Default.Edit),
-    Help(R.string.menu_help, Icons.Default.Info),
+    Chats(R.string.nav_chats, R.drawable.ic_chat),
+    Search(R.string.nav_search, R.drawable.ic_search),
+    Archived(R.string.chats_archived, R.drawable.ic_archive),
+    Contacts(R.string.nav_contacts, R.drawable.ic_contacts),
+    SavedMessages(R.string.menu_saved_messages, R.drawable.ic_bookmark),
+    Settings(R.string.nav_settings, R.drawable.ic_settings),
+    TestSettings(R.string.test_settings_title, R.drawable.ic_science),
+    Help(R.string.menu_help, R.drawable.ic_help),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,7 +122,7 @@ fun BucetagramApp(
                             sectionName = item.name
                             scope.launch { drawerState.close() }
                         },
-                        icon = { Icon(imageVector = item.icon, contentDescription = null) },
+                        icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                 }
@@ -155,7 +144,7 @@ fun BucetagramApp(
                 if (section == AppSection.Chats) {
                     FloatingActionButton(onClick = { }) {
                         Icon(
-                            imageVector = Icons.Default.Add,
+                            painter = painterResource(R.drawable.ic_add),
                             contentDescription = stringResource(R.string.nav_new_message),
                         )
                     }
@@ -257,7 +246,7 @@ private fun BucetagramTopBar(
         navigationIcon = {
             IconButton(onClick = onOpenDrawer) {
                 Icon(
-                    imageVector = Icons.Default.Menu,
+                    painter = painterResource(R.drawable.ic_menu),
                     contentDescription = stringResource(R.string.cd_menu),
                 )
             }
@@ -286,7 +275,7 @@ private fun DrawerHeader(profile: UserProfile?) {
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.Person,
+                        painter = painterResource(R.drawable.ic_person),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     )

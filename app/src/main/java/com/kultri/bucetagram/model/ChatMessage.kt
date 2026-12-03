@@ -12,4 +12,6 @@ data class ChatMessage(
     val replyToSender: String? = null,
     val replyToText: String? = null,
     val media: ChatMedia? = null,
+    val senderPhotoFileId: Int? = null,
+    val senderPhotoPath: String? = null,
 )

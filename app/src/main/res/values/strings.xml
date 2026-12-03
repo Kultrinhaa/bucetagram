@@ -360,6 +360,7 @@
 
     <!-- Chat: groups -->
     <string name="chat_members_count">%1$d members</string>
+    <string name="chat_group">Group</string>
 
 
 </resources>

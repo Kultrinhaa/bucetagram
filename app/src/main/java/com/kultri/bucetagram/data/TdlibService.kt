@@ -48,6 +48,10 @@ class TdlibService private constructor(context: Context) {
     private val loadedMessageChats = mutableSetOf<Long>()
     private val filePaths = mutableMapOf<Int, String>()
     private val downloadingFiles = mutableSetOf<Int>()
+    private val userPhotoIds = mutableMapOf<Long, Int>()
+    private val userPhotoPaths = mutableMapOf<Long, String>()
+    private val groupMemberCounts = mutableMapOf<Long, Int>()
+    private val loadedChatDetails = mutableSetOf<Long>()
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Starting)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -163,6 +167,7 @@ class TdlibService private constructor(context: Context) {
 
     fun loadMessages(chatId: Long) {
         scope.launch {
+            requestChatDetails(chatId)
             if (!loadedMessageChats.add(chatId)) {
                 return@launch
             }
@@ -331,7 +336,7 @@ class TdlibService private constructor(context: Context) {
     private fun handleConnection(state: TdApi.ConnectionState) {
         _connectionStatus.value = when (state) {
             is TdApi.ConnectionStateReady -> ConnectionStatus.Ready
-            is TdApi.ConnectionStateUpdating -> ConnectionStatus.Connecting
+            is TdApi.ConnectionStateUpdating -> ConnectionStatus.Ready
             is TdApi.ConnectionStateConnecting -> ConnectionStatus.Connecting
             is TdApi.ConnectionStateConnectingToProxy -> ConnectionStatus.Connecting
             is TdApi.ConnectionStateWaitingForNetwork -> ConnectionStatus.Connecting
@@ -378,13 +383,21 @@ class TdlibService private constructor(context: Context) {
     private fun loadChats() {
         send(
             TdApi.LoadChats(TdApi.ChatListMain(), 100),
-            onError = {},
-        )
+            onError = { loadChatsFromCache() },
+        ) {
+            loadChatsFromCache()
+        }
+    }
+
+    private fun loadChatsFromCache() {
         send(
             TdApi.GetChats(TdApi.ChatListMain(), 100),
             onError = {},
         ) { result ->
             result.chatIds.forEach { chatId ->
+                if (chatCache.containsKey(chatId)) {
+                    return@forEach
+                }
                 send(TdApi.GetChat(chatId), onError = {}) { chat ->
                     updateChat(chat)
                 }
@@ -420,9 +433,10 @@ class TdlibService private constructor(context: Context) {
             time = formatTime(lastMessage?.date ?: 0),
             unreadCount = chat.unreadCount,
             isGroup = isGroup,
+            memberCount = groupMemberCounts[chat.id] ?: 0,
             lastMessageDate = lastMessage?.date ?: 0,
             photoFileId = photoFile?.id,
-            photoPath = requestFile(photoFile),
+            photoPath = requestFile(photoFile, priority = 1),
         )
     }
 
@@ -451,6 +465,8 @@ class TdlibService private constructor(context: Context) {
             read = outgoing && message.id <= lastReadOutbox,
             replyToText = replyText?.takeIf { it.isNotBlank() },
             media = mediaFor(message.content),
+            senderPhotoFileId = senderId?.let { userPhotoIds[it] },
+            senderPhotoPath = senderId?.let { userPhotoPaths[it] },
         )
     }
 
@@ -482,12 +498,33 @@ class TdlibService private constructor(context: Context) {
 
     private fun cacheUserName(user: TdApi.User) {
         val name = displayName(user)
+        val photoFile = user.profilePhoto?.small
+        val photoId = photoFile?.id
+        val photoPath = requestFile(photoFile, priority = 8)
         userNames[user.id] = name
+        if (photoId != null) {
+            userPhotoIds[user.id] = photoId
+        } else {
+            userPhotoIds.remove(user.id)
+        }
+        if (photoPath != null) {
+            userPhotoPaths[user.id] = photoPath
+        } else {
+            userPhotoPaths.remove(user.id)
+        }
         _messages.update { allMessages ->
             allMessages.mapValues { (_, messages) ->
                 messages.map { message ->
-                    if (message.senderId == user.id && message.senderName != name) {
-                        message.copy(senderName = name)
+                    if (message.senderId == user.id &&
+                        (message.senderName != name ||
+                            message.senderPhotoFileId != photoId ||
+                            message.senderPhotoPath != photoPath)
+                    ) {
+                        message.copy(
+                            senderName = name,
+                            senderPhotoFileId = photoId,
+                            senderPhotoPath = photoPath,
+                        )
                     } else {
                         message
                     }
@@ -555,6 +592,10 @@ class TdlibService private constructor(context: Context) {
         currentUserId = 0L
         filePaths.clear()
         downloadingFiles.clear()
+        userPhotoIds.clear()
+        userPhotoPaths.clear()
+        groupMemberCounts.clear()
+        loadedChatDetails.clear()
         _profile.value = null
         _chats.value = emptyList()
         _messages.value = emptyMap()
@@ -562,7 +603,32 @@ class TdlibService private constructor(context: Context) {
         _authState.value = AuthState.Starting
     }
 
-    private fun requestFile(file: TdApi.File?): String? {
+    private fun requestChatDetails(chatId: Long) {
+        if (chatId in loadedChatDetails) {
+            return
+        }
+        val chat = chatCache[chatId] ?: return
+        loadedChatDetails.add(chatId)
+        when (val type = chat.type) {
+            is TdApi.ChatTypeBasicGroup -> send(
+                TdApi.GetBasicGroup(type.basicGroupId),
+                onError = {},
+            ) { group ->
+                groupMemberCounts[chatId] = group.memberCount
+                chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+            }
+            is TdApi.ChatTypeSupergroup -> send(
+                TdApi.GetSupergroup(type.supergroupId),
+                onError = {},
+            ) { group ->
+                groupMemberCounts[chatId] = group.memberCount
+                chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun requestFile(file: TdApi.File?, priority: Int = 16): String? {
         if (file == null) {
             return null
         }
@@ -577,7 +643,7 @@ class TdlibService private constructor(context: Context) {
         filePaths[file.id]?.let { return it }
         if (file.local?.canBeDownloaded == true && downloadingFiles.add(file.id)) {
             send(
-                TdApi.DownloadFile(file.id, 16, 0, 0, false),
+                TdApi.DownloadFile(file.id, priority, 0, 0, false),
                 onError = { downloadingFiles.remove(file.id) },
             )
         }
@@ -598,14 +664,27 @@ class TdlibService private constructor(context: Context) {
                 }
             }
         }
+        userPhotoIds.forEach { (userId, id) ->
+            if (id == fileId) {
+                userPhotoPaths[userId] = path
+            }
+        }
         _messages.update { allMessages ->
             allMessages.mapValues { (_, messages) ->
                 var changed = false
                 val updated = messages.map { message ->
                     val media = message.media
-                    if (media != null && media.fileId == fileId && media.path != path) {
+                    val mediaChanged = media != null &&
+                        media.fileId == fileId &&
+                        media.path != path
+                    val senderChanged = message.senderPhotoFileId == fileId &&
+                        message.senderPhotoPath != path
+                    if (mediaChanged || senderChanged) {
                         changed = true
-                        message.copy(media = media.withPath(path))
+                        message.copy(
+                            media = if (mediaChanged) media?.withPath(path) else media,
+                            senderPhotoPath = if (senderChanged) path else message.senderPhotoPath,
+                        )
                     } else {
                         message
                     }
@@ -713,7 +792,7 @@ class TdlibService private constructor(context: Context) {
             displayName = displayName(user),
             username = user.usernames?.activeUsernames?.firstOrNull()?.takeIf { it.isNotBlank() },
             photoFileId = photoFile?.id,
-            photoPath = requestFile(photoFile),
+            photoPath = requestFile(photoFile, priority = 1),
         )
     }
 

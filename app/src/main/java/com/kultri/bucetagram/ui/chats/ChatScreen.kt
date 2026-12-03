@@ -13,11 +13,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -74,7 +77,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -89,6 +94,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.ChatMedia
@@ -172,6 +179,7 @@ fun ChatScreen(
                 item(key = "date") { DateChip() }
                 items(messages, key = { it.id }) { message ->
                     MessageBubble(
+                        chat = chat,
                         message = message,
                         modifier = Modifier.animateItem(),
                         onLongPress = { actionMessage = message },
@@ -230,7 +238,11 @@ private fun ChatTopBar(
                     )
                     Text(
                         text = if (chat.isGroup) {
-                            stringResource(R.string.chat_members_count, chat.memberCount)
+                            if (chat.memberCount > 0) {
+                                stringResource(R.string.chat_members_count, chat.memberCount)
+                            } else {
+                                stringResource(R.string.chat_group)
+                            }
                         } else {
                             stringResource(
                                 if (chat.online) R.string.chats_online
@@ -365,6 +377,7 @@ private fun rememberBackSwipeModifier(
 
 @Composable
 private fun MessageBubble(
+    chat: ChatSummary,
     message: ChatMessage,
     modifier: Modifier = Modifier,
     onLongPress: (ChatMessage) -> Unit,
@@ -463,7 +476,12 @@ private fun MessageBubble(
                     detectTapGestures(onLongPress = { onLongPress(message) })
                 },
             horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+            verticalAlignment = Alignment.Bottom,
         ) {
+            if (!outgoing && chat.isGroup) {
+                SenderAvatar(message = message)
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             Surface(
                 modifier = Modifier
                     .widthIn(max = 300.dp)
@@ -505,7 +523,7 @@ private fun MessageBubble(
                     Spacer(modifier = Modifier.size(4.dp))
                 }
 
-                if (message.senderName != null) {
+                if (chat.isGroup && !outgoing && message.senderName != null) {
                     Text(
                         text = message.senderName,
                         style = MaterialTheme.typography.labelMedium,
@@ -561,6 +579,33 @@ private fun MessageBubble(
 }
 
 @Composable
+private fun SenderAvatar(message: ChatMessage) {
+    Surface(
+        modifier = Modifier.size(28.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            val photoPath = message.senderPhotoPath
+            if (photoPath != null) {
+                AsyncImage(
+                    model = File(photoPath),
+                    contentDescription = stringResource(R.string.cd_avatar),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Text(
+                    text = message.senderName?.trim()?.take(1)?.uppercase() ?: "?",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PhotoMessage(
     media: ChatMedia.Photo,
     contentColor: Color,
@@ -581,6 +626,7 @@ private fun PhotoMessage(
     height = height.coerceAtLeast(120.dp)
 
     val photoPath = media.path
+    var showViewer by remember(photoPath) { mutableStateOf(false) }
     if (photoPath != null) {
         AsyncImage(
             model = File(photoPath),
@@ -588,9 +634,16 @@ private fun PhotoMessage(
             modifier = Modifier
                 .width(width)
                 .height(height)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { showViewer = true },
             contentScale = ContentScale.Crop,
         )
+        if (showViewer) {
+            FullScreenImageViewer(
+                path = photoPath,
+                onDismiss = { showViewer = false },
+            )
+        }
     } else {
         Box(
             modifier = Modifier
@@ -621,6 +674,63 @@ private fun PhotoMessage(
             style = MaterialTheme.typography.bodyLarge,
             color = contentColor,
         )
+    }
+}
+
+@Composable
+private fun FullScreenImageViewer(
+    path: String,
+    onDismiss: () -> Unit,
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val newScale = (scale * zoom).coerceIn(1f, 5f)
+                        scale = newScale
+                        offset = if (newScale > 1f) offset + pan else Offset.Zero
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = File(path),
+                contentDescription = stringResource(R.string.preview_photo),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+                contentScale = ContentScale.Fit,
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(8.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.cd_close),
+                    tint = Color.White,
+                )
+            }
+        }
     }
 }
 

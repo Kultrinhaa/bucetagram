@@ -355,4 +355,23 @@
     <string name="legal_privacy">Privacy Policy</string>
     <string name="legal_licenses">Open source licenses</string>
 
+    <!-- Chat: groups -->
+    <string name="chat_members_count">%1$d members</string>
+
+    <!-- Test settings -->
+    <string name="test_settings_title">Test settings</string>
+    <string name="test_section_header">Header</string>
+    <string name="test_header_brand">Brand</string>
+    <string name="test_header_first_name">User name (first name)</string>
+    <string name="test_header_username">User name (@username)</string>
+    <string name="test_header_full_name">User name (full name)</string>
+    <string name="test_header_section_only">Section only</string>
+    <string name="test_section_connection">Connection status</string>
+    <string name="test_connection_live">Live (network)</string>
+    <string name="test_connection_ready">Ready</string>
+    <string name="test_connection_connecting">Connecting</string>
+    <string name="test_connection_loading">Loading</string>
+    <string name="test_section_sample_user">Sample user</string>
+    <string name="test_sample_user_summary">%1$s (@%2$s)</string>
+
 </resources>

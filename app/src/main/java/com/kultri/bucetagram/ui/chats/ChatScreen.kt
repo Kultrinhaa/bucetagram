@@ -1,6 +1,8 @@
 package com.kultri.bucetagram.ui.chats
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -27,12 +30,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,14 +58,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val attachmentOptions = listOf(
+    R.string.attach_photo,
+    R.string.attach_camera,
+    R.string.attach_video,
+    R.string.attach_file,
+    R.string.attach_audio,
+    R.string.attach_location,
+    R.string.attach_contact,
+    R.string.attach_poll,
+)
 
 @Composable
 fun ChatScreen(
@@ -70,18 +93,34 @@ fun ChatScreen(
         mutableStateListOf<FakeMessage>().apply { addAll(chat.messages) }
     }
     var draft by rememberSaveable(chat.id) { mutableStateOf("") }
+    var replyingTo by remember { mutableStateOf<FakeMessage?>(null) }
+    var actionMessage by remember { mutableStateOf<FakeMessage?>(null) }
+    var showAttachments by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val clipboard = LocalClipboardManager.current
+    val youLabel = stringResource(R.string.chats_you)
+
+    fun senderLabel(message: FakeMessage): String =
+        if (message.outgoing) youLabel else message.senderName ?: chat.name
+
+    fun appendOutgoing(text: String) {
+        val reply = replyingTo
+        messages += FakeMessage(
+            id = System.currentTimeMillis(),
+            text = text,
+            time = timeFormatter.format(Date()),
+            outgoing = true,
+            replyToSender = reply?.let { senderLabel(it) },
+            replyToText = reply?.text,
+        )
+        replyingTo = null
+    }
 
     val sendMessage: () -> Unit = {
         val text = draft.trim()
         if (text.isNotEmpty()) {
-            messages += FakeMessage(
-                id = System.currentTimeMillis(),
-                text = text,
-                time = timeFormatter.format(Date()),
-                outgoing = true,
-            )
+            appendOutgoing(text)
             draft = ""
         }
     }
@@ -98,8 +137,12 @@ fun ChatScreen(
         bottomBar = {
             MessageComposer(
                 draft = draft,
+                replyingTo = replyingTo,
+                replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
                 onDraftChange = { draft = it },
                 onSend = sendMessage,
+                onAttach = { showAttachments = true },
+                onCancelReply = { replyingTo = null },
             )
         },
     ) { innerPadding ->
@@ -113,9 +156,41 @@ fun ChatScreen(
         ) {
             item(key = "date") { DateChip() }
             items(messages, key = { it.id }) { message ->
-                MessageBubble(message = message)
+                MessageBubble(
+                    message = message,
+                    onLongPress = { actionMessage = message },
+                )
             }
         }
+    }
+
+    if (showAttachments) {
+        AttachmentSheet(
+            onDismiss = { showAttachments = false },
+            onSelect = { label ->
+                showAttachments = false
+                appendOutgoing(label)
+            },
+        )
+    }
+
+    actionMessage?.let { message ->
+        MessageActionsSheet(
+            message = message,
+            onDismiss = { actionMessage = null },
+            onReply = {
+                replyingTo = message
+                actionMessage = null
+            },
+            onCopy = {
+                clipboard.setText(AnnotatedString(message.text))
+                actionMessage = null
+            },
+            onDelete = {
+                messages.remove(message)
+                actionMessage = null
+            },
+        )
     }
 }
 
@@ -136,22 +211,28 @@ private fun ChatTopBar(
         },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ChatAvatar(initial = chat.name.take(1))
+                ChatAvatar(chat = chat)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
                         text = chat.name,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(
-                            if (chat.online) R.string.chats_online
-                            else R.string.chats_last_seen_recently,
-                        ),
+                        text = if (chat.isGroup) {
+                            stringResource(R.string.chat_members_count, chat.memberCount)
+                        } else {
+                            stringResource(
+                                if (chat.online) R.string.chats_online
+                                else R.string.chats_last_seen_recently,
+                            )
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -160,18 +241,30 @@ private fun ChatTopBar(
 }
 
 @Composable
-private fun ChatAvatar(initial: String) {
+private fun ChatAvatar(chat: FakeChat) {
     Surface(
         modifier = Modifier.size(36.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
+        color = if (chat.isGroup) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        },
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = initial,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+            if (chat.isGroup) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_group),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            } else {
+                Text(
+                    text = chat.name.take(1),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
         }
     }
 }
@@ -197,7 +290,10 @@ private fun DateChip() {
 }
 
 @Composable
-private fun MessageBubble(message: FakeMessage) {
+private fun MessageBubble(
+    message: FakeMessage,
+    onLongPress: (FakeMessage) -> Unit,
+) {
     val outgoing = message.outgoing
     val containerColor = if (outgoing) {
         MaterialTheme.colorScheme.primaryContainer
@@ -215,7 +311,11 @@ private fun MessageBubble(message: FakeMessage) {
         horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 300.dp),
+            modifier = Modifier
+                .widthIn(max = 300.dp)
+                .pointerInput(message.id) {
+                    detectTapGestures(onLongPress = { onLongPress(message) })
+                },
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,
@@ -225,19 +325,78 @@ private fun MessageBubble(message: FakeMessage) {
             color = containerColor,
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                if (message.replyToText != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = contentColor.copy(alpha = 0.10f),
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                            if (message.replyToSender != null) {
+                                Text(
+                                    text = message.replyToSender,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = message.replyToText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentColor.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.size(4.dp))
+                }
+
+                if (message.senderName != null) {
+                    Text(
+                        text = message.senderName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
                 Text(
                     text = message.text,
                     style = MaterialTheme.typography.bodyLarge,
                     color = contentColor,
                 )
-                Text(
-                    text = message.time,
+
+                Row(
                     modifier = Modifier
                         .align(Alignment.End)
                         .padding(top = 2.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.7f),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = message.time,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = 0.7f),
+                    )
+                    if (outgoing) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        if (message.read) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_done_all),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = contentColor.copy(alpha = 0.9f),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Done,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = contentColor.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -246,53 +405,170 @@ private fun MessageBubble(message: FakeMessage) {
 @Composable
 private fun MessageComposer(
     draft: String,
+    replyingTo: FakeMessage?,
+    replySender: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
+    onAttach: () -> Unit,
+    onCancelReply: () -> Unit,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 3.dp,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Bottom,
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
         ) {
-            IconButton(onClick = { }) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_attach_file),
-                    contentDescription = stringResource(R.string.cd_attach),
-                )
+            if (replyingTo != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 4.dp, top = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.chat_reply_to, replySender),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = replyingTo.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = onCancelReply) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.cd_close),
+                        )
+                    }
+                }
             }
-            TextField(
-                value = draft,
-                onValueChange = onDraftChange,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(text = stringResource(R.string.chat_input_hint)) },
-                shape = RoundedCornerShape(24.dp),
-                maxLines = 4,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            FilledIconButton(
-                onClick = onSend,
-                enabled = draft.isNotBlank(),
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Send,
-                    contentDescription = stringResource(R.string.cd_send),
+                IconButton(onClick = onAttach) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_attach_file),
+                        contentDescription = stringResource(R.string.cd_attach),
+                    )
+                }
+                TextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(text = stringResource(R.string.chat_input_hint)) },
+                    shape = RoundedCornerShape(24.dp),
+                    maxLines = 4,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { onSend() }),
                 )
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledIconButton(
+                    onClick = onSend,
+                    enabled = draft.isNotBlank(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Send,
+                        contentDescription = stringResource(R.string.cd_send),
+                    )
+                }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AttachmentSheet(
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
+            items(attachmentOptions) { labelRes ->
+                val label = stringResource(labelRes)
+                ListItem(
+                    headlineContent = { Text(text = label) },
+                    modifier = Modifier.clickable { onSelect(label) },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.size(8.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageActionsSheet(
+    message: FakeMessage,
+    onDismiss: () -> Unit,
+    onReply: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = message.text,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        HorizontalDivider()
+        ActionRow(
+            label = stringResource(R.string.chat_action_reply),
+            onClick = onReply,
+        )
+        ActionRow(
+            label = stringResource(R.string.chat_action_copy),
+            onClick = onCopy,
+        )
+        ActionRow(
+            label = stringResource(R.string.chat_action_delete),
+            onClick = onDelete,
+            destructive = true,
+        )
+        Spacer(modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun ActionRow(
+    label: String,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = label,
+                color = if (destructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    Color.Unspecified
+                },
+            )
+        },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
 }

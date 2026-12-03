@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Menu
@@ -37,6 +38,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,6 +60,11 @@ import com.kultri.bucetagram.ui.connection.rememberConnectionStatus
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
+import com.kultri.bucetagram.ui.testing.TestSettingsKeys
+import com.kultri.bucetagram.ui.testing.TestSettingsScreen
+import com.kultri.bucetagram.ui.testing.connectionStatusForKey
+import com.kultri.bucetagram.ui.testing.headerModeForKey
+import com.kultri.bucetagram.ui.testing.toTestSettingsKey
 import kotlinx.coroutines.launch
 
 private enum class AppSection(
@@ -70,6 +77,7 @@ private enum class AppSection(
     Contacts(R.string.nav_contacts, Icons.Default.Person),
     SavedMessages(R.string.menu_saved_messages, Icons.Default.Star),
     Settings(R.string.nav_settings, Icons.Default.Settings),
+    TestSettings(R.string.test_settings_title, Icons.Default.Edit),
     Help(R.string.menu_help, Icons.Default.Info),
 }
 
@@ -81,6 +89,19 @@ fun BucetagramApp(
     connectionStatus: ConnectionStatus = rememberConnectionStatus(),
     onLogout: () -> Unit = {},
 ) {
+    var headerModeKey by rememberSaveable {
+        mutableStateOf(headerMode.toTestSettingsKey())
+    }
+    var connectionKey by rememberSaveable {
+        mutableStateOf(TestSettingsKeys.ConnectionLive)
+    }
+    val sampleUser = remember {
+        UserProfile(displayName = "Kultri Test", username = "kultri")
+    }
+    val effectiveUser = currentUser ?: sampleUser
+    val effectiveHeaderMode = headerModeForKey(headerModeKey)
+    val effectiveConnectionStatus = connectionStatusForKey(connectionKey) ?: connectionStatus
+
     var openChatId by rememberSaveable { mutableStateOf<String?>(null) }
     val openChat = fakeChats.firstOrNull { it.id == openChatId }
 
@@ -101,7 +122,7 @@ fun BucetagramApp(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
-                DrawerHeader(profile = currentUser)
+                DrawerHeader(profile = effectiveUser)
                 HorizontalDivider()
                 AppSection.entries.forEach { item ->
                     NavigationDrawerItem(
@@ -123,9 +144,9 @@ fun BucetagramApp(
             topBar = {
                 BucetagramTopBar(
                     section = section,
-                    currentUser = currentUser,
-                    headerMode = headerMode,
-                    connectionStatus = connectionStatus,
+                    currentUser = effectiveUser,
+                    headerMode = effectiveHeaderMode,
+                    connectionStatus = effectiveConnectionStatus,
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                 )
             },
@@ -149,6 +170,14 @@ fun BucetagramApp(
                 AppSection.Settings -> SettingsScreen(
                     modifier = Modifier.padding(innerPadding),
                     onLogout = onLogout,
+                )
+                AppSection.TestSettings -> TestSettingsScreen(
+                    headerModeKey = headerModeKey,
+                    onHeaderModeKeyChange = { headerModeKey = it },
+                    connectionKey = connectionKey,
+                    onConnectionKeyChange = { connectionKey = it },
+                    sampleUser = sampleUser,
+                    modifier = Modifier.padding(innerPadding),
                 )
                 AppSection.Search,
                 AppSection.Archived,

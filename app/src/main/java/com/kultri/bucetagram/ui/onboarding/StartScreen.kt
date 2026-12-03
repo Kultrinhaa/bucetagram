@@ -38,7 +38,7 @@ fun StartScreen(onContinue: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
-                painter = painterResource(android.R.drawable.sym_def_app_icon),
+                painter = painterResource(R.drawable.ic_android_logo),
                 contentDescription = null,
                 modifier = Modifier.size(96.dp),
             )

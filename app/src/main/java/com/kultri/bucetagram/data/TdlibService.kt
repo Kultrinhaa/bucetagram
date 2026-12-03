@@ -1228,7 +1228,10 @@ class TdlibService private constructor(context: Context) {
                         state
                     }
                 }
-                result.messages.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
+                result.messages
+                    .mapNotNull { (it.senderId as? TdApi.MessageSenderUser)?.userId }
+                    .distinct()
+                    .forEach(::requestUserName)
             }
         }
     }

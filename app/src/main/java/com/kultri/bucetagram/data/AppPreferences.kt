@@ -41,6 +41,12 @@ class AppPreferences(context: Context) {
             preferences.edit().putBoolean(KEY_BLUR_MENU_BACKGROUND, value).apply()
         }
 
+    var hidePhoneNumbers: Boolean
+        get() = preferences.getBoolean(KEY_HIDE_PHONE_NUMBERS, false)
+        set(value) {
+            preferences.edit().putBoolean(KEY_HIDE_PHONE_NUMBERS, value).apply()
+        }
+
     var headerPosition: HeaderPosition
         get() = runCatching {
             HeaderPosition.valueOf(
@@ -58,5 +64,6 @@ class AppPreferences(context: Context) {
         const val KEY_CUSTOM_HEADER_TEXT = "custom_header_text"
         const val KEY_HEADER_POSITION = "header_position"
         const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"
+        const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
     }
 }

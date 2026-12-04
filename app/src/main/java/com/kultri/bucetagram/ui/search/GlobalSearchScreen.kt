@@ -67,6 +67,7 @@ fun GlobalSearchScreen(
     onOpenChat: (ChatSummary) -> Unit,
     onOpenContact: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    hidePhoneNumbers: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val state by service.globalSearch.collectAsState()
@@ -205,6 +206,7 @@ fun GlobalSearchScreen(
                     items(shown, key = { "contact_${it.userId}" }) { contact ->
                         SearchContactRow(
                             contact = contact,
+                            hidePhoneNumbers = hidePhoneNumbers,
                             onClick = { onOpenContact(contact.userId) },
                         )
                     }
@@ -485,6 +487,7 @@ private fun SearchChatRow(
 @Composable
 private fun SearchContactRow(
     contact: GlobalContactResult,
+    hidePhoneNumbers: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
@@ -506,7 +509,7 @@ private fun SearchContactRow(
             )
             val supporting = listOfNotNull(
                 contact.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
-                contact.phoneNumber?.takeIf { it.isNotBlank() },
+                contact.phoneNumber?.takeIf { !hidePhoneNumbers && it.isNotBlank() },
             ).joinToString(" · ")
             if (supporting.isNotBlank()) {
                 Text(

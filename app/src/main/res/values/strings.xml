@@ -122,6 +122,7 @@
     <string name="profile_add_username">Add username</string>
     <string name="profile_add_bio">Add bio</string>
     <string name="profile_phone_empty">No phone number</string>
+    <string name="profile_phone_hidden">Hidden</string>
     <string name="profile_name_required">First name is required</string>
     <string name="profile_saved">Profile updated</string>
 
@@ -155,6 +156,7 @@
     <string name="devices_terminated">Session terminated</string>
     <string name="devices_terminated_all">Other sessions terminated</string>
     <string name="devices_terminate_failed">Some sessions could not be terminated</string>
+    <string name="devices_fresh_reset_forbidden">For security, Telegram requires 24 hours after signing in before you can end other sessions.</string>
 
     <!-- Settings: notifications -->
     <string name="notifications_title">Notifications</string>
@@ -162,6 +164,16 @@
     <string name="notifications_disabled">Notifications are disabled</string>
     <string name="notifications_system_description">Notification delivery is controlled by Android. Open the system settings to allow or block notifications for this app.</string>
     <string name="notifications_new_message">New message</string>
+    <string name="notifications_you">You</string>
+    <string name="notifications_channel_group">Messages</string>
+    <string name="notifications_channel_private">Direct messages</string>
+    <string name="notifications_channel_private_description">Notifications for private chats</string>
+    <string name="notifications_channel_groups">Groups</string>
+    <string name="notifications_channel_groups_description">Notifications for group chats</string>
+    <string name="notifications_channel_channels">Channels</string>
+    <string name="notifications_channel_channels_description">Notifications for channels</string>
+    <string name="notifications_channel_mentions">Mentions</string>
+    <string name="notifications_channel_mentions_description">Notifications when you are mentioned</string>
 
     <!-- Settings: data and storage -->
     <string name="data_title">Data and Storage</string>
@@ -180,7 +192,9 @@
     <string name="privacy_two_step_on">On</string>
     <string name="privacy_two_step_off">Off</string>
     <string name="privacy_two_step_unknown">Unknown</string>
-    <string name="privacy_description">Privacy options are managed by Telegram. Here you can review your active sessions and two-step verification status.</string>
+    <string name="privacy_hide_phone_numbers">Hide phone numbers</string>
+    <string name="privacy_hide_phone_numbers_description">Hide phone numbers in profiles, contacts, and search results.</string>
+    <string name="privacy_description">Review your active sessions and two-step verification status, and manage on-device privacy options.</string>
 
     <!-- Settings: customization -->
     <string name="customization_title">Customization</string>
@@ -251,6 +265,8 @@
     <string name="chat_profile_title">Profile info</string>
     <string name="chat_profile_user_title">User info</string>
     <string name="chat_profile_user_type">User</string>
+    <string name="chat_profile_deleted_account">Deleted Account</string>
+    <string name="chat_profile_deleted_user">deleted user</string>
     <string name="chat_profile_bio">Bio</string>
     <string name="chat_profile_description">Description</string>
     <string name="chat_profile_username">Username</string>

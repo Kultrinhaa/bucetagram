@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.kultri.bucetagram.data.AppPreferences
+import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
@@ -35,7 +36,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        NotificationCenter.ensureChannel(this)
+        NotificationCenter.ensureChannels(this)
         requestNotificationPermission()
         handleNotificationIntent(intent)
         setContent {
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
             var customHeaderText by remember { mutableStateOf(preferences.customHeaderText) }
             var headerPosition by remember { mutableStateOf(preferences.headerPosition) }
             var blurMenuBackground by remember { mutableStateOf(preferences.blurMenuBackground) }
+            var hidePhoneNumbers by remember { mutableStateOf(preferences.hidePhoneNumbers) }
             val darkTheme = when (themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
@@ -81,6 +83,11 @@ class MainActivity : ComponentActivity() {
                             preferences.blurMenuBackground = enabled
                             blurMenuBackground = enabled
                         },
+                        hidePhoneNumbers = hidePhoneNumbers,
+                        onHidePhoneNumbersChange = { enabled ->
+                            preferences.hidePhoneNumbers = enabled
+                            hidePhoneNumbers = enabled
+                        },
                     )
                 }
             }
@@ -90,6 +97,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.isForeground = true
+        TdlibService.get(this).refreshNetwork()
     }
 
     override fun onStop() {

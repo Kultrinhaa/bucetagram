@@ -1,15 +1,20 @@
 package com.kultri.bucetagram.notifications
 
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import com.kultri.bucetagram.MainActivity
 import com.kultri.bucetagram.R
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 
 object AppVisibility {
@@ -26,26 +31,77 @@ object NotificationNavigation {
 
 object NotificationCenter {
     const val EXTRA_CHAT_ID = "com.kultri.bucetagram.extra.CHAT_ID"
-    private const val CHANNEL_ID = "messages"
-    private const val CHANNEL_NAME = "Messages"
 
-    fun ensureChannel(context: Context) {
+    enum class MessageCategory {
+        Private,
+        Group,
+        Channel,
+        Mention,
+    }
+
+    private data class ChannelSpec(
+        val id: String,
+        val nameRes: Int,
+        val descriptionRes: Int,
+    )
+
+    private const val CHANNEL_GROUP_ID = "messages"
+    private const val PRIVATE_CHANNEL_ID = "messages_private"
+    private const val GROUP_CHANNEL_ID = "messages_groups"
+    private const val BROADCAST_CHANNEL_ID = "messages_channels"
+    private const val MENTION_CHANNEL_ID = "messages_mentions"
+    private const val NOTIFICATION_GROUP_KEY = "bucetagram_messages"
+
+    private val channelSpecs = listOf(
+        ChannelSpec(
+            PRIVATE_CHANNEL_ID,
+            R.string.notifications_channel_private,
+            R.string.notifications_channel_private_description,
+        ),
+        ChannelSpec(
+            GROUP_CHANNEL_ID,
+            R.string.notifications_channel_groups,
+            R.string.notifications_channel_groups_description,
+        ),
+        ChannelSpec(
+            BROADCAST_CHANNEL_ID,
+            R.string.notifications_channel_channels,
+            R.string.notifications_channel_channels_description,
+        ),
+        ChannelSpec(
+            MENTION_CHANNEL_ID,
+            R.string.notifications_channel_mentions,
+            R.string.notifications_channel_mentions_description,
+        ),
+    )
+
+    fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return
         }
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val existing = manager.getNotificationChannel(CHANNEL_ID)
-        if (existing != null) {
-            return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return
+        manager.createNotificationChannelGroup(
+            NotificationChannelGroup(
+                CHANNEL_GROUP_ID,
+                context.getString(R.string.notifications_channel_group),
+            ),
+        )
+        channelSpecs.forEach { spec ->
+            if (manager.getNotificationChannel(spec.id) != null) {
+                return@forEach
+            }
+            val channel = NotificationChannel(
+                spec.id,
+                context.getString(spec.nameRes),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(spec.descriptionRes)
+                group = CHANNEL_GROUP_ID
+                setShowBadge(true)
+            }
+            manager.createNotificationChannel(channel)
         }
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = "New message notifications"
-        }
-        manager.createNotificationChannel(channel)
     }
 
     fun showMessage(
@@ -53,11 +109,21 @@ object NotificationCenter {
         chatId: Long,
         title: String,
         text: String,
+        senderName: String?,
+        category: MessageCategory,
+        avatarPath: String?,
+        timestamp: Long,
     ) {
-        ensureChannel(context)
+        ensureChannels(context)
         val notificationManager = NotificationManagerCompat.from(context)
         if (!notificationManager.areNotificationsEnabled()) {
             return
+        }
+        val channelId = when (category) {
+            MessageCategory.Private -> PRIVATE_CHANNEL_ID
+            MessageCategory.Group -> GROUP_CHANNEL_ID
+            MessageCategory.Channel -> BROADCAST_CHANNEL_ID
+            MessageCategory.Mention -> MENTION_CHANNEL_ID
         }
         val openIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(EXTRA_CHAT_ID, chatId)
@@ -69,19 +135,45 @@ object NotificationCenter {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val self = Person.Builder()
+            .setName(context.getString(R.string.notifications_you))
+            .build()
+        val sender = Person.Builder()
+            .setName(senderName?.takeIf { it.isNotBlank() } ?: title)
+            .build()
+        val style = NotificationCompat.MessagingStyle(self)
+        if (category == MessageCategory.Group || category == MessageCategory.Mention) {
+            style.setConversationTitle(title)
+        }
+        style.addMessage(text, timestamp, sender)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_chat)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setStyle(style)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setGroup("chat_messages")
-            .build()
+            .setGroup(NOTIFICATION_GROUP_KEY)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setWhen(timestamp)
+            .setShowWhen(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .addPerson(sender)
+        avatarPath?.let(::decodeAvatar)?.let { avatar -> builder.setLargeIcon(avatar) }
         runCatching {
-            notificationManager.notify(chatId.hashCode(), notification)
+            notificationManager.notify(chatId.hashCode(), builder.build())
         }
+    }
+
+    private fun decodeAvatar(path: String): Bitmap? {
+        if (!File(path).isFile) {
+            return null
+        }
+        return runCatching {
+            val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+            BitmapFactory.decodeFile(path, options)
+        }.getOrNull()
     }
 }

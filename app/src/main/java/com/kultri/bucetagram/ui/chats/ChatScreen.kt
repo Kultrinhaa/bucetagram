@@ -18,6 +18,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -85,7 +87,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -120,6 +121,11 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.notifications.AppVisibility
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -141,6 +147,7 @@ fun ChatScreen(
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
     blurMenuBackground: Boolean,
+    hidePhoneNumbers: Boolean = false,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -168,6 +175,14 @@ fun ChatScreen(
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var menuMessageId by remember(chat.id) { mutableStateOf<Long?>(null) }
     val chatBlurred = blurMenuBackground && menuMessageId != null
+    val hazeState = remember { HazeState() }
+    val hazeStyle = HazeStyle(
+        backgroundColor = MaterialTheme.colorScheme.background,
+        tint = HazeTint(Color.Black.copy(alpha = 0.18f)),
+        blurRadius = 18.dp,
+        noiseFactor = 0f,
+        fallbackTint = HazeTint(Color.Black.copy(alpha = 0.35f)),
+    )
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -226,102 +241,106 @@ fun ChatScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.windowInsetsPadding(
-            WindowInsets.ime.union(WindowInsets.navigationBars),
-        ),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            ChatTopBar(
-                chat = chat,
-                onBack = onBack,
-                onOpenProfile = { showProfile = true },
-                modifier = if (chatBlurred) Modifier.blur(12.dp) else Modifier,
-            )
-        },
-        bottomBar = {
-            MessageComposer(
-                modifier = if (chatBlurred) Modifier.blur(12.dp) else Modifier,
-                draft = draft,
-                replyingTo = replyingTo,
-                replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
-                onDraftChange = { draft = it },
-                onSend = sendMessage,
-                onAttachClick = { attachLauncher.launch(arrayOf("*/*")) },
-                onCancelReply = { replyingTo = null },
-            )
-        },
-    ) { innerPadding ->
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .then(backSwipeModifier),
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                state = listState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                item(key = "history_header") {
-                    HistoryHeader(
-                        hasMessages = messages.isNotEmpty(),
-                        historyState = historyState,
-                        onLoadOlder = onLoadOlder,
-                        modifier = if (chatBlurred) Modifier.blur(12.dp) else Modifier,
-                    )
-                }
-                items(messages, key = { it.id }) { message ->
-                    MessageBubble(
-                        chat = chat,
-                        message = message,
-                        modifier = Modifier.animateItem(),
-                        onReplySwipe = { replyingTo = it },
-                        onReply = { replyingTo = it },
-                        onCopy = {
-                            clipboard.setText(AnnotatedString(it.text))
-                        },
-                        onEdit = { editingMessage = it },
-                        onPinToggle = onPinToggle,
-                        onDelete = onDelete,
-                        menuExpanded = menuMessageId == message.id,
-                        onMenuExpandedChange = { expanded ->
-                            menuMessageId = if (expanded) message.id else null
-                        },
-                        blurred = chatBlurred && menuMessageId != message.id,
-                    )
-                }
-            }
-            if (chatBlurred) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.16f)),
+                .haze(hazeState)
+                .windowInsetsPadding(
+                    WindowInsets.ime.union(WindowInsets.navigationBars),
+                ),
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                ChatTopBar(
+                    chat = chat,
+                    onBack = onBack,
+                    onOpenProfile = { showProfile = true },
+                    modifier = Modifier,
                 )
-            }
-            AnimatedVisibility(
-                visible = !isAtBottom && messages.isNotEmpty() && menuMessageId == null,
+            },
+            bottomBar = {
+                MessageComposer(
+                    modifier = Modifier,
+                    draft = draft,
+                    replyingTo = replyingTo,
+                    replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
+                    onDraftChange = { draft = it },
+                    onSend = sendMessage,
+                    onAttachClick = { attachLauncher.launch(arrayOf("*/*")) },
+                    onCancelReply = { replyingTo = null },
+                )
+            },
+        ) { innerPadding ->
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp),
-                enter = fadeIn(animationSpec = tween(120)),
-                exit = fadeOut(animationSpec = tween(120)),
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .then(backSwipeModifier),
             ) {
-                FilledIconButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            listState.animateScrollToItem(messages.size)
-                        }
-                    },
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_forward),
-                        contentDescription = stringResource(R.string.chat_scroll_to_bottom),
-                        modifier = Modifier.rotate(90f),
-                    )
+                    item(key = "history_header") {
+                        HistoryHeader(
+                            hasMessages = messages.isNotEmpty(),
+                            historyState = historyState,
+                            onLoadOlder = onLoadOlder,
+                            modifier = Modifier,
+                        )
+                    }
+                    items(messages, key = { it.id }) { message ->
+                        MessageBubble(
+                            chat = chat,
+                            message = message,
+                            modifier = Modifier.animateItem(),
+                            onReplySwipe = { replyingTo = it },
+                            onReply = { replyingTo = it },
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(it.text))
+                            },
+                            onEdit = { editingMessage = it },
+                            onPinToggle = onPinToggle,
+                            onDelete = onDelete,
+                            menuExpanded = menuMessageId == message.id,
+                            onMenuExpandedChange = { expanded ->
+                                menuMessageId = if (expanded) message.id else null
+                            },
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = !isAtBottom && messages.isNotEmpty() && menuMessageId == null,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+                    enter = fadeIn(animationSpec = tween(120)),
+                    exit = fadeOut(animationSpec = tween(120)),
+                ) {
+                    FilledIconButton(
+                        onClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(messages.size)
+                            }
+                        },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_forward),
+                            contentDescription = stringResource(R.string.chat_scroll_to_bottom),
+                            modifier = Modifier.rotate(90f),
+                        )
+                    }
                 }
             }
+        }
+        if (chatBlurred) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeChild(hazeState, hazeStyle),
+            )
         }
     }
 
@@ -336,10 +355,18 @@ fun ChatScreen(
         )
     }
 
-    if (showProfile) {
+    AnimatedVisibility(
+        visible = showProfile,
+        modifier = Modifier.fillMaxSize(),
+        enter = slideInHorizontally(animationSpec = tween(260)) { it } +
+            fadeIn(animationSpec = tween(180)),
+        exit = slideOutHorizontally(animationSpec = tween(240)) { it } +
+            fadeOut(animationSpec = tween(160)),
+    ) {
         ChatInfoScreen(
             chat = chat,
             service = service,
+            hidePhoneNumbers = hidePhoneNumbers,
             onBack = { showProfile = false },
             modifier = Modifier.fillMaxSize(),
         )
@@ -542,7 +569,6 @@ private fun MessageBubble(
     onDelete: (ChatMessage) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
-    blurred: Boolean,
 ) {
     val outgoing = message.outgoing
     val containerColor = if (outgoing) {
@@ -588,8 +614,7 @@ private fun MessageBubble(
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .then(if (blurred) Modifier.blur(10.dp) else Modifier),
+            .fillMaxWidth(),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_reply),
@@ -755,7 +780,8 @@ private fun MessageBubble(
                 expanded = menuExpanded,
                 onDismissRequest = { onMenuExpandedChange(false) },
                 modifier = Modifier.widthIn(min = 240.dp),
-                offset = DpOffset(x = 0.dp, y = 8.dp),
+                offset = DpOffset(x = 0.dp, y = 16.dp),
+                shape = RoundedCornerShape(20.dp),
             ) {
                 DropdownMenuItem(
                     text = {

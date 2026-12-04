@@ -1,6 +1,13 @@
 package com.kultri.bucetagram.ui.chats
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +48,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
@@ -55,13 +63,13 @@ import java.io.File
 fun ChatInfoScreen(
     chat: ChatSummary,
     service: TdlibService,
+    hidePhoneNumbers: Boolean = false,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val profiles by service.chatProfiles.collectAsState()
     var viewedUserId by remember(chat.id) { mutableStateOf<Long?>(null) }
     val profileKey = viewedUserId?.let { -it } ?: chat.id
-    val profile = profiles[profileKey]
 
     LaunchedEffect(chat.id) {
         service.loadChatProfile(chat.id)
@@ -105,25 +113,48 @@ fun ChatInfoScreen(
             )
         },
     ) { innerPadding ->
-        if (profile == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
+        AnimatedContent(
+            targetState = profileKey,
+            transitionSpec = {
+                val forward = targetState < initialState
+                val slideSpec = tween<IntOffset>(durationMillis = 240)
+                val fadeSpec = tween<Float>(durationMillis = 160)
+                if (forward) {
+                    (slideInHorizontally(animationSpec = slideSpec) { it / 3 } +
+                        fadeIn(animationSpec = fadeSpec)) togetherWith
+                        (slideOutHorizontally(animationSpec = slideSpec) { -it / 4 } +
+                            fadeOut(animationSpec = fadeSpec))
+                } else {
+                    (slideInHorizontally(animationSpec = slideSpec) { -it / 4 } +
+                        fadeIn(animationSpec = fadeSpec)) togetherWith
+                        (slideOutHorizontally(animationSpec = slideSpec) { it / 3 } +
+                            fadeOut(animationSpec = fadeSpec))
+                }
+            },
+            label = "chatProfileTransition",
+        ) { key ->
+            val currentProfile = profiles[key]
+            if (currentProfile == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                ProfileContent(
+                    profile = currentProfile,
+                    hidePhoneNumbers = hidePhoneNumbers,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    onMemberClick = { member ->
+                        viewedUserId = member.userId
+                    },
+                )
             }
-        } else {
-            ProfileContent(
-                profile = profile,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                onMemberClick = { member ->
-                    viewedUserId = member.userId
-                },
-            )
         }
     }
 }
@@ -131,6 +162,7 @@ fun ChatInfoScreen(
 @Composable
 private fun ProfileContent(
     profile: ChatProfile,
+    hidePhoneNumbers: Boolean,
     modifier: Modifier = Modifier,
     onMemberClick: (ChatProfileMember) -> Unit,
 ) {
@@ -158,7 +190,7 @@ private fun ProfileContent(
                         value = "@${profile.username}",
                     )
                 }
-                if (!profile.phoneNumber.isNullOrBlank()) {
+                if (!hidePhoneNumbers && !profile.phoneNumber.isNullOrBlank()) {
                     ProfileDetail(
                         label = stringResource(R.string.chat_profile_phone),
                         value = profile.phoneNumber,
@@ -229,7 +261,11 @@ private fun ProfileContent(
                 }
             } else {
                 items(profile.members, key = { it.userId }) { member ->
-                    MemberRow(member = member, onClick = { onMemberClick(member) })
+                    MemberRow(
+                        member = member,
+                        hidePhoneNumbers = hidePhoneNumbers,
+                        onClick = { onMemberClick(member) },
+                    )
                     HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
                 }
             }
@@ -256,7 +292,14 @@ private fun ProfileHeader(profile: ChatProfile) {
         ) {
             Box(contentAlignment = Alignment.Center) {
                 val photoPath = profile.photoPath
-                if (photoPath != null) {
+                if (profile.isDeleted) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_person),
+                        contentDescription = null,
+                        modifier = Modifier.size(52.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else if (photoPath != null) {
                     AsyncImage(
                         model = File(photoPath),
                         contentDescription = stringResource(R.string.cd_avatar),
@@ -288,6 +331,7 @@ private fun ProfileHeader(profile: ChatProfile) {
             overflow = TextOverflow.Ellipsis,
         )
         val typeLabel = when {
+            profile.isDeleted -> stringResource(R.string.chat_profile_deleted_user)
             profile.isChannel -> stringResource(R.string.search_channel_label)
             profile.isGroup -> stringResource(R.string.search_group_label)
             else -> stringResource(R.string.chat_profile_user_type)
@@ -340,6 +384,7 @@ private fun ProfileDetail(
 @Composable
 private fun MemberRow(
     member: ChatProfileMember,
+    hidePhoneNumbers: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
@@ -356,7 +401,14 @@ private fun MemberRow(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 val photoPath = member.photoPath
-                if (photoPath != null) {
+                if (member.isDeleted) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_person),
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else if (photoPath != null) {
                     AsyncImage(
                         model = File(photoPath),
                         contentDescription = stringResource(R.string.cd_avatar),
@@ -380,10 +432,14 @@ private fun MemberRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val supporting = listOfNotNull(
-                member.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
-                member.phoneNumber?.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
+            val supporting = if (member.isDeleted) {
+                stringResource(R.string.chat_profile_deleted_user)
+            } else {
+                listOfNotNull(
+                    member.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
+                    member.phoneNumber?.takeIf { !hidePhoneNumbers && it.isNotBlank() },
+                ).joinToString(" · ")
+            }
             if (supporting.isNotBlank()) {
                 Text(
                     text = supporting,

@@ -1,5 +1,10 @@
 package com.kultri.bucetagram.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,6 +30,8 @@ fun BucetagramRoot(
     onHeaderPositionChange: (HeaderPosition) -> Unit = {},
     blurMenuBackground: Boolean = true,
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
+    hidePhoneNumbers: Boolean = false,
+    onHidePhoneNumbersChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val service = remember(context) { TdlibService.get(context) }
@@ -39,44 +46,54 @@ fun BucetagramRoot(
     val connectionStatus by service.connectionStatus.collectAsState()
     val pendingChatId by NotificationNavigation.pendingChatId.collectAsState()
 
-    if (authState is AuthState.Ready) {
-        BucetagramApp(
-            currentUser = profile,
-            connectionStatus = connectionStatus,
-            chats = chats,
-            archivedChats = archivedChats,
-            archivedLoading = archivedLoading,
-            messages = messages,
-            historyStates = historyStates,
-            onLoadMessages = service::loadMessages,
-            onLoadOlderMessages = service::loadOlderMessages,
-            onSendMessage = service::sendMessage,
-            onSendMedia = service::sendMedia,
-            onDeleteMessage = service::deleteMessage,
-            onLogout = service::logout,
-            service = service,
-            themeMode = themeMode,
-            onThemeModeChange = onThemeModeChange,
-            headerTitleMode = headerTitleMode,
-            customHeaderText = customHeaderText,
-            onHeaderTitleModeChange = onHeaderTitleModeChange,
-            onCustomHeaderTextChange = onCustomHeaderTextChange,
-            headerPosition = headerPosition,
-            onHeaderPositionChange = onHeaderPositionChange,
-            blurMenuBackground = blurMenuBackground,
-            onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
-            externalChatId = pendingChatId,
-            onExternalChatHandled = { NotificationNavigation.pendingChatId.value = null },
-        )
-    } else {
-        OnboardingFlow(
-            authState = authState,
-            authError = authError,
-            onPhoneSubmit = service::submitPhone,
-            onCodeSubmit = service::submitCode,
-            onPasswordSubmit = service::submitPassword,
-            onResendCode = service::resendCode,
-            onRetry = service::restart,
-        )
+    AnimatedContent(
+        targetState = authState is AuthState.Ready,
+        transitionSpec = {
+            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+        },
+        label = "authTransition",
+    ) { ready ->
+        if (ready) {
+            BucetagramApp(
+                currentUser = profile,
+                connectionStatus = connectionStatus,
+                chats = chats,
+                archivedChats = archivedChats,
+                archivedLoading = archivedLoading,
+                messages = messages,
+                historyStates = historyStates,
+                onLoadMessages = service::loadMessages,
+                onLoadOlderMessages = service::loadOlderMessages,
+                onSendMessage = service::sendMessage,
+                onSendMedia = service::sendMedia,
+                onDeleteMessage = service::deleteMessage,
+                onLogout = service::logout,
+                service = service,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
+                headerTitleMode = headerTitleMode,
+                customHeaderText = customHeaderText,
+                onHeaderTitleModeChange = onHeaderTitleModeChange,
+                onCustomHeaderTextChange = onCustomHeaderTextChange,
+                headerPosition = headerPosition,
+                onHeaderPositionChange = onHeaderPositionChange,
+                blurMenuBackground = blurMenuBackground,
+                onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
+                hidePhoneNumbers = hidePhoneNumbers,
+                onHidePhoneNumbersChange = onHidePhoneNumbersChange,
+                externalChatId = pendingChatId,
+                onExternalChatHandled = { NotificationNavigation.pendingChatId.value = null },
+            )
+        } else {
+            OnboardingFlow(
+                authState = authState,
+                authError = authError,
+                onPhoneSubmit = service::submitPhone,
+                onCodeSubmit = service::submitCode,
+                onPasswordSubmit = service::submitPassword,
+                onResendCode = service::resendCode,
+                onRetry = service::restart,
+            )
+        }
     }
 }

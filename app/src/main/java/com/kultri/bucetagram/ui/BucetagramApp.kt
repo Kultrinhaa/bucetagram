@@ -120,6 +120,8 @@ fun BucetagramApp(
     onHeaderPositionChange: (HeaderPosition) -> Unit = {},
     blurMenuBackground: Boolean = true,
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
+    hidePhoneNumbers: Boolean = false,
+    onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     externalChatId: Long? = null,
     onExternalChatHandled: () -> Unit = {},
 ) {
@@ -229,6 +231,7 @@ fun BucetagramApp(
                 onPinToggle = service::setMessagePinned,
                 onDelete = onDeleteMessage,
                 blurMenuBackground = blurMenuBackground,
+                hidePhoneNumbers = hidePhoneNumbers,
                 onBack = {
                     openChatId = null
                     openedChat = null
@@ -374,6 +377,7 @@ fun BucetagramApp(
                                 onOpenSettings = {
                                     sectionName = AppSection.Settings.name
                                 },
+                                hidePhoneNumbers = hidePhoneNumbers,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             AppSection.Archived -> ArchivedChatsScreen(
@@ -406,6 +410,8 @@ fun BucetagramApp(
                                 onHeaderPositionChange = onHeaderPositionChange,
                                 blurMenuBackground = blurMenuBackground,
                                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
+                                hidePhoneNumbers = hidePhoneNumbers,
+                                onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                                 modifier = Modifier.fillMaxSize(),
                                 onLogout = onLogout,
                             )

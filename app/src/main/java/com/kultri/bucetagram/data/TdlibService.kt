@@ -3,6 +3,9 @@ package com.kultri.bucetagram.data
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -117,6 +120,24 @@ class TdlibService private constructor(context: Context) {
     private val loadedChatDetails = mutableSetOf<Long>()
     private val loadingProfiles = mutableSetOf<Long>()
     private var searchJob: Job? = null
+    private val connectivityManager =
+        appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            updateNetworkType()
+        }
+
+        override fun onLost(network: Network) {
+            updateNetworkType()
+        }
+
+        override fun onCapabilitiesChanged(
+            network: Network,
+            networkCapabilities: NetworkCapabilities,
+        ) {
+            updateNetworkType()
+        }
+    }
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Starting)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -180,12 +201,39 @@ class TdlibService private constructor(context: Context) {
 
     init {
         Client.setLogMessageHandler(1) { _, _ -> }
+        connectivityManager?.registerDefaultNetworkCallback(networkCallback)
         scope.launch {
             startClient()
             for (update in updateChannel) {
                 handleUpdate(update)
             }
         }
+    }
+
+    fun refreshNetwork() {
+        if (client == null || connectivityManager == null) {
+            return
+        }
+        send(TdApi.SetNetworkType(TdApi.NetworkTypeNone()), onError = {})
+        updateNetworkType()
+    }
+
+    private fun updateNetworkType() {
+        if (client == null) {
+            return
+        }
+        val manager = connectivityManager ?: return
+        val network = manager.activeNetwork
+        val capabilities = network?.let(manager::getNetworkCapabilities)
+        val type = when {
+            network == null || capabilities == null -> TdApi.NetworkTypeNone()
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ->
+                TdApi.NetworkTypeWiFi()
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ->
+                TdApi.NetworkTypeMobile()
+            else -> TdApi.NetworkTypeOther()
+        }
+        send(TdApi.SetNetworkType(type), onError = {})
     }
 
     private fun startClient() {
@@ -207,6 +255,9 @@ class TdlibService private constructor(context: Context) {
             _authState.value = AuthState.Closed
             _authError.value = throwable.message ?: appContext.getString(R.string.login_unsupported)
             null
+        }
+        if (client != null) {
+            updateNetworkType()
         }
     }
 
@@ -894,12 +945,13 @@ class TdlibService private constructor(context: Context) {
         }
         scope.launch {
             _settingsBusy.value = true
-            var failed = false
+            var firstError: String? = null
             fun terminateNext(index: Int) {
                 if (index >= targets.size) {
                     _settingsBusy.value = false
-                    if (failed) {
-                        _settingsError.value = appContext.getString(R.string.devices_terminate_failed)
+                    val error = firstError
+                    if (error != null) {
+                        _settingsError.value = error
                     } else {
                         _settingsMessage.value = appContext.getString(R.string.devices_terminated_all)
                     }
@@ -908,8 +960,10 @@ class TdlibService private constructor(context: Context) {
                 }
                 send(
                     TdApi.TerminateSession(targets[index].id),
-                    onError = {
-                        failed = true
+                    onError = { error ->
+                        if (firstError == null) {
+                            firstError = mapError(error)
+                        }
                         terminateNext(index + 1)
                     },
                 ) {
@@ -1086,13 +1140,40 @@ class TdlibService private constructor(context: Context) {
         if (AppVisibility.isForeground && AppVisibility.activeChatId == message.chatId) {
             return
         }
+        val chat = chatCache[message.chatId]
         val title = chatTitles[message.chatId]
-            ?: chatCache[message.chatId]?.title
+            ?: chat?.title
             ?: appContext.getString(R.string.app_name)
         val text = messagePreview(message.content)
             .takeIf { it.isNotBlank() }
             ?: appContext.getString(R.string.notifications_new_message)
-        NotificationCenter.showMessage(appContext, message.chatId, title, text)
+        val type = chat?.type
+        val category = when {
+            message.containsUnreadMention -> NotificationCenter.MessageCategory.Mention
+            type is TdApi.ChatTypeSupergroup && type.isChannel ->
+                NotificationCenter.MessageCategory.Channel
+            type is TdApi.ChatTypeBasicGroup || type is TdApi.ChatTypeSupergroup ->
+                NotificationCenter.MessageCategory.Group
+            else -> NotificationCenter.MessageCategory.Private
+        }
+        val senderName = when (val sender = message.senderId) {
+            is TdApi.MessageSenderUser -> userNames[sender.userId]
+            is TdApi.MessageSenderChat ->
+                message.authorSignature?.takeIf { it.isNotBlank() }
+                    ?: chatTitles[sender.chatId]
+            else -> null
+        }
+        val avatarPath = chat?.photo?.big?.local?.path?.takeIf { it.isNotBlank() }
+        NotificationCenter.showMessage(
+            context = appContext,
+            chatId = message.chatId,
+            title = title,
+            text = text,
+            senderName = senderName,
+            category = category,
+            avatarPath = avatarPath,
+            timestamp = message.date * 1000L,
+        )
     }
 
     private fun handleAuthorization(state: TdApi.AuthorizationState) {
@@ -1292,7 +1373,7 @@ class TdlibService private constructor(context: Context) {
         }
         _globalSearch.value = GlobalSearchState(query = query, isLoading = true)
         searchJob = scope.launch {
-            var pending = 4
+            var pending = 5
             fun finishOne() {
                 pending -= 1
                 if (pending <= 0) {
@@ -1317,6 +1398,15 @@ class TdlibService private constructor(context: Context) {
             ) { result ->
                 if (_globalSearch.value.query == query) {
                     result.chatIds.forEach { chatId -> addSearchPublicChat(chatId, query) }
+                }
+                finishOne()
+            }
+            send(
+                TdApi.SearchPublicChats(query, null),
+                onError = { finishOne() },
+            ) { result ->
+                if (_globalSearch.value.query == query) {
+                    result.chatIds.take(30).forEach { chatId -> addSearchPublicChat(chatId, query) }
                 }
                 finishOne()
             }
@@ -1374,6 +1464,11 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    private fun cacheChat(chat: TdApi.Chat) {
+        chatCache[chat.id] = chat
+        chatTitles[chat.id] = chat.title
+    }
+
     private fun addSearchChat(chatId: Long, query: String) {
         val cached = chatCache[chatId]
         if (cached != null) {
@@ -1381,7 +1476,7 @@ class TdlibService private constructor(context: Context) {
             return
         }
         send(TdApi.GetChat(chatId), onError = {}) { chat ->
-            updateChat(chat)
+            cacheChat(chat)
             addSearchChatSummary(toChatSummary(chat), query)
         }
     }
@@ -1406,7 +1501,7 @@ class TdlibService private constructor(context: Context) {
             return
         }
         send(TdApi.GetChat(chatId), onError = {}) { chat ->
-            updateChat(chat)
+            cacheChat(chat)
             resolveSearchPublicChat(chat, query)
         }
     }
@@ -1660,6 +1755,7 @@ class TdlibService private constructor(context: Context) {
         val name = displayName(user)
         val username = usernameFor(user)
         val phone = user.phoneNumber?.takeIf { it.isNotBlank() }
+        val deleted = isDeletedUser(user)
         val photoFile = user.profilePhoto?.big ?: user.profilePhoto?.small
         val photoPath = photoFile?.let { filePaths[it.id] } ?: requestFile(photoFile, priority = 8)
         _chatProfiles.update { profiles ->
@@ -1672,6 +1768,7 @@ class TdlibService private constructor(context: Context) {
                         phoneNumber = phone,
                         photoFileId = photoFile?.id,
                         photoPath = photoPath,
+                        isDeleted = deleted,
                     )
                 }
                 if (profile.members.any { it.userId == user.id }) {
@@ -1684,6 +1781,7 @@ class TdlibService private constructor(context: Context) {
                                     phoneNumber = phone,
                                     photoFileId = photoFile?.id,
                                     photoPath = photoPath,
+                                    isDeleted = deleted,
                                 )
                             } else {
                                 member
@@ -1929,6 +2027,7 @@ class TdlibService private constructor(context: Context) {
                         requestFile(user.profilePhoto?.big ?: user.profilePhoto?.small, priority = 8)
                     },
                     identifier = "ID $userId",
+                    isDeleted = cached?.let(::isDeletedUser) ?: false,
                 ))
                 )
         }
@@ -1982,6 +2081,7 @@ class TdlibService private constructor(context: Context) {
                 identifier = "ID ${user.id}",
                 isGroup = false,
                 isChannel = false,
+                isDeleted = isDeletedUser(user),
             )
         }
     }
@@ -2001,6 +2101,7 @@ class TdlibService private constructor(context: Context) {
                         phoneNumber = cached?.phoneNumber?.takeIf { phone -> phone.isNotBlank() },
                         photoFileId = photoFile?.id,
                         photoPath = cached?.let { requestFile(photoFile, priority = 12) },
+                        isDeleted = cached?.let(::isDeletedUser) ?: false,
                     ),
                 )
             }
@@ -2353,6 +2454,9 @@ class TdlibService private constructor(context: Context) {
     }
 
     private fun displayName(user: TdApi.User): String {
+        if (isDeletedUser(user)) {
+            return appContext.getString(R.string.chat_profile_deleted_account)
+        }
         val fullName = listOf(user.firstName, user.lastName)
             .filter { it.isNotBlank() }
             .joinToString(" ")
@@ -2361,6 +2465,10 @@ class TdlibService private constructor(context: Context) {
         }
         return user.usernames?.activeUsernames?.firstOrNull()?.takeIf { it.isNotBlank() }
             ?: appContext.getString(R.string.app_name)
+    }
+
+    private fun isDeletedUser(user: TdApi.User): Boolean {
+        return user.type is TdApi.UserTypeDeleted
     }
 
     private fun usernameFor(user: TdApi.User): String? {
@@ -2441,6 +2549,8 @@ class TdlibService private constructor(context: Context) {
                 appContext.getString(R.string.settings_username_invalid)
             message.startsWith("USERNAME_OCCUPIED") ->
                 appContext.getString(R.string.settings_username_occupied)
+            message.startsWith("FRESH_RESET_AUTHORISATION_FORBIDDEN") ->
+                appContext.getString(R.string.devices_fresh_reset_forbidden)
             else -> message
         }
     }

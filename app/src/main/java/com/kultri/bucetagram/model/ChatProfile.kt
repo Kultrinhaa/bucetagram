@@ -7,6 +7,7 @@ data class ChatProfileMember(
     val phoneNumber: String? = null,
     val photoFileId: Int? = null,
     val photoPath: String? = null,
+    val isDeleted: Boolean = false,
 )
 
 data class ChatProfile(
@@ -25,6 +26,7 @@ data class ChatProfile(
     val members: List<ChatProfileMember> = emptyList(),
     val isGroup: Boolean = false,
     val isChannel: Boolean = false,
+    val isDeleted: Boolean = false,
     val isLoading: Boolean = true,
 ) {
     val initial: String

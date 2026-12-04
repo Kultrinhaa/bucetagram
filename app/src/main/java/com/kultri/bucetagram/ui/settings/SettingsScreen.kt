@@ -133,6 +133,8 @@ fun SettingsScreen(
     onHeaderPositionChange: (HeaderPosition) -> Unit,
     blurMenuBackground: Boolean,
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
+    hidePhoneNumbers: Boolean = false,
+    onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     onLogout: () -> Unit = {},
 ) {
@@ -215,6 +217,7 @@ fun SettingsScreen(
             SettingsRoute.Profile -> ProfileSettingsScreen(
                 profile = profile ?: currentUser,
                 busy = busy,
+                hidePhoneNumbers = hidePhoneNumbers,
                 onBack = { openRoute(SettingsRoute.Root) },
                 onUpdateName = service::updateName,
                 onUpdateUsername = service::updateUsername,
@@ -247,6 +250,8 @@ fun SettingsScreen(
             SettingsRoute.Privacy -> PrivacyScreen(
                 twoStepEnabled = twoStepEnabled,
                 sessionsCount = sessions.size,
+                hidePhoneNumbers = hidePhoneNumbers,
+                onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                 onBack = { openRoute(SettingsRoute.Root) },
                 onOpenSessions = { openRoute(SettingsRoute.Devices) },
             )
@@ -432,6 +437,7 @@ private fun SettingsRow(
 private fun ProfileSettingsScreen(
     profile: UserProfile?,
     busy: Boolean,
+    hidePhoneNumbers: Boolean,
     onBack: () -> Unit,
     onUpdateName: (String, String) -> Unit,
     onUpdateUsername: (String) -> Unit,
@@ -500,8 +506,11 @@ private fun ProfileSettingsScreen(
             item {
                 ProfileValueRow(
                     label = stringResource(R.string.profile_phone),
-                    value = profile?.phoneNumber?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.profile_phone_empty),
+                    value = when {
+                        hidePhoneNumbers -> stringResource(R.string.profile_phone_hidden)
+                        else -> profile?.phoneNumber?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.profile_phone_empty)
+                    },
                     onClick = null,
                 )
             }
@@ -909,6 +918,8 @@ private fun openNotificationSettings(context: Context) {
 private fun PrivacyScreen(
     twoStepEnabled: Boolean?,
     sessionsCount: Int,
+    hidePhoneNumbers: Boolean,
+    onHidePhoneNumbersChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenSessions: () -> Unit,
 ) {
@@ -925,6 +936,31 @@ private fun PrivacyScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                 )
+            }
+            item {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.privacy_hide_phone_numbers))
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(R.string.privacy_hide_phone_numbers_description))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lock),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = hidePhoneNumbers,
+                            onCheckedChange = onHidePhoneNumbersChange,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
             }
             item {
                 SettingsRow(

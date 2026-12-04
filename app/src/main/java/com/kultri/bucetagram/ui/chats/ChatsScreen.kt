@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -120,6 +121,7 @@ fun ChatsScreen(
         items(chats, key = { it.id }) { chat ->
             ChatRow(
                 chat = chat,
+                modifier = Modifier.animateItem(),
                 onClick = { onChatClick(chat) },
                 onPinToggle = { onChatPinToggle(chat, it) },
                 onMarkRead = { onChatMarkRead(chat) },
@@ -136,6 +138,7 @@ fun ChatsScreen(
 @Composable
 private fun ChatRow(
     chat: ChatSummary,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onPinToggle: (Boolean) -> Unit,
     onMarkRead: () -> Unit,
@@ -147,7 +150,7 @@ private fun ChatRow(
     var showMenu by remember(chat.id) { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
 
-    Box(modifier = Modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -280,6 +283,7 @@ private fun ChatRow(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
             modifier = Modifier.widthIn(min = 240.dp),
+            shape = RoundedCornerShape(20.dp),
         ) {
             DropdownMenuItem(
                 text = {

@@ -1987,7 +1987,7 @@ class TdlibService private constructor(context: Context) {
     }
 
     private fun addProfileMember(chatId: Long, userId: Long) {
-        val existing = _chatProfiles[chatId]?.members?.any { it.userId == userId } == true
+        val existing = _chatProfiles.value[chatId]?.members?.any { it.userId == userId } == true
         if (!existing) {
             val cached = userCache[userId]
             val photoFile = cached?.profilePhoto?.big ?: cached?.profilePhoto?.small

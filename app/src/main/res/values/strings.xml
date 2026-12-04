@@ -54,11 +54,18 @@
     <string name="chats_you">You</string>
     <string name="chats_online">online</string>
     <string name="chats_last_seen_recently">last seen recently</string>
-    <string name="search_hint">Search chats and messages</string>
+    <string name="search_hint">Search chats, messages, contacts, settings</string>
     <string name="search_empty_title">Search Bucetagram</string>
-    <string name="search_empty_description">Find chats and messages across your account.</string>
+    <string name="search_empty_description">Find public channels, chats, messages, contacts, and settings.</string>
+    <string name="search_global_section">Global search</string>
     <string name="search_chats_section">Chats</string>
+    <string name="search_contacts_section">Contacts</string>
     <string name="search_messages_section">Messages</string>
+    <string name="search_settings_section">Settings</string>
+    <string name="search_channel_label">Channel</string>
+    <string name="search_group_label">Group</string>
+    <string name="search_see_more">See more (%1$d)</string>
+    <string name="search_show_less">Show less</string>
     <string name="search_no_results">No results</string>
     <string name="search_no_results_description">Try a different search term.</string>
 
@@ -154,6 +161,7 @@
     <string name="notifications_enabled">Notifications are enabled</string>
     <string name="notifications_disabled">Notifications are disabled</string>
     <string name="notifications_system_description">Notification delivery is controlled by Android. Open the system settings to allow or block notifications for this app.</string>
+    <string name="notifications_new_message">New message</string>
 
     <!-- Settings: data and storage -->
     <string name="data_title">Data and Storage</string>
@@ -238,5 +246,24 @@
     <!-- Chat: groups -->
     <string name="chat_members_count">%1$d members</string>
     <string name="chat_group">Group</string>
+
+    <!-- Chat profile -->
+    <string name="chat_profile_title">Profile info</string>
+    <string name="chat_profile_user_title">User info</string>
+    <string name="chat_profile_user_type">User</string>
+    <string name="chat_profile_bio">Bio</string>
+    <string name="chat_profile_description">Description</string>
+    <string name="chat_profile_username">Username</string>
+    <string name="chat_profile_phone">Phone</string>
+    <string name="chat_profile_id">ID</string>
+    <string name="chat_profile_music">Pinned music</string>
+    <string name="chat_profile_pinned_channel">Pinned channel</string>
+    <string name="chat_profile_members">Members</string>
+    <string name="chat_profile_members_hidden">Member list is not available</string>
+    <string name="chat_profile_member_unknown">Unknown user</string>
+
+    <!-- Navigation and back handling -->
+    <string name="back_press_to_exit">Press back again to exit</string>
+    <string name="saved_messages_unavailable">Saved Messages are still loading. Try again in a moment.</string>
 
 </resources>

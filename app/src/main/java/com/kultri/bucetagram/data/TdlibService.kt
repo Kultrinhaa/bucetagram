@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import com.kultri.bucetagram.BuildConfig
@@ -14,13 +16,19 @@ import com.kultri.bucetagram.model.ActiveSession
 import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatProfile
+import com.kultri.bucetagram.model.ChatProfileMember
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.GlobalChatResult
+import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.GlobalMessageResult
 import com.kultri.bucetagram.model.GlobalSearchState
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
+import com.kultri.bucetagram.notifications.AppVisibility
+import com.kultri.bucetagram.notifications.NotificationCenter
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -93,8 +101,12 @@ class TdlibService private constructor(context: Context) {
     private var currentUserId = 0L
     private var loggingOut = false
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val chatCache = mutableMapOf<Long, TdApi.Chat>()
     private val chatTitles = mutableMapOf<Long, String>()
+    private val chatUsernames = mutableMapOf<Long, String>()
+    private val chatIsChannel = mutableMapOf<Long, Boolean>()
+    private val userCache = mutableMapOf<Long, TdApi.User>()
     private val userNames = mutableMapOf<Long, String>()
     private val loadedMessageChats = mutableSetOf<Long>()
     private val filePaths = mutableMapOf<Int, String>()
@@ -103,6 +115,7 @@ class TdlibService private constructor(context: Context) {
     private val userPhotoPaths = mutableMapOf<Long, String>()
     private val groupMemberCounts = mutableMapOf<Long, Int>()
     private val loadedChatDetails = mutableSetOf<Long>()
+    private val loadingProfiles = mutableSetOf<Long>()
     private var searchJob: Job? = null
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Starting)
@@ -125,6 +138,9 @@ class TdlibService private constructor(context: Context) {
 
     private val _globalSearch = MutableStateFlow(GlobalSearchState())
     val globalSearch: StateFlow<GlobalSearchState> = _globalSearch.asStateFlow()
+
+    private val _chatProfiles = MutableStateFlow<Map<Long, ChatProfile>>(emptyMap())
+    val chatProfiles: StateFlow<Map<Long, ChatProfile>> = _chatProfiles.asStateFlow()
 
     private val _messages = MutableStateFlow<Map<Long, List<ChatMessage>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<ChatMessage>>> = _messages.asStateFlow()
@@ -473,6 +489,83 @@ class TdlibService private constructor(context: Context) {
                     if (archived) TdApi.ChatListArchive() else TdApi.ChatListMain(),
                 ),
             )
+        }
+    }
+
+    fun findSavedMessages(onResult: (ChatSummary?) -> Unit) {
+        scope.launch {
+            val cached = chatCache.values.firstOrNull(::isSavedMessagesChat)
+            if (cached != null) {
+                mainHandler.post { onResult(toChatSummary(cached)) }
+                return@launch
+            }
+            fun fallback() {
+                send(
+                    TdApi.SearchChats("Saved Messages", null, 10),
+                    onError = { mainHandler.post { onResult(null) } },
+                ) { result ->
+                    val chatId = result.chatIds.firstOrNull()
+                    if (chatId == null) {
+                        mainHandler.post { onResult(null) }
+                    } else {
+                        send(
+                            TdApi.GetChat(chatId),
+                            onError = { mainHandler.post { onResult(null) } },
+                        ) { chat ->
+                            updateChat(chat)
+                            mainHandler.post { onResult(toChatSummary(chat)) }
+                        }
+                    }
+                }
+            }
+            if (currentUserId == 0L) {
+                fallback()
+                return@launch
+            }
+            send(
+                TdApi.GetChat(currentUserId),
+                onError = { fallback() },
+            ) { chat ->
+                updateChat(chat)
+                if (isSavedMessagesChat(chat)) {
+                    mainHandler.post { onResult(toChatSummary(chat)) }
+                } else {
+                    fallback()
+                }
+            }
+        }
+    }
+
+    fun openPrivateChat(userId: Long, onResult: (ChatSummary) -> Unit) {
+        scope.launch {
+            send(
+                TdApi.CreatePrivateChat(userId, false),
+                onError = {},
+            ) { chat ->
+                updateChat(chat)
+                mainHandler.post { onResult(toChatSummary(chat)) }
+            }
+        }
+    }
+
+    fun openChatById(
+        chatId: Long,
+        onResult: (ChatSummary) -> Unit,
+        onError: () -> Unit = {},
+    ) {
+        val cached = chatCache[chatId]
+        if (cached != null) {
+            mainHandler.post { onResult(toChatSummary(cached)) }
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.GetChat(chatId),
+                onError = { mainHandler.post(onError) },
+            ) { chat ->
+                updateChat(chat)
+                mainHandler.post { onResult(toChatSummary(chat)) }
+            }
         }
     }
 
@@ -950,6 +1043,7 @@ class TdlibService private constructor(context: Context) {
                 if (loadedMessageChats.contains(message.chatId)) {
                     upsertMessage(message)
                 }
+                maybeNotifyNewMessage(message)
             }
             is TdApi.UpdateMessageContent -> updateMessageContent(update)
             is TdApi.UpdateDeleteMessages -> {
@@ -979,6 +1073,26 @@ class TdlibService private constructor(context: Context) {
                 }
             }
         }
+    }
+
+    private fun maybeNotifyNewMessage(message: TdApi.Message) {
+        if (message.isOutgoing) {
+            return
+        }
+        val age = (System.currentTimeMillis() / 1000L) - message.date
+        if (age > 180) {
+            return
+        }
+        if (AppVisibility.isForeground && AppVisibility.activeChatId == message.chatId) {
+            return
+        }
+        val title = chatTitles[message.chatId]
+            ?: chatCache[message.chatId]?.title
+            ?: appContext.getString(R.string.app_name)
+        val text = messagePreview(message.content)
+            .takeIf { it.isNotBlank() }
+            ?: appContext.getString(R.string.notifications_new_message)
+        NotificationCenter.showMessage(appContext, message.chatId, title, text)
     }
 
     private fun handleAuthorization(state: TdApi.AuthorizationState) {
@@ -1178,14 +1292,42 @@ class TdlibService private constructor(context: Context) {
         }
         _globalSearch.value = GlobalSearchState(query = query, isLoading = true)
         searchJob = scope.launch {
+            var pending = 4
+            fun finishOne() {
+                pending -= 1
+                if (pending <= 0) {
+                    _globalSearch.update { state ->
+                        if (state.query == query) state.copy(isLoading = false) else state
+                    }
+                }
+            }
+
             send(
                 TdApi.SearchChats(query, null, 30),
-                onError = {},
+                onError = { finishOne() },
             ) { result ->
-                if (_globalSearch.value.query != query) {
-                    return@send
+                if (_globalSearch.value.query == query) {
+                    result.chatIds.forEach { chatId -> addSearchChat(chatId, query) }
                 }
-                result.chatIds.forEach { chatId -> addSearchChat(chatId, query) }
+                finishOne()
+            }
+            send(
+                TdApi.SearchChatsOnServer(query, null, 30),
+                onError = { finishOne() },
+            ) { result ->
+                if (_globalSearch.value.query == query) {
+                    result.chatIds.forEach { chatId -> addSearchPublicChat(chatId, query) }
+                }
+                finishOne()
+            }
+            send(
+                TdApi.SearchContacts(query, 30),
+                onError = { finishOne() },
+            ) { users ->
+                if (_globalSearch.value.query == query) {
+                    users.userIds.forEach { userId -> addSearchContact(userId, query) }
+                }
+                finishOne()
             }
             send(
                 TdApi.SearchMessages(
@@ -1198,40 +1340,36 @@ class TdlibService private constructor(context: Context) {
                     0,
                     0,
                 ),
-                onError = {
-                    _globalSearch.update { state ->
-                        if (state.query == query) state.copy(isLoading = false) else state
-                    }
-                },
+                onError = { finishOne() },
             ) { result ->
-                if (_globalSearch.value.query != query) {
-                    return@send
-                }
-                val messages = result.messages.mapNotNull { message ->
-                    val cached = chatCache[message.chatId]
-                    if (cached == null) {
-                        send(TdApi.GetChat(message.chatId), onError = {}) { chat ->
-                            updateChat(chat)
+                if (_globalSearch.value.query == query) {
+                    val messages = result.messages.mapNotNull { message ->
+                        val cached = chatCache[message.chatId]
+                        if (cached == null) {
+                            send(TdApi.GetChat(message.chatId), onError = {}) { chat ->
+                                updateChat(chat)
+                            }
+                            null
+                        } else {
+                            GlobalMessageResult(
+                                chat = toChatSummary(cached),
+                                message = toChatMessage(message),
+                            )
                         }
-                        null
-                    } else {
-                        GlobalMessageResult(
-                            chat = toChatSummary(cached),
-                            message = toChatMessage(message),
-                        )
                     }
-                }
-                _globalSearch.update { state ->
-                    if (state.query == query) {
-                        state.copy(messages = messages, isLoading = false)
-                    } else {
-                        state
+                    _globalSearch.update { state ->
+                        if (state.query == query) {
+                            state.copy(messages = messages)
+                        } else {
+                            state
+                        }
                     }
+                    result.messages
+                        .mapNotNull { (it.senderId as? TdApi.MessageSenderUser)?.userId }
+                        .distinct()
+                        .forEach(::requestUserName)
                 }
-                result.messages
-                    .mapNotNull { (it.senderId as? TdApi.MessageSenderUser)?.userId }
-                    .distinct()
-                    .forEach(::requestUserName)
+                finishOne()
             }
         }
     }
@@ -1256,6 +1394,98 @@ class TdlibService private constructor(context: Context) {
                 state.copy(
                     chats = (state.chats.filterNot { it.id == summary.id } + summary)
                         .sortedByDescending { it.lastMessageDate },
+                )
+            }
+        }
+    }
+
+    private fun addSearchPublicChat(chatId: Long, query: String) {
+        val cached = chatCache[chatId]
+        if (cached != null) {
+            resolveSearchPublicChat(cached, query)
+            return
+        }
+        send(TdApi.GetChat(chatId), onError = {}) { chat ->
+            updateChat(chat)
+            resolveSearchPublicChat(chat, query)
+        }
+    }
+
+    private fun resolveSearchPublicChat(chat: TdApi.Chat, query: String) {
+        val summary = toChatSummary(chat)
+        when (val type = chat.type) {
+            is TdApi.ChatTypeSupergroup -> send(
+                TdApi.GetSupergroup(type.supergroupId),
+                onError = {
+                    addSearchPublicSummary(summary, chatIsChannel[chat.id] ?: false, query)
+                },
+            ) { supergroup ->
+                val username = supergroup.usernames?.activeUsernames
+                    ?.firstOrNull { it.isNotBlank() }
+                chatUsernames[chat.id] = username.orEmpty()
+                chatIsChannel[chat.id] = supergroup.isChannel
+                addSearchPublicSummary(summary, supergroup.isChannel, query)
+            }
+            is TdApi.ChatTypePrivate -> {
+                val user = userCache[type.userId]
+                if (user != null) {
+                    chatUsernames[chat.id] = usernameFor(user).orEmpty()
+                    addSearchPublicSummary(summary, false, query)
+                } else {
+                    send(
+                        TdApi.GetUser(type.userId),
+                        onError = { addSearchPublicSummary(summary, false, query) },
+                    ) { resolved ->
+                        cacheUserName(resolved)
+                        addSearchPublicSummary(summary, false, query)
+                    }
+                }
+            }
+            else -> addSearchPublicSummary(summary, false, query)
+        }
+    }
+
+    private fun addSearchPublicSummary(
+        summary: ChatSummary,
+        isChannel: Boolean,
+        query: String,
+    ) {
+        val username = chatUsernames[summary.id]?.takeIf { it.isNotBlank() }
+        _globalSearch.update { state ->
+            if (state.query != query) {
+                state
+            } else {
+                state.copy(
+                    publicChats = (
+                        state.publicChats.filterNot { it.chat.id == summary.id } +
+                            GlobalChatResult(summary, username, isChannel)
+                        ).sortedBy { it.chat.title.lowercase(Locale.getDefault()) },
+                )
+            }
+        }
+    }
+
+    private fun addSearchContact(userId: Long, query: String) {
+        val cached = userCache[userId]
+        if (cached != null) {
+            addSearchContactResult(cached, query)
+            return
+        }
+        send(TdApi.GetUser(userId), onError = {}) { user ->
+            cacheUserName(user)
+            addSearchContactResult(user, query)
+        }
+    }
+
+    private fun addSearchContactResult(user: TdApi.User, query: String) {
+        val contact = toGlobalContact(user)
+        _globalSearch.update { state ->
+            if (state.query != query) {
+                state
+            } else {
+                state.copy(
+                    contacts = (state.contacts.filterNot { it.userId == user.id } + contact)
+                        .sortedBy { it.displayName.lowercase(Locale.getDefault()) },
                 )
             }
         }
@@ -1287,6 +1517,11 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    private fun isSavedMessagesChat(chat: TdApi.Chat): Boolean {
+        val type = chat.type as? TdApi.ChatTypePrivate ?: return false
+        return currentUserId != 0L && type.userId == currentUserId
+    }
+
     private fun toChatSummary(chat: TdApi.Chat): ChatSummary {
         val lastMessage = chat.lastMessage
         val mainPosition = chat.positions?.firstOrNull { it.list is TdApi.ChatListMain }
@@ -1305,6 +1540,7 @@ class TdlibService private constructor(context: Context) {
             time = formatTime(lastMessage?.date ?: 0),
             unreadCount = chat.unreadCount,
             isGroup = isGroup,
+            isSavedMessages = isSavedMessagesChat(chat),
             memberCount = groupMemberCounts[chat.id] ?: 0,
             lastMessageDate = lastMessage?.date ?: 0,
             photoFileId = photoFile?.id,
@@ -1383,6 +1619,7 @@ class TdlibService private constructor(context: Context) {
         val photoFile = user.profilePhoto?.big ?: user.profilePhoto?.small
         val photoId = photoFile?.id
         val photoPath = requestFile(photoFile, priority = 8)
+        userCache[user.id] = user
         userNames[user.id] = name
         if (photoId != null) {
             userPhotoIds[user.id] = photoId
@@ -1415,6 +1652,47 @@ class TdlibService private constructor(context: Context) {
         }
         if (user.id == currentUserId) {
             _profile.update { current -> toProfile(user).copy(bio = current?.bio) }
+        }
+        updateProfilesForUser(user)
+    }
+
+    private fun updateProfilesForUser(user: TdApi.User) {
+        val name = displayName(user)
+        val username = usernameFor(user)
+        val phone = user.phoneNumber?.takeIf { it.isNotBlank() }
+        val photoFile = user.profilePhoto?.big ?: user.profilePhoto?.small
+        val photoPath = photoFile?.let { filePaths[it.id] } ?: requestFile(photoFile, priority = 8)
+        _chatProfiles.update { profiles ->
+            profiles.mapValues { (key, profile) ->
+                var updated = profile
+                if (key == -user.id) {
+                    updated = updated.copy(
+                        title = name,
+                        username = username,
+                        phoneNumber = phone,
+                        photoFileId = photoFile?.id,
+                        photoPath = photoPath,
+                    )
+                }
+                if (profile.members.any { it.userId == user.id }) {
+                    updated = updated.copy(
+                        members = updated.members.map { member ->
+                            if (member.userId == user.id) {
+                                member.copy(
+                                    displayName = name,
+                                    username = username,
+                                    phoneNumber = phone,
+                                    photoFileId = photoFile?.id,
+                                    photoPath = photoPath,
+                                )
+                            } else {
+                                member
+                            }
+                        },
+                    )
+                }
+                updated
+            }
         }
     }
 
@@ -1470,6 +1748,9 @@ class TdlibService private constructor(context: Context) {
         chatCache.clear()
         chatTitles.clear()
         userNames.clear()
+        userCache.clear()
+        chatUsernames.clear()
+        chatIsChannel.clear()
         loadedMessageChats.clear()
         currentUserId = 0L
         filePaths.clear()
@@ -1478,6 +1759,8 @@ class TdlibService private constructor(context: Context) {
         userPhotoPaths.clear()
         groupMemberCounts.clear()
         loadedChatDetails.clear()
+        loadingProfiles.clear()
+        _chatProfiles.value = emptyMap()
         _profile.value = null
         _chats.value = emptyList()
         _archivedChats.value = emptyList()
@@ -1496,6 +1779,263 @@ class TdlibService private constructor(context: Context) {
         _settingsMessage.value = null
         _settingsError.value = null
         _historyStates.value = emptyMap()
+    }
+
+    fun loadChatProfile(chatId: Long) {
+        if (chatId in loadingProfiles) {
+            return
+        }
+        val chat = chatCache[chatId]
+        if (chat == null) {
+            loadingProfiles.add(chatId)
+            send(TdApi.GetChat(chatId), onError = { finishProfile(chatId) }) { resolved ->
+                updateChat(resolved)
+                loadingProfiles.remove(chatId)
+                loadChatProfile(chatId)
+            }
+            return
+        }
+        loadingProfiles.add(chatId)
+        val summary = toChatSummary(chat)
+        _chatProfiles.update { profiles ->
+            val current = profiles[chatId]
+            profiles + (
+                chatId to (current ?: ChatProfile(
+                    key = chatId,
+                    title = summary.title,
+                    photoFileId = summary.photoFileId,
+                    photoPath = summary.photoPath,
+                    isGroup = summary.isGroup,
+                ))
+                )
+        }
+        when (val type = chat.type) {
+            is TdApi.ChatTypePrivate -> {
+                val userId = type.userId
+                updateChatProfile(chatId) {
+                    it.copy(identifier = "ID $userId", isGroup = false, isChannel = false)
+                }
+                loadUserProfileDetails(chatId, userId)
+            }
+            is TdApi.ChatTypeBasicGroup -> {
+                val groupId = type.basicGroupId
+                updateChatProfile(chatId) {
+                    it.copy(identifier = "ID $groupId", isGroup = true, isChannel = false)
+                }
+                send(
+                    TdApi.GetBasicGroup(groupId),
+                    onError = { finishProfile(chatId) },
+                ) { group ->
+                    updateChatProfile(chatId) {
+                        it.copy(memberCount = group.memberCount)
+                    }
+                    send(
+                        TdApi.GetBasicGroupFullInfo(groupId),
+                        onError = { finishProfile(chatId) },
+                    ) { info ->
+                        updateChatProfile(chatId) {
+                            it.copy(
+                                description = info.description.takeIf { text -> text.isNotBlank() },
+                                memberCount = info.members?.size ?: group.memberCount,
+                            )
+                        }
+                        info.members?.forEach { member ->
+                            (member.memberId as? TdApi.MessageSenderUser)?.let { sender ->
+                                addProfileMember(chatId, sender.userId)
+                            }
+                        }
+                        finishProfile(chatId)
+                    }
+                }
+            }
+            is TdApi.ChatTypeSupergroup -> {
+                val supergroupId = type.supergroupId
+                updateChatProfile(chatId) {
+                    it.copy(identifier = "ID $supergroupId", isGroup = true)
+                }
+                send(
+                    TdApi.GetSupergroup(supergroupId),
+                    onError = { finishProfile(chatId) },
+                ) { supergroup ->
+                    val username = supergroup.usernames?.activeUsernames
+                        ?.firstOrNull { it.isNotBlank() }
+                    chatUsernames[chatId] = username.orEmpty()
+                    chatIsChannel[chatId] = supergroup.isChannel
+                    updateChatProfile(chatId) {
+                        it.copy(
+                            username = username,
+                            memberCount = supergroup.memberCount,
+                            isChannel = supergroup.isChannel,
+                            isGroup = !supergroup.isChannel,
+                        )
+                    }
+                    send(
+                        TdApi.GetSupergroupFullInfo(supergroupId),
+                        onError = { finishProfile(chatId) },
+                    ) { info ->
+                        updateChatProfile(chatId) {
+                            it.copy(
+                                description = info.description.takeIf { text -> text.isNotBlank() },
+                                memberCount = info.memberCount,
+                            )
+                        }
+                        if (info.canGetMembers) {
+                            send(
+                                TdApi.GetSupergroupMembers(
+                                    supergroupId,
+                                    TdApi.SupergroupMembersFilterRecent(),
+                                    0,
+                                    30,
+                                ),
+                                onError = { finishProfile(chatId) },
+                            ) { members ->
+                                members.members?.forEach { member ->
+                                    (member.memberId as? TdApi.MessageSenderUser)?.let { sender ->
+                                        addProfileMember(chatId, sender.userId)
+                                    }
+                                }
+                                finishProfile(chatId)
+                            }
+                        } else {
+                            finishProfile(chatId)
+                        }
+                    }
+                }
+            }
+            else -> finishProfile(chatId)
+        }
+    }
+
+    fun loadUserProfile(userId: Long) {
+        val key = -userId
+        if (key in loadingProfiles) {
+            return
+        }
+        loadingProfiles.add(key)
+        val cached = userCache[userId]
+        _chatProfiles.update { profiles ->
+            val current = profiles[key]
+            profiles + (
+                key to (current ?: ChatProfile(
+                    key = key,
+                    title = cached?.let { displayName(it) }
+                        ?: appContext.getString(R.string.chat_profile_member_unknown),
+                    username = cached?.let { usernameFor(it) },
+                    phoneNumber = cached?.phoneNumber?.takeIf { it.isNotBlank() },
+                    photoFileId = cached?.let { user ->
+                        (user.profilePhoto?.big ?: user.profilePhoto?.small)?.id
+                    },
+                    photoPath = cached?.let { user ->
+                        requestFile(user.profilePhoto?.big ?: user.profilePhoto?.small, priority = 8)
+                    },
+                    identifier = "ID $userId",
+                ))
+                )
+        }
+        loadUserProfileDetails(key, userId)
+    }
+
+    private fun loadUserProfileDetails(key: Long, userId: Long) {
+        val cached = userCache[userId]
+        if (cached != null) {
+            applyUserToProfile(key, cached)
+        } else {
+            send(TdApi.GetUser(userId), onError = { finishProfile(key) }) { user ->
+                cacheUserName(user)
+                applyUserToProfile(key, user)
+            }
+        }
+        send(
+            TdApi.GetUserFullInfo(userId),
+            onError = { finishProfile(key) },
+        ) { info ->
+            updateChatProfile(key) {
+                it.copy(
+                    bio = info.bio?.text?.takeIf { text -> text.isNotBlank() },
+                    music = info.firstProfileAudio?.let(::audioLabel),
+                )
+            }
+            val personalChatId = info.personalChatId
+            if (personalChatId != 0L) {
+                send(TdApi.GetChat(personalChatId), onError = { finishProfile(key) }) { chat ->
+                    updateChat(chat)
+                    updateChatProfile(key) {
+                        it.copy(pinnedChannel = chat.title.takeIf { title -> title.isNotBlank() })
+                    }
+                    finishProfile(key)
+                }
+            } else {
+                finishProfile(key)
+            }
+        }
+    }
+
+    private fun applyUserToProfile(key: Long, user: TdApi.User) {
+        val photoFile = user.profilePhoto?.big ?: user.profilePhoto?.small
+        updateChatProfile(key) {
+            it.copy(
+                title = displayName(user),
+                username = usernameFor(user),
+                phoneNumber = user.phoneNumber?.takeIf { phone -> phone.isNotBlank() },
+                photoFileId = photoFile?.id,
+                photoPath = requestFile(photoFile, priority = 8),
+                identifier = "ID ${user.id}",
+                isGroup = false,
+                isChannel = false,
+            )
+        }
+    }
+
+    private fun addProfileMember(chatId: Long, userId: Long) {
+        val existing = _chatProfiles[chatId]?.members?.any { it.userId == userId } == true
+        if (!existing) {
+            val cached = userCache[userId]
+            val photoFile = cached?.profilePhoto?.big ?: cached?.profilePhoto?.small
+            updateChatProfile(chatId) {
+                it.copy(
+                    members = it.members + ChatProfileMember(
+                        userId = userId,
+                        displayName = userNames[userId]?.takeIf { name -> name.isNotBlank() }
+                            ?: appContext.getString(R.string.chat_profile_member_unknown),
+                        username = cached?.let { usernameFor(it) },
+                        phoneNumber = cached?.phoneNumber?.takeIf { phone -> phone.isNotBlank() },
+                        photoFileId = photoFile?.id,
+                        photoPath = cached?.let { requestFile(photoFile, priority = 12) },
+                    ),
+                )
+            }
+        }
+        if (userCache.containsKey(userId)) {
+            cacheUserName(userCache.getValue(userId))
+        } else {
+            send(TdApi.GetUser(userId), onError = {}) { user ->
+                cacheUserName(user)
+            }
+        }
+    }
+
+    private fun updateChatProfile(key: Long, transform: (ChatProfile) -> ChatProfile) {
+        _chatProfiles.update { profiles ->
+            val current = profiles[key] ?: return@update profiles
+            profiles + (key to transform(current))
+        }
+    }
+
+    private fun finishProfile(key: Long) {
+        loadingProfiles.remove(key)
+        updateChatProfile(key) { it.copy(isLoading = false) }
+    }
+
+    private fun audioLabel(audio: TdApi.Audio): String? {
+        val title = audio.title.takeIf { it.isNotBlank() }
+        val performer = audio.performer.takeIf { it.isNotBlank() }
+        return when {
+            performer != null && title != null -> "$performer · $title"
+            title != null -> title
+            performer != null -> performer
+            audio.fileName.isNotBlank() -> audio.fileName
+            else -> null
+        }
     }
 
     private fun requestChatDetails(chatId: Long) {
@@ -1592,6 +2132,26 @@ class TdlibService private constructor(context: Context) {
                 profile.copy(photoPath = path)
             } else {
                 profile
+            }
+        }
+        _chatProfiles.update { profiles ->
+            profiles.mapValues { (_, profile) ->
+                var updated = profile
+                if (profile.photoFileId == fileId && profile.photoPath != path) {
+                    updated = updated.copy(photoPath = path)
+                }
+                if (profile.members.any { it.photoFileId == fileId && it.photoPath != path }) {
+                    updated = updated.copy(
+                        members = updated.members.map { member ->
+                            if (member.photoFileId == fileId) {
+                                member.copy(photoPath = path)
+                            } else {
+                                member
+                            }
+                        },
+                    )
+                }
+                updated
             }
         }
     }
@@ -1803,11 +2363,26 @@ class TdlibService private constructor(context: Context) {
             ?: appContext.getString(R.string.app_name)
     }
 
+    private fun usernameFor(user: TdApi.User): String? {
+        return user.usernames?.activeUsernames?.firstOrNull { it.isNotBlank() }
+    }
+
+    private fun toGlobalContact(user: TdApi.User): GlobalContactResult {
+        val photoFile = user.profilePhoto?.big ?: user.profilePhoto?.small
+        return GlobalContactResult(
+            userId = user.id,
+            displayName = displayName(user),
+            username = usernameFor(user),
+            phoneNumber = user.phoneNumber?.takeIf { it.isNotBlank() },
+            photoPath = requestFile(photoFile, priority = 8),
+        )
+    }
+
     private fun toProfile(user: TdApi.User): UserProfile {
         val photoFile = user.profilePhoto?.big ?: user.profilePhoto?.small
         return UserProfile(
             displayName = displayName(user),
-            username = user.usernames?.activeUsernames?.firstOrNull()?.takeIf { it.isNotBlank() },
+            username = usernameFor(user),
             firstName = user.firstName,
             lastName = user.lastName,
             phoneNumber = user.phoneNumber?.takeIf { it.isNotBlank() },

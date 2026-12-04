@@ -1,6 +1,9 @@
 package com.kultri.bucetagram.ui
 
+import android.app.Activity
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -39,6 +42,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +76,7 @@ import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.search.GlobalSearchScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
 import com.kultri.bucetagram.ui.theme.ThemeMode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -114,14 +120,69 @@ fun BucetagramApp(
     onHeaderPositionChange: (HeaderPosition) -> Unit = {},
     blurMenuBackground: Boolean = true,
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
+    externalChatId: Long? = null,
+    onExternalChatHandled: () -> Unit = {},
 ) {
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openedChat by remember { mutableStateOf<ChatSummary?>(null) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var sectionName by rememberSaveable { mutableStateOf(AppSection.Chats.name) }
     val section = AppSection.valueOf(sectionName)
+    var exitArmed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(exitArmed) {
+        if (exitArmed) {
+            delay(2_000)
+            exitArmed = false
+        }
+    }
+    LaunchedEffect(section) {
+        exitArmed = false
+    }
+    LaunchedEffect(externalChatId) {
+        val chatId = externalChatId ?: return@LaunchedEffect
+        val chat = chats.firstOrNull { it.id == chatId }
+            ?: archivedChats.firstOrNull { it.id == chatId }
+        if (chat != null) {
+            sectionName = AppSection.Chats.name
+            openedChat = chat
+            openChatId = chat.id
+            onExternalChatHandled()
+        } else {
+            service.openChatById(
+                chatId = chatId,
+                onResult = { resolved ->
+                    sectionName = AppSection.Chats.name
+                    openedChat = resolved
+                    openChatId = resolved.id
+                    onExternalChatHandled()
+                },
+                onError = onExternalChatHandled,
+            )
+        }
+    }
+
+    fun showExitHint() {
+        Toast.makeText(context, R.string.back_press_to_exit, Toast.LENGTH_SHORT).show()
+        exitArmed = true
+    }
+
+    BackHandler(enabled = openChatId == null && drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+        showExitHint()
+    }
+    BackHandler(enabled = openChatId == null && !drawerState.isOpen) {
+        when {
+            section != AppSection.Chats -> sectionName = AppSection.Chats.name
+            exitArmed -> (context as? Activity)?.finish()
+            else -> {
+                scope.launch { drawerState.open() }
+            }
+        }
+    }
 
     AnimatedContent(
         targetState = openChatId,
@@ -151,6 +212,7 @@ fun BucetagramApp(
         if (chat != null) {
             ChatScreen(
                 chat = chat,
+                service = service,
                 messages = messages[chat.id].orEmpty(),
                 historyState = historyStates[chat.id] ?: MessageHistoryState(),
                 onLoad = { onLoadMessages(chat.id) },
@@ -186,7 +248,31 @@ fun BucetagramApp(
                                 label = { Text(text = stringResource(item.titleRes)) },
                                 selected = section == item,
                                 onClick = {
-                                    sectionName = item.name
+                                    if (item == AppSection.SavedMessages) {
+                                        val saved = chats.firstOrNull { it.isSavedMessages }
+                                            ?: archivedChats.firstOrNull { it.isSavedMessages }
+                                        if (saved != null) {
+                                            sectionName = AppSection.Chats.name
+                                            openedChat = saved
+                                            openChatId = saved.id
+                                        } else {
+                                            service.findSavedMessages { resolved ->
+                                                if (resolved != null) {
+                                                    sectionName = AppSection.Chats.name
+                                                    openedChat = resolved
+                                                    openChatId = resolved.id
+                                                } else {
+                                                    Toast.makeText(
+                                                        context,
+                                                        R.string.saved_messages_unavailable,
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        sectionName = item.name
+                                    }
                                     scope.launch { drawerState.close() }
                                 },
                                 icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
@@ -279,6 +365,15 @@ fun BucetagramApp(
                                     openedChat = chat
                                     openChatId = chat.id
                                 },
+                                onOpenContact = { userId ->
+                                    service.openPrivateChat(userId) { chat ->
+                                        openedChat = chat
+                                        openChatId = chat.id
+                                    }
+                                },
+                                onOpenSettings = {
+                                    sectionName = AppSection.Settings.name
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             )
                             AppSection.Archived -> ArchivedChatsScreen(
@@ -314,7 +409,11 @@ fun BucetagramApp(
                                 modifier = Modifier.fillMaxSize(),
                                 onLogout = onLogout,
                             )
-                            AppSection.SavedMessages,
+                            AppSection.SavedMessages -> EmptyState(
+                                title = stringResource(R.string.placeholder_coming_soon_title),
+                                description = stringResource(R.string.placeholder_coming_soon_description),
+                                modifier = Modifier.fillMaxSize(),
+                            )
                             AppSection.Help -> EmptyState(
                                 title = stringResource(R.string.placeholder_coming_soon_title),
                                 description = stringResource(R.string.placeholder_coming_soon_description),

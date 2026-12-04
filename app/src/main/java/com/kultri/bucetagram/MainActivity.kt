@@ -1,9 +1,14 @@
 package com.kultri.bucetagram
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -15,14 +20,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.kultri.bucetagram.data.AppPreferences
 import com.kultri.bucetagram.model.HeaderPosition
+import com.kultri.bucetagram.notifications.AppVisibility
+import com.kultri.bucetagram.notifications.NotificationCenter
+import com.kultri.bucetagram.notifications.NotificationNavigation
 import com.kultri.bucetagram.ui.BucetagramRoot
 import com.kultri.bucetagram.ui.theme.BucetagramTheme
 import com.kultri.bucetagram.ui.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        NotificationCenter.ensureChannel(this)
+        requestNotificationPermission()
+        handleNotificationIntent(intent)
         setContent {
             val preferences = remember { AppPreferences(this) }
             var themeMode by remember { mutableStateOf(preferences.themeMode) }
@@ -70,5 +85,40 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.isForeground = true
+    }
+
+    override fun onStop() {
+        AppVisibility.isForeground = false
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val chatId = intent?.getLongExtra(NotificationCenter.EXTRA_CHAT_ID, 0L) ?: 0L
+        if (chatId == 0L) {
+            return
+        }
+        intent?.removeExtra(NotificationCenter.EXTRA_CHAT_ID)
+        NotificationNavigation.pendingChatId.value = chatId
     }
 }

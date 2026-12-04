@@ -106,6 +106,7 @@ import androidx.core.content.FileProvider
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -113,10 +114,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.MessageHistoryState
+import com.kultri.bucetagram.notifications.AppVisibility
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -127,6 +130,7 @@ import kotlin.math.roundToInt
 @Composable
 fun ChatScreen(
     chat: ChatSummary,
+    service: TdlibService,
     messages: List<ChatMessage>,
     historyState: MessageHistoryState,
     onLoad: () -> Unit,
@@ -140,7 +144,16 @@ fun ChatScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    var showProfile by remember(chat.id) { mutableStateOf(false) }
     val backSwipeModifier = rememberBackSwipeModifier(onBack)
+    DisposableEffect(chat.id) {
+        AppVisibility.activeChatId = chat.id
+        onDispose {
+            if (AppVisibility.activeChatId == chat.id) {
+                AppVisibility.activeChatId = null
+            }
+        }
+    }
     var draft by rememberSaveable(chat.id) { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     val attachLauncher = rememberLauncherForActivityResult(
@@ -222,6 +235,7 @@ fun ChatScreen(
             ChatTopBar(
                 chat = chat,
                 onBack = onBack,
+                onOpenProfile = { showProfile = true },
                 modifier = if (chatBlurred) Modifier.blur(12.dp) else Modifier,
             )
         },
@@ -321,6 +335,15 @@ fun ChatScreen(
             },
         )
     }
+
+    if (showProfile) {
+        ChatInfoScreen(
+            chat = chat,
+            service = service,
+            onBack = { showProfile = false },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -328,6 +351,7 @@ fun ChatScreen(
 private fun ChatTopBar(
     chat: ChatSummary,
     onBack: () -> Unit,
+    onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     TopAppBar(
@@ -341,7 +365,10 @@ private fun ChatTopBar(
             }
         },
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.clickable(onClick = onOpenProfile),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 ChatAvatar(chat = chat)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
@@ -728,6 +755,7 @@ private fun MessageBubble(
                 expanded = menuExpanded,
                 onDismissRequest = { onMenuExpandedChange(false) },
                 modifier = Modifier.widthIn(min = 240.dp),
+                offset = DpOffset(x = 0.dp, y = 8.dp),
             ) {
                 DropdownMenuItem(
                     text = {

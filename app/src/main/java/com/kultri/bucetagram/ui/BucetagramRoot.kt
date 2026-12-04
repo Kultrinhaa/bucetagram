@@ -9,6 +9,7 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
+import com.kultri.bucetagram.notifications.NotificationNavigation
 import com.kultri.bucetagram.ui.onboarding.OnboardingFlow
 import com.kultri.bucetagram.ui.theme.ThemeMode
 
@@ -36,6 +37,7 @@ fun BucetagramRoot(
     val messages by service.messages.collectAsState()
     val historyStates by service.historyStates.collectAsState()
     val connectionStatus by service.connectionStatus.collectAsState()
+    val pendingChatId by NotificationNavigation.pendingChatId.collectAsState()
 
     if (authState is AuthState.Ready) {
         BucetagramApp(
@@ -63,6 +65,8 @@ fun BucetagramRoot(
             onHeaderPositionChange = onHeaderPositionChange,
             blurMenuBackground = blurMenuBackground,
             onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
+            externalChatId = pendingChatId,
+            onExternalChatHandled = { NotificationNavigation.pendingChatId.value = null },
         )
     } else {
         OnboardingFlow(

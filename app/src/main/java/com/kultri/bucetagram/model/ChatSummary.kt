@@ -7,6 +7,7 @@ data class ChatSummary(
     val time: String,
     val unreadCount: Int = 0,
     val isGroup: Boolean = false,
+    val isSavedMessages: Boolean = false,
     val memberCount: Int = 0,
     val lastMessageDate: Int = 0,
     val online: Boolean = false,

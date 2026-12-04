@@ -1,0 +1,403 @@
+package com.kultri.bucetagram.ui.chats
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.kultri.bucetagram.R
+import com.kultri.bucetagram.data.TdlibService
+import com.kultri.bucetagram.model.ChatProfile
+import com.kultri.bucetagram.model.ChatProfileMember
+import com.kultri.bucetagram.model.ChatSummary
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatInfoScreen(
+    chat: ChatSummary,
+    service: TdlibService,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val profiles by service.chatProfiles.collectAsState()
+    var viewedUserId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    val profileKey = viewedUserId?.let { -it } ?: chat.id
+    val profile = profiles[profileKey]
+
+    LaunchedEffect(chat.id) {
+        service.loadChatProfile(chat.id)
+    }
+    LaunchedEffect(viewedUserId) {
+        viewedUserId?.let { userId -> service.loadUserProfile(userId) }
+    }
+
+    fun goBack() {
+        if (viewedUserId != null) {
+            viewedUserId = null
+        } else {
+            onBack()
+        }
+    }
+    BackHandler { goBack() }
+
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = { goBack() }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_back),
+                            contentDescription = stringResource(R.string.cd_back),
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = stringResource(
+                            if (viewedUserId != null) R.string.chat_profile_user_title
+                            else R.string.chat_profile_title,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        },
+    ) { innerPadding ->
+        if (profile == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            ProfileContent(
+                profile = profile,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                onMemberClick = { member ->
+                    viewedUserId = member.userId
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileContent(
+    profile: ChatProfile,
+    modifier: Modifier = Modifier,
+    onMemberClick: (ChatProfileMember) -> Unit,
+) {
+    LazyColumn(modifier = modifier) {
+        item(key = "header") {
+            ProfileHeader(profile = profile)
+        }
+        item(key = "info") {
+            Column {
+                if (!profile.bio.isNullOrBlank()) {
+                    ProfileDetail(
+                        label = stringResource(R.string.chat_profile_bio),
+                        value = profile.bio,
+                    )
+                }
+                if (!profile.description.isNullOrBlank()) {
+                    ProfileDetail(
+                        label = stringResource(R.string.chat_profile_description),
+                        value = profile.description,
+                    )
+                }
+                if (!profile.username.isNullOrBlank()) {
+                    ProfileDetail(
+                        label = stringResource(R.string.chat_profile_username),
+                        value = "@${profile.username}",
+                    )
+                }
+                if (!profile.phoneNumber.isNullOrBlank()) {
+                    ProfileDetail(
+                        label = stringResource(R.string.chat_profile_phone),
+                        value = profile.phoneNumber,
+                    )
+                }
+                if (!profile.identifier.isNullOrBlank()) {
+                    ProfileDetail(
+                        label = stringResource(R.string.chat_profile_id),
+                        value = profile.identifier,
+                    )
+                }
+                if (!profile.music.isNullOrBlank()) {
+                    ProfileDetail(
+                        label = stringResource(R.string.chat_profile_music),
+                        value = profile.music,
+                        iconRes = R.drawable.ic_volume_up,
+                    )
+                }
+                if (!profile.pinnedChannel.isNullOrBlank()) {
+                    ProfileDetail(
+                        label = stringResource(R.string.chat_profile_pinned_channel),
+                        value = profile.pinnedChannel,
+                        iconRes = R.drawable.ic_chat,
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+        }
+        if (profile.isGroup) {
+            item(key = "members_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_profile_members),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = profile.memberCount.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (profile.members.isEmpty()) {
+                item(key = "members_empty") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (profile.isLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        } else {
+                            Text(
+                                text = stringResource(R.string.chat_profile_members_hidden),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(profile.members, key = { it.userId }) { member ->
+                    MemberRow(member = member, onClick = { onMemberClick(member) })
+                    HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeader(profile: ChatProfile) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(
+            modifier = Modifier.size(104.dp),
+            shape = CircleShape,
+            color = if (profile.isGroup) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                val photoPath = profile.photoPath
+                if (photoPath != null) {
+                    AsyncImage(
+                        model = File(photoPath),
+                        contentDescription = stringResource(R.string.cd_avatar),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else if (profile.isGroup) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_group),
+                        contentDescription = null,
+                        modifier = Modifier.size(52.dp),
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                } else {
+                    Text(
+                        text = profile.initial,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.size(14.dp))
+        Text(
+            text = profile.title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val typeLabel = when {
+            profile.isChannel -> stringResource(R.string.search_channel_label)
+            profile.isGroup -> stringResource(R.string.search_group_label)
+            else -> stringResource(R.string.chat_profile_user_type)
+        }
+        Text(
+            text = typeLabel,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (profile.username.isNullOrBlank() && profile.phoneNumber.isNullOrBlank() &&
+            profile.identifier.isNullOrBlank() && profile.isLoading
+        ) {
+            Spacer(modifier = Modifier.size(12.dp))
+            CircularProgressIndicator(modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProfileDetail(
+    label: String,
+    value: String,
+    iconRes: Int? = null,
+) {
+    val leading: (@Composable () -> Unit)? = if (iconRes != null) {
+        {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else {
+        null
+    }
+    ListItem(
+        headlineContent = { Text(text = label) },
+        supportingContent = {
+            Text(
+                text = value,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingContent = leading,
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+    )
+}
+
+@Composable
+private fun MemberRow(
+    member: ChatProfileMember,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                val photoPath = member.photoPath
+                if (photoPath != null) {
+                    AsyncImage(
+                        model = File(photoPath),
+                        contentDescription = stringResource(R.string.cd_avatar),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Text(
+                        text = member.displayName.trim().take(1).uppercase().ifBlank { "?" },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = member.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val supporting = listOfNotNull(
+                member.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
+                member.phoneNumber?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (supporting.isNotBlank()) {
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

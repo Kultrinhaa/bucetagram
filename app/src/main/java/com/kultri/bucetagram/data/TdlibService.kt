@@ -608,8 +608,8 @@ class TdlibService private constructor(context: Context) {
 
     fun openPrivateChat(
         userId: Long,
-        onResult: (ChatSummary) -> Unit,
         onError: () -> Unit = {},
+        onResult: (ChatSummary) -> Unit,
     ) {
         scope.launch {
             send(

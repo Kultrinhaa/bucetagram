@@ -32,6 +32,7 @@ import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
+import com.kultri.bucetagram.notifications.NotificationSyncService
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -485,6 +486,20 @@ class TdlibService private constructor(context: Context) {
             send(
                 TdApi.ToggleChatIsPinned(TdApi.ChatListMain(), chat.id, pinned),
             )
+        }
+    }
+
+    fun markChatRead(chatId: Long) {
+        val cached = chatCache[chatId]
+        if (cached != null) {
+            markChatRead(toChatSummary(cached))
+            return
+        }
+        scope.launch {
+            send(TdApi.GetChat(chatId), onError = {}) { chat ->
+                updateChat(chat)
+                markChatRead(toChatSummary(chat))
+            }
         }
     }
 
@@ -1182,6 +1197,7 @@ class TdlibService private constructor(context: Context) {
             is TdApi.AuthorizationStateWaitPhoneNumber -> {
                 _authState.value = AuthState.WaitPhone
                 _authError.value = null
+                updateBackgroundSync(hasSession = false)
             }
             is TdApi.AuthorizationStateWaitCode -> {
                 val info = state.codeInfo
@@ -1193,16 +1209,19 @@ class TdlibService private constructor(context: Context) {
                         info.type is TdApi.AuthenticationCodeTypeMissedCall,
                 )
                 _authError.value = null
+                updateBackgroundSync(hasSession = false)
             }
             is TdApi.AuthorizationStateWaitPassword -> {
                 _authState.value = AuthState.WaitPassword(
                     state.passwordHint.takeIf { it.isNotBlank() },
                 )
                 _authError.value = null
+                updateBackgroundSync(hasSession = false)
             }
             is TdApi.AuthorizationStateReady -> {
                 _authState.value = AuthState.Ready
                 _authError.value = null
+                updateBackgroundSync(hasSession = true)
                 loadProfile()
                 loadChats()
             }
@@ -1210,6 +1229,7 @@ class TdlibService private constructor(context: Context) {
             is TdApi.AuthorizationStateClosing -> Unit
             is TdApi.AuthorizationStateClosed -> {
                 _authState.value = AuthState.Closed
+                updateBackgroundSync(hasSession = false)
                 if (loggingOut) {
                     loggingOut = false
                     resetState()
@@ -1218,7 +1238,18 @@ class TdlibService private constructor(context: Context) {
             }
             else -> {
                 _authState.value = AuthState.Unsupported(state.javaClass.simpleName)
+                updateBackgroundSync(hasSession = false)
             }
+        }
+    }
+
+    private fun updateBackgroundSync(hasSession: Boolean) {
+        val preferences = AppPreferences(appContext)
+        preferences.loggedIn = hasSession
+        if (hasSession && preferences.backgroundSyncEnabled) {
+            NotificationSyncService.start(appContext)
+        } else {
+            NotificationSyncService.stop(appContext)
         }
     }
 

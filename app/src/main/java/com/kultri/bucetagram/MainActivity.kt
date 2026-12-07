@@ -24,6 +24,7 @@ import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.notifications.NotificationNavigation
+import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.ui.BucetagramRoot
 import com.kultri.bucetagram.ui.theme.BucetagramTheme
 import com.kultri.bucetagram.ui.theme.ThemeMode
@@ -97,6 +98,10 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.isForeground = true
+        val preferences = AppPreferences(this)
+        if (preferences.loggedIn && preferences.backgroundSyncEnabled) {
+            NotificationSyncService.start(this)
+        }
         TdlibService.get(this).refreshNetwork()
     }
 

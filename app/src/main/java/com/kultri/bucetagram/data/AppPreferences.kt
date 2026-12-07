@@ -47,6 +47,18 @@ class AppPreferences(context: Context) {
             preferences.edit().putBoolean(KEY_HIDE_PHONE_NUMBERS, value).apply()
         }
 
+    var loggedIn: Boolean
+        get() = preferences.getBoolean(KEY_LOGGED_IN, false)
+        set(value) {
+            preferences.edit().putBoolean(KEY_LOGGED_IN, value).apply()
+        }
+
+    var backgroundSyncEnabled: Boolean
+        get() = preferences.getBoolean(KEY_BACKGROUND_SYNC_ENABLED, true)
+        set(value) {
+            preferences.edit().putBoolean(KEY_BACKGROUND_SYNC_ENABLED, value).apply()
+        }
+
     var headerPosition: HeaderPosition
         get() = runCatching {
             HeaderPosition.valueOf(
@@ -65,5 +77,7 @@ class AppPreferences(context: Context) {
         const val KEY_HEADER_POSITION = "header_position"
         const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"
         const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
+        const val KEY_LOGGED_IN = "logged_in"
+        const val KEY_BACKGROUND_SYNC_ENABLED = "background_sync_enabled"
     }
 }

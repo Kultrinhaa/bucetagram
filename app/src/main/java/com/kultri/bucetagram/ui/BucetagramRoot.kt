@@ -45,16 +45,23 @@ fun BucetagramRoot(
     val historyStates by service.historyStates.collectAsState()
     val connectionStatus by service.connectionStatus.collectAsState()
     val pendingChatId by NotificationNavigation.pendingChatId.collectAsState()
+    val destination = when (authState) {
+        AuthState.Starting -> AuthDestination.Starting
+        AuthState.Ready -> AuthDestination.Ready
+        else -> AuthDestination.Onboarding
+    }
 
     AnimatedContent(
-        targetState = authState is AuthState.Ready,
+        targetState = destination,
         transitionSpec = {
             fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
         },
         label = "authTransition",
-    ) { ready ->
-        if (ready) {
-            BucetagramApp(
+    ) { target ->
+        when (target) {
+            AuthDestination.Starting -> StartupScreen()
+
+            AuthDestination.Ready -> BucetagramApp(
                 currentUser = profile,
                 connectionStatus = connectionStatus,
                 chats = chats,
@@ -84,8 +91,8 @@ fun BucetagramRoot(
                 externalChatId = pendingChatId,
                 onExternalChatHandled = { NotificationNavigation.pendingChatId.value = null },
             )
-        } else {
-            OnboardingFlow(
+
+            AuthDestination.Onboarding -> OnboardingFlow(
                 authState = authState,
                 authError = authError,
                 onPhoneSubmit = service::submitPhone,
@@ -96,4 +103,10 @@ fun BucetagramRoot(
             )
         }
     }
+}
+
+private enum class AuthDestination {
+    Starting,
+    Onboarding,
+    Ready,
 }

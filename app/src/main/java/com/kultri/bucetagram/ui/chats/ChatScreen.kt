@@ -91,12 +91,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -121,6 +124,7 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.notifications.AppVisibility
+import com.kultri.bucetagram.notifications.NotificationCenter
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -131,6 +135,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -151,8 +156,12 @@ fun ChatScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
     var showProfile by remember(chat.id) { mutableStateOf(false) }
     val backSwipeModifier = rememberBackSwipeModifier(onBack)
+    LaunchedEffect(chat.id) {
+        NotificationCenter.clearChat(context, chat.id)
+    }
     DisposableEffect(chat.id) {
         AppVisibility.activeChatId = chat.id
         onDispose {
@@ -183,6 +192,20 @@ fun ChatScreen(
         noiseFactor = 0f,
         fallbackTint = HazeTint(Color.Black.copy(alpha = 0.35f)),
     )
+    var menuMessageBounds by remember(chat.id) { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current
+    val focusMask: Brush? = remember(menuMessageBounds, density) {
+        val bounds = menuMessageBounds ?: return@remember null
+        val halfWidth = bounds.width / 2f
+        val halfHeight = bounds.height / 2f
+        val radius = sqrt(halfWidth * halfWidth + halfHeight * halfHeight) +
+            with(density) { 24.dp.toPx() }
+        Brush.radialGradient(
+            colors = listOf(Color.Transparent, Color.Transparent, Color.White),
+            center = bounds.center,
+            radius = radius,
+        )
+    }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -306,7 +329,13 @@ fun ChatScreen(
                             onDelete = onDelete,
                             menuExpanded = menuMessageId == message.id,
                             onMenuExpandedChange = { expanded ->
+                                menuMessageBounds = null
                                 menuMessageId = if (expanded) message.id else null
+                            },
+                            onBubblePositioned = if (menuMessageId == message.id) {
+                                { bounds -> menuMessageBounds = bounds }
+                            } else {
+                                null
                             },
                         )
                     }
@@ -339,7 +368,9 @@ fun ChatScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeChild(hazeState, hazeStyle),
+                    .hazeChild(hazeState, hazeStyle) {
+                        mask = focusMask
+                    },
             )
         }
     }
@@ -569,6 +600,7 @@ private fun MessageBubble(
     onDelete: (ChatMessage) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
+    onBubblePositioned: ((Rect) -> Unit)? = null,
 ) {
     val outgoing = message.outgoing
     val containerColor = if (outgoing) {
@@ -681,7 +713,16 @@ private fun MessageBubble(
             Box(
                 modifier = Modifier
                     .widthIn(max = 300.dp)
-                    .offset { IntOffset(animatedOffset.roundToInt(), 0) },
+                    .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                    .then(
+                        if (onBubblePositioned != null) {
+                            Modifier.onGloballyPositioned { coordinates ->
+                                onBubblePositioned(coordinates.boundsInRoot())
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
             Surface(
                 shape = RoundedCornerShape(

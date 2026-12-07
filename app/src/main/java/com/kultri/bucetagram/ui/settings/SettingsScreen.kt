@@ -74,7 +74,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.data.AppPreferences
 import com.kultri.bucetagram.data.TdlibService
+import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.model.ActiveSession
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
@@ -854,6 +856,10 @@ private fun NotificationsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val enabled = manager.areNotificationsEnabled()
+    val preferences = remember(context) { AppPreferences(context) }
+    var backgroundSyncEnabled by remember {
+        mutableStateOf(preferences.backgroundSyncEnabled)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(
@@ -901,6 +907,40 @@ private fun NotificationsScreen(onBack: () -> Unit) {
             Spacer(modifier = Modifier.height(20.dp))
             Button(onClick = { openNotificationSettings(context) }) {
                 Text(text = stringResource(R.string.settings_open_system_settings))
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+            HorizontalDivider(modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.notifications_background_sync),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.notifications_background_sync_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Switch(
+                    checked = backgroundSyncEnabled,
+                    onCheckedChange = { checked ->
+                        preferences.backgroundSyncEnabled = checked
+                        backgroundSyncEnabled = checked
+                        if (checked) {
+                            NotificationSyncService.start(context)
+                        } else {
+                            NotificationSyncService.stop(context)
+                        }
+                    },
+                )
             }
         }
     }

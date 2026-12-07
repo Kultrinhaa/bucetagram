@@ -174,6 +174,22 @@
     <string name="notifications_channel_channels_description">Notifications for channels</string>
     <string name="notifications_channel_mentions">Mentions</string>
     <string name="notifications_channel_mentions_description">Notifications when you are mentioned</string>
+    <string name="notifications_channel_summary">Message summaries</string>
+    <string name="notifications_channel_summary_description">Grouped notifications for new messages</string>
+    <string name="notifications_summary_title">%1$d new messages from %2$d chats</string>
+    <string name="notifications_summary_title_single">1 new message from 1 chat</string>
+    <string name="notifications_summary_text">Tap to open your messages</string>
+    <string name="notifications_action_reply">Reply</string>
+    <string name="notifications_action_mark_read">Mark as read</string>
+    <string name="notifications_action_mark_all_read">Mark all as read</string>
+    <string name="notifications_reply_hint">Reply…</string>
+    <string name="notifications_background_sync">Background sync</string>
+    <string name="notifications_background_sync_description">Keeps messages syncing when the app is closed. Android shows a persistent notification while this is on.</string>
+    <string name="notifications_service_channel">Background sync</string>
+    <string name="notifications_service_channel_description">Keeps Bucetagram connected to receive messages</string>
+    <string name="notifications_service_starting">Starting…</string>
+    <string name="notifications_service_connecting">Connecting…</string>
+    <string name="notifications_service_connected">Connected</string>
 
     <!-- Settings: data and storage -->
     <string name="data_title">Data and Storage</string>

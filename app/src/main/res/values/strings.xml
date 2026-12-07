@@ -66,7 +66,7 @@
     <string name="search_group_label">Group</string>
     <string name="search_see_more">See more (%1$d)</string>
     <string name="search_show_less">Show less</string>
-    <string name="search_no_results">No results</string>
+    <string name="search_no_results">No results...</string>
     <string name="search_no_results_description">Try a different search term.</string>
 
     <!-- Message previews -->
@@ -109,6 +109,13 @@
     <!-- Contacts -->
     <string name="contacts_empty_title">No contacts yet...</string>
     <string name="contacts_empty_description">Add contacts to find them quickly!</string>
+    <string name="contacts_search_hint">Search contacts</string>
+    <string name="contacts_search_action">Search globally</string>
+    <string name="contacts_no_results_title">No contacts found...</string>
+    <string name="contacts_no_results_description">Try another name, username, or phone number.</string>
+    <string name="contacts_load_error_title">Couldn\'t load contacts....</string>
+    <string name="contacts_load_error_description">Check your connection and try again.</string>
+    <string name="contacts_open_failed">Could not open this chat...</string>
 
     <!-- Profile -->
     <string name="profile_title">Profile</string>

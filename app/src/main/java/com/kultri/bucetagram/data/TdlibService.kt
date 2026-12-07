@@ -23,6 +23,7 @@ import com.kultri.bucetagram.model.ChatProfile
 import com.kultri.bucetagram.model.ChatProfileMember
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.ContactsState
 import com.kultri.bucetagram.model.GlobalChatResult
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.GlobalMessageResult
@@ -160,6 +161,9 @@ class TdlibService private constructor(context: Context) {
 
     private val _globalSearch = MutableStateFlow(GlobalSearchState())
     val globalSearch: StateFlow<GlobalSearchState> = _globalSearch.asStateFlow()
+
+    private val _contacts = MutableStateFlow(ContactsState())
+    val contacts: StateFlow<ContactsState> = _contacts.asStateFlow()
 
     private val _chatProfiles = MutableStateFlow<Map<Long, ChatProfile>>(emptyMap())
     val chatProfiles: StateFlow<Map<Long, ChatProfile>> = _chatProfiles.asStateFlow()
@@ -602,11 +606,15 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
-    fun openPrivateChat(userId: Long, onResult: (ChatSummary) -> Unit) {
+    fun openPrivateChat(
+        userId: Long,
+        onResult: (ChatSummary) -> Unit,
+        onError: () -> Unit = {},
+    ) {
         scope.launch {
             send(
                 TdApi.CreatePrivateChat(userId, false),
-                onError = {},
+                onError = { mainHandler.post(onError) },
             ) { chat ->
                 updateChat(chat)
                 mainHandler.post { onResult(toChatSummary(chat)) }
@@ -1395,6 +1403,60 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun loadContacts(force: Boolean = false) {
+        val current = _contacts.value
+        if (current.isLoading || (!force && current.loaded)) {
+            return
+        }
+        _contacts.update { it.copy(isLoading = true, error = null) }
+        send(
+            TdApi.GetContacts(),
+            onError = { error ->
+                _contacts.update { it.copy(isLoading = false, error = mapError(error)) }
+            },
+        ) { users ->
+            val userIds = users.userIds.distinct()
+            if (userIds.isEmpty()) {
+                _contacts.update {
+                    it.copy(contacts = emptyList(), isLoading = false, loaded = true)
+                }
+                return@send
+            }
+            val loadedContacts = mutableListOf<GlobalContactResult>()
+            var pending = userIds.size
+            fun finishOne() {
+                pending -= 1
+                if (pending == 0) {
+                    _contacts.update { state ->
+                        state.copy(
+                            contacts = loadedContacts
+                                .distinctBy(GlobalContactResult::userId)
+                                .sortedBy { it.displayName.lowercase(Locale.getDefault()) },
+                            isLoading = false,
+                            loaded = true,
+                        )
+                    }
+                }
+            }
+            userIds.forEach { userId ->
+                val cached = userCache[userId]
+                if (cached != null) {
+                    loadedContacts += toGlobalContact(cached)
+                    finishOne()
+                } else {
+                    send(
+                        TdApi.GetUser(userId),
+                        onError = { finishOne() },
+                    ) { user ->
+                        cacheUserName(user)
+                        loadedContacts += toGlobalContact(user)
+                        finishOne()
+                    }
+                }
+            }
+        }
+    }
+
     fun searchGlobal(rawQuery: String) {
         val query = rawQuery.trim()
         searchJob?.cancel()
@@ -1780,6 +1842,22 @@ class TdlibService private constructor(context: Context) {
             _profile.update { current -> toProfile(user).copy(bio = current?.bio) }
         }
         updateProfilesForUser(user)
+        updateContactsForUser(user)
+    }
+
+    private fun updateContactsForUser(user: TdApi.User) {
+        _contacts.update { state ->
+            if (state.contacts.none { it.userId == user.id }) {
+                state
+            } else {
+                state.copy(
+                    contacts = (
+                        state.contacts.filterNot { it.userId == user.id } +
+                            toGlobalContact(user)
+                        ).sortedBy { it.displayName.lowercase(Locale.getDefault()) },
+                )
+            }
+        }
     }
 
     private fun updateProfilesForUser(user: TdApi.User) {
@@ -1895,6 +1973,7 @@ class TdlibService private constructor(context: Context) {
         _archivedChats.value = emptyList()
         _archivedLoading.value = false
         _globalSearch.value = GlobalSearchState()
+        _contacts.value = ContactsState()
         _messages.value = emptyMap()
         _connectionStatus.value = ConnectionStatus.Loading
         _authState.value = AuthState.Starting
@@ -2235,6 +2314,19 @@ class TdlibService private constructor(context: Context) {
             if (id == fileId) {
                 userPhotoPaths[userId] = path
             }
+        }
+        _contacts.update { state ->
+            state.copy(
+                contacts = state.contacts.map { contact ->
+                    if (userPhotoIds[contact.userId] == fileId &&
+                        contact.photoPath != path
+                    ) {
+                        contact.copy(photoPath = path)
+                    } else {
+                        contact
+                    }
+                },
+            )
         }
         _messages.update { allMessages ->
             allMessages.mapValues { (_, messages) ->

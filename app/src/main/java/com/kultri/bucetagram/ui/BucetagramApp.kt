@@ -315,7 +315,9 @@ fun BucetagramApp(
                     },
                     floatingActionButton = {
                         if (section == AppSection.Chats) {
-                            FloatingActionButton(onClick = { }) {
+                            FloatingActionButton(
+                                onClick = { sectionName = AppSection.Contacts.name },
+                            ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_add),
                                     contentDescription = stringResource(R.string.nav_new_message),
@@ -396,7 +398,30 @@ fun BucetagramApp(
                                 onChatLeave = service::leaveChat,
                                 onChatDelete = service::deleteChat,
                             )
-                            AppSection.Contacts -> ContactsScreen(modifier = Modifier.fillMaxSize())
+                            AppSection.Contacts -> ContactsScreen(
+                                service = service,
+                                hidePhoneNumbers = hidePhoneNumbers,
+                                onOpenContact = { userId ->
+                                    service.openPrivateChat(
+                                        userId = userId,
+                                        onResult = { chat ->
+                                            openedChat = chat
+                                            openChatId = chat.id
+                                        },
+                                        onError = {
+                                            Toast.makeText(
+                                                context,
+                                                R.string.contacts_open_failed,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        },
+                                    )
+                                },
+                                onOpenSearch = {
+                                    sectionName = AppSection.Search.name
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
                             AppSection.Settings -> SettingsScreen(
                                 service = service,
                                 currentUser = currentUser,

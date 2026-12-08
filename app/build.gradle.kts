@@ -1,3 +1,4 @@
+import java.io.File
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -12,7 +13,7 @@ val telegramApiHash: String = providers.environmentVariable("BUCETAGRAM_API_HASH
 val releaseKeystore = providers.environmentVariable("BUCETAGRAM_KEYSTORE_FILE")
     .orNull
     ?.takeIf { it.isNotBlank() }
-    ?.let { java.io.File(it) }
+    ?.let(::File)
 val releaseKeystorePassword =
     providers.environmentVariable("BUCETAGRAM_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("BUCETAGRAM_KEY_ALIAS").orNull

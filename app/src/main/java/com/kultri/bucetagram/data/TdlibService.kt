@@ -29,6 +29,7 @@ import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.GlobalMessageResult
 import com.kultri.bucetagram.model.GlobalSearchState
 import com.kultri.bucetagram.model.MessageHistoryState
+import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.AppVisibility
@@ -849,6 +850,42 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun retryMessage(message: ChatMessage) {
+        val current = _messages.value[message.chatId]
+            ?.firstOrNull { it.id == message.id }
+            ?: message
+        if (current.sendState != MessageSendState.Failed || !current.canRetry) {
+            return
+        }
+        scope.launch {
+            setMessageSendState(message.chatId, message.id, MessageSendState.Sending)
+            send(
+                TdApi.ResendMessages(
+                    message.chatId,
+                    longArrayOf(message.id),
+                    null,
+                    0,
+                ),
+                onError = {
+                    setMessageSendState(message.chatId, message.id, MessageSendState.Failed)
+                },
+            ) { result ->
+                var resent: TdApi.Message? = null
+                for (candidate in result.messages) {
+                    if (candidate != null && candidate.chatId == message.chatId) {
+                        resent = candidate
+                        break
+                    }
+                }
+                if (resent != null) {
+                    replaceMessageId(resent, message.id)
+                } else {
+                    setMessageSendState(message.chatId, message.id, MessageSendState.Failed)
+                }
+            }
+        }
+    }
+
     fun deleteMessage(message: ChatMessage) {
         scope.launch {
             send(
@@ -1132,8 +1169,7 @@ class TdlibService private constructor(context: Context) {
                 replaceMessageId(update.message, update.oldMessageId)
             }
             is TdApi.UpdateMessageSendFailed -> {
-                removeMessage(update.message.chatId, update.oldMessageId)
-                _authError.value = mapError(update.error)
+                replaceMessageId(update.message, update.oldMessageId)
             }
             is TdApi.UpdateUser -> cacheUserName(update.user)
             is TdApi.UpdateChatPhoto -> {
@@ -1773,6 +1809,14 @@ class TdlibService private constructor(context: Context) {
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
             isPinned = message.isPinned,
+            sendState = when (message.sendingState) {
+                is TdApi.MessageSendingStatePending -> MessageSendState.Sending
+                is TdApi.MessageSendingStateFailed -> MessageSendState.Failed
+                else -> MessageSendState.Sent
+            },
+            canRetry = (message.sendingState as? TdApi.MessageSendingStateFailed)
+                ?.canRetry
+                ?: true,
         )
     }
 
@@ -1924,6 +1968,21 @@ class TdlibService private constructor(context: Context) {
             val updated = (current.filterNot { it.id == oldMessageId || it.id == uiMessage.id } + uiMessage)
                 .sortedBy { it.id }
             allMessages + (message.chatId to updated)
+        }
+    }
+
+    private fun setMessageSendState(chatId: Long, messageId: Long, state: MessageSendState) {
+        _messages.update { allMessages ->
+            val current = allMessages[chatId] ?: return@update allMessages
+            allMessages + (
+                chatId to current.map { message ->
+                    if (message.id == messageId) {
+                        message.copy(sendState = state)
+                    } else {
+                        message
+                    }
+                }
+                )
         }
     }
 

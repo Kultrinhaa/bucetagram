@@ -230,6 +230,7 @@ fun BucetagramApp(
                 },
                 onPinToggle = service::setMessagePinned,
                 onDelete = onDeleteMessage,
+                onRetryMessage = service::retryMessage,
                 blurMenuBackground = blurMenuBackground,
                 hidePhoneNumbers = hidePhoneNumbers,
                 onBack = {

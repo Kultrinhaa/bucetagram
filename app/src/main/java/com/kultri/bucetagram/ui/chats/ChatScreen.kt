@@ -124,6 +124,7 @@ import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.MessageHistoryState
+import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import dev.chrisbanes.haze.HazeState
@@ -152,6 +153,7 @@ fun ChatScreen(
     onEdit: (ChatMessage, String) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
+    onRetryMessage: (ChatMessage) -> Unit,
     blurMenuBackground: Boolean,
     hidePhoneNumbers: Boolean = false,
     onBack: () -> Unit,
@@ -328,6 +330,7 @@ fun ChatScreen(
                             onEdit = { editingMessage = it },
                             onPinToggle = onPinToggle,
                             onDelete = onDelete,
+                            onRetry = onRetryMessage,
                             menuExpanded = menuMessageId == message.id,
                             onMenuExpandedChange = { expanded ->
                                 menuMessageBounds = null
@@ -599,6 +602,7 @@ private fun MessageBubble(
     onEdit: (ChatMessage) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
+    onRetry: (ChatMessage) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onBubblePositioned: ((Rect) -> Unit)? = null,
@@ -799,20 +803,48 @@ private fun MessageBubble(
                     )
                     if (outgoing) {
                         Spacer(modifier = Modifier.width(4.dp))
-                        if (message.read) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_done_all),
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = contentColor.copy(alpha = 0.9f),
-                            )
-                        } else {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_done),
-                                contentDescription = null,
+                        when (message.sendState) {
+                            MessageSendState.Sending -> Icon(
+                                painter = painterResource(R.drawable.ic_schedule),
+                                contentDescription = stringResource(R.string.chat_message_sending),
                                 modifier = Modifier.size(14.dp),
                                 tint = contentColor.copy(alpha = 0.7f),
                             )
+                            MessageSendState.Failed -> Icon(
+                                painter = painterResource(R.drawable.ic_error),
+                                contentDescription = stringResource(
+                                    if (message.canRetry) {
+                                        R.string.chat_message_failed
+                                    } else {
+                                        R.string.chat_message_not_sent
+                                    },
+                                ),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .then(
+                                        if (message.canRetry) {
+                                            Modifier.clickable { onRetry(message) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            MessageSendState.Sent -> if (message.read) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_done_all),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = contentColor.copy(alpha = 0.9f),
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_done),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = contentColor.copy(alpha = 0.7f),
+                                )
+                            }
                         }
                     }
                 }
@@ -825,6 +857,26 @@ private fun MessageBubble(
                 offset = DpOffset(x = 0.dp, y = 16.dp),
                 shape = RoundedCornerShape(20.dp),
             ) {
+                if (message.outgoing && message.sendState == MessageSendState.Failed && message.canRetry) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.action_retry),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sync),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onRetry(message)
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -863,7 +915,12 @@ private fun MessageBubble(
                         },
                     )
                 }
-                if (message.outgoing && message.media == null && message.text.isNotBlank()) {
+                if (
+                    message.outgoing &&
+                    message.sendState == MessageSendState.Sent &&
+                    message.media == null &&
+                    message.text.isNotBlank()
+                ) {
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -883,27 +940,29 @@ private fun MessageBubble(
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(
-                                if (message.isPinned) R.string.chat_action_unpin
-                                else R.string.chat_action_pin,
-                            ),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_push_pin),
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = {
-                        onMenuExpandedChange(false)
-                        onPinToggle(message, !message.isPinned)
-                    },
-                )
+                if (message.sendState == MessageSendState.Sent) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(
+                                    if (message.isPinned) R.string.chat_action_unpin
+                                    else R.string.chat_action_pin,
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_push_pin),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onPinToggle(message, !message.isPinned)
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = {
                         Text(

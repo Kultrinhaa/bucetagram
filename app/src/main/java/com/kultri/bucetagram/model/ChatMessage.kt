@@ -15,4 +15,6 @@ data class ChatMessage(
     val senderPhotoFileId: Int? = null,
     val senderPhotoPath: String? = null,
     val isPinned: Boolean = false,
+    val sendState: MessageSendState = MessageSendState.Sent,
+    val canRetry: Boolean = true,
 )

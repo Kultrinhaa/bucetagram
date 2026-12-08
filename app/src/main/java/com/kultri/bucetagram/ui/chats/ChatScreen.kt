@@ -74,6 +74,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -160,6 +161,7 @@ fun ChatScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val typingStates by service.typingStates.collectAsState()
     var showProfile by remember(chat.id) { mutableStateOf(false) }
     val backSwipeModifier = rememberBackSwipeModifier(onBack)
     LaunchedEffect(chat.id) {
@@ -168,6 +170,7 @@ fun ChatScreen(
     DisposableEffect(chat.id) {
         AppVisibility.activeChatId = chat.id
         onDispose {
+            service.cancelTyping(chat.id)
             if (AppVisibility.activeChatId == chat.id) {
                 AppVisibility.activeChatId = null
             }
@@ -279,6 +282,7 @@ fun ChatScreen(
             topBar = {
                 ChatTopBar(
                     chat = chat,
+                    typingText = typingStates[chat.id],
                     onBack = onBack,
                     onOpenProfile = { showProfile = true },
                     modifier = Modifier,
@@ -290,7 +294,14 @@ fun ChatScreen(
                     draft = draft,
                     replyingTo = replyingTo,
                     replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
-                    onDraftChange = { draft = it },
+                    onDraftChange = { newDraft ->
+                        if (newDraft.isNotBlank()) {
+                            service.sendTyping(chat.id)
+                        } else if (draft.isNotBlank()) {
+                            service.cancelTyping(chat.id)
+                        }
+                        draft = newDraft
+                    },
                     onSend = sendMessage,
                     onAttachClick = { attachLauncher.launch(arrayOf("*/*")) },
                     onCancelReply = { replyingTo = null },
@@ -412,6 +423,7 @@ fun ChatScreen(
 @Composable
 private fun ChatTopBar(
     chat: ChatSummary,
+    typingText: String?,
     onBack: () -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
@@ -441,14 +453,14 @@ private fun ChatTopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (chat.isGroup) {
-                            if (chat.memberCount > 0) {
+                        text = when {
+                            typingText != null -> typingText
+                            chat.isGroup -> if (chat.memberCount > 0) {
                                 stringResource(R.string.chat_members_count, chat.memberCount)
                             } else {
                                 stringResource(R.string.chat_group)
                             }
-                        } else {
-                            stringResource(
+                            else -> chat.presenceText ?: stringResource(
                                 if (chat.online) R.string.chats_online
                                 else R.string.chats_last_seen_recently,
                             )

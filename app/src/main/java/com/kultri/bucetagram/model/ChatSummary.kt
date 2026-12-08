@@ -11,6 +11,7 @@ data class ChatSummary(
     val memberCount: Int = 0,
     val lastMessageDate: Int = 0,
     val online: Boolean = false,
+    val presenceText: String? = null,
     val photoFileId: Int? = null,
     val photoPath: String? = null,
     val isPinned: Boolean = false,

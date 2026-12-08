@@ -47,6 +47,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +115,9 @@ class TdlibService private constructor(context: Context) {
     private val chatIsChannel = mutableMapOf<Long, Boolean>()
     private val userCache = mutableMapOf<Long, TdApi.User>()
     private val userNames = mutableMapOf<Long, String>()
+    private val userStatuses = mutableMapOf<Long, TdApi.UserStatus>()
+    private val lastTypingSentAt = mutableMapOf<Long, Long>()
+    private val chatActionJobs = mutableMapOf<Long, Job>()
     private val loadedMessageChats = mutableSetOf<Long>()
     private val filePaths = mutableMapOf<Int, String>()
     private val downloadingFiles = mutableSetOf<Int>()
@@ -171,6 +175,9 @@ class TdlibService private constructor(context: Context) {
 
     private val _messages = MutableStateFlow<Map<Long, List<ChatMessage>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<ChatMessage>>> = _messages.asStateFlow()
+
+    private val _typingStates = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val typingStates: StateFlow<Map<Long, String>> = _typingStates.asStateFlow()
 
     private val _connectionStatus = MutableStateFlow(ConnectionStatus.Loading)
     val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
@@ -650,6 +657,7 @@ class TdlibService private constructor(context: Context) {
         caption: String?,
         replyToMessageId: Long?,
     ) {
+        cancelTyping(chatId)
         scope.launch {
             val prepared = withContext(Dispatchers.IO) { prepareMedia(uri) }
             if (prepared == null) {
@@ -825,11 +833,61 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun sendTyping(chatId: Long) {
+        if (client == null) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        val shouldSend = synchronized(lastTypingSentAt) {
+            val last = lastTypingSentAt[chatId] ?: 0L
+            if (now - last < 4000L) {
+                false
+            } else {
+                lastTypingSentAt[chatId] = now
+                true
+            }
+        }
+        if (!shouldSend) {
+            return
+        }
+        send(
+            TdApi.SendChatAction(
+                chatId,
+                null,
+                null,
+                TdApi.ChatActionTyping(),
+            ),
+            onError = {},
+        )
+    }
+
+    fun cancelTyping(chatId: Long) {
+        if (client == null) {
+            return
+        }
+        val hadTyping = synchronized(lastTypingSentAt) {
+            lastTypingSentAt.remove(chatId) != null
+        }
+        if (!hadTyping) {
+            return
+        }
+        send(
+            TdApi.SendChatAction(
+                chatId,
+                null,
+                null,
+                TdApi.ChatActionCancel(),
+            ),
+            onError = {},
+        )
+    }
+
     fun sendMessage(chatId: Long, text: String, replyToMessageId: Long?) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
             return
         }
+        cancelTyping(chatId)
         scope.launch {
             _authError.value = null
             val content = TdApi.InputMessageText(
@@ -1172,6 +1230,8 @@ class TdlibService private constructor(context: Context) {
                 replaceMessageId(update.message, update.oldMessageId)
             }
             is TdApi.UpdateUser -> cacheUserName(update.user)
+            is TdApi.UpdateUserStatus -> updateUserStatus(update)
+            is TdApi.UpdateChatAction -> updateChatAction(update)
             is TdApi.UpdateChatPhoto -> {
                 val chat = chatCache[update.chatId] ?: return
                 chat.photo = update.photo
@@ -1718,7 +1778,127 @@ class TdlibService private constructor(context: Context) {
     private fun updateChat(chat: TdApi.Chat) {
         chatCache[chat.id] = chat
         chatTitles[chat.id] = chat.title
+        (chat.type as? TdApi.ChatTypePrivate)?.userId?.let(::requestUserName)
         upsertChat(toChatSummary(chat))
+    }
+
+    private fun updateUserStatus(update: TdApi.UpdateUserStatus) {
+        userStatuses[update.userId] = update.status
+        userCache[update.userId]?.status = update.status
+        refreshPrivateChatPresence(update.userId)
+    }
+
+    private fun refreshPrivateChatPresence(userId: Long) {
+        chatCache.values.forEach { chat ->
+            if ((chat.type as? TdApi.ChatTypePrivate)?.userId == userId) {
+                upsertChat(toChatSummary(chat))
+            }
+        }
+    }
+
+    private fun updateChatAction(update: TdApi.UpdateChatAction) {
+        val senderUserId = (update.senderId as? TdApi.MessageSenderUser)?.userId
+        if (currentUserId != 0L && senderUserId == currentUserId) {
+            return
+        }
+        if (chatIsChannel[update.chatId] == true) {
+            return
+        }
+        if (update.action is TdApi.ChatActionCancel) {
+            setChatAction(update.chatId, null)
+            return
+        }
+        val actionText = chatActionText(update.action) ?: return
+        val isGroup = chatCache[update.chatId]?.let { chatIsGroup(it) } == true
+        val senderName = when (val sender = update.senderId) {
+            is TdApi.MessageSenderUser -> userNames[sender.userId]
+            is TdApi.MessageSenderChat -> chatTitles[sender.chatId]
+            else -> null
+        }
+        val text = if (isGroup && !senderName.isNullOrBlank()) {
+            appContext.getString(R.string.chat_action_named, senderName, actionText)
+        } else {
+            actionText
+        }
+        setChatAction(update.chatId, text)
+    }
+
+    private fun setChatAction(chatId: Long, text: String?) {
+        chatActionJobs.remove(chatId)?.cancel()
+        if (text == null) {
+            _typingStates.update { it - chatId }
+            return
+        }
+        _typingStates.update { it + (chatId to text) }
+        chatActionJobs[chatId] = scope.launch {
+            delay(6000L)
+            _typingStates.update { current ->
+                if (current[chatId] == text) current - chatId else current
+            }
+            chatActionJobs.remove(chatId)
+        }
+    }
+
+    private fun chatActionText(action: TdApi.ChatAction): String? {
+        val stringRes = when (action) {
+            is TdApi.ChatActionTyping -> R.string.chat_action_typing
+            is TdApi.ChatActionRecordingVoiceNote -> R.string.chat_action_recording_voice
+            is TdApi.ChatActionUploadingVoiceNote -> R.string.chat_action_sending_voice
+            is TdApi.ChatActionUploadingPhoto -> R.string.chat_action_sending_photo
+            is TdApi.ChatActionUploadingVideo -> R.string.chat_action_sending_video
+            is TdApi.ChatActionUploadingDocument -> R.string.chat_action_sending_file
+            is TdApi.ChatActionChoosingSticker -> R.string.chat_action_choosing_sticker
+            is TdApi.ChatActionRecordingVideoNote -> R.string.chat_action_recording_video_note
+            is TdApi.ChatActionUploadingVideoNote -> R.string.chat_action_sending_video_note
+            else -> return null
+        }
+        return appContext.getString(stringRes)
+    }
+
+    private fun chatIsGroup(chat: TdApi.Chat): Boolean {
+        return chat.type is TdApi.ChatTypeBasicGroup ||
+            chat.type is TdApi.ChatTypeSupergroup
+    }
+
+    private fun userStatusText(status: TdApi.UserStatus?): String? {
+        return when (status) {
+            is TdApi.UserStatusOnline -> appContext.getString(R.string.chats_online)
+            is TdApi.UserStatusOffline -> {
+                if (status.wasOnline <= 0) {
+                    appContext.getString(R.string.chats_last_seen_recently)
+                } else {
+                    lastSeenText(status.wasOnline)
+                }
+            }
+            is TdApi.UserStatusRecently -> appContext.getString(R.string.chats_last_seen_recently)
+            is TdApi.UserStatusLastWeek -> appContext.getString(R.string.chats_last_seen_last_week)
+            is TdApi.UserStatusLastMonth -> appContext.getString(R.string.chats_last_seen_last_month)
+            else -> null
+        }
+    }
+
+    private fun lastSeenText(timestamp: Int): String {
+        val diff = ((System.currentTimeMillis() / 1000L) - timestamp).coerceAtLeast(0L)
+        return when {
+            diff < 60L -> appContext.getString(R.string.chats_last_seen_just_now)
+            diff < 3600L -> appContext.getString(
+                R.string.chats_last_seen_minutes,
+                diff / 60L,
+            )
+            diff < 86400L -> appContext.getString(
+                R.string.chats_last_seen_hours,
+                diff / 3600L,
+            )
+            diff < 7L * 86400L -> appContext.getString(
+                R.string.chats_last_seen_days,
+                diff / 86400L,
+            )
+            else -> appContext.getString(
+                R.string.chats_last_seen_date,
+                SimpleDateFormat("dd/MM/yy", Locale.getDefault())
+                    .format(Date(timestamp * 1000L)),
+            )
+        }
     }
 
     private fun upsertChat(summary: ChatSummary) {
@@ -1752,11 +1932,9 @@ class TdlibService private constructor(context: Context) {
         val archivePosition = chat.positions?.firstOrNull { it.list is TdApi.ChatListArchive }
         val position = mainPosition ?: archivePosition
         val photoFile = chat.photo?.big ?: chat.photo?.small
-        val isGroup = when (chat.type) {
-            is TdApi.ChatTypeBasicGroup -> true
-            is TdApi.ChatTypeSupergroup -> true
-            else -> false
-        }
+        val isGroup = chatIsGroup(chat)
+        val privateUserId = (chat.type as? TdApi.ChatTypePrivate)?.userId
+        val userStatus = privateUserId?.let { userStatuses[it] ?: userCache[it]?.status }
         return ChatSummary(
             id = chat.id,
             title = chat.title,
@@ -1767,6 +1945,8 @@ class TdlibService private constructor(context: Context) {
             isSavedMessages = isSavedMessagesChat(chat),
             memberCount = groupMemberCounts[chat.id] ?: 0,
             lastMessageDate = lastMessage?.date ?: 0,
+            online = userStatus is TdApi.UserStatusOnline,
+            presenceText = userStatusText(userStatus),
             photoFileId = photoFile?.id,
             photoPath = requestFile(photoFile, priority = 1),
             isPinned = mainPosition?.isPinned == true,
@@ -1852,6 +2032,10 @@ class TdlibService private constructor(context: Context) {
         val photoId = photoFile?.id
         val photoPath = requestFile(photoFile, priority = 8)
         userCache[user.id] = user
+        user.status?.let {
+            userStatuses[user.id] = it
+            refreshPrivateChatPresence(user.id)
+        }
         userNames[user.id] = name
         if (photoId != null) {
             userPhotoIds[user.id] = photoId
@@ -2015,6 +2199,10 @@ class TdlibService private constructor(context: Context) {
         chatTitles.clear()
         userNames.clear()
         userCache.clear()
+        userStatuses.clear()
+        lastTypingSentAt.clear()
+        chatActionJobs.values.forEach { it.cancel() }
+        chatActionJobs.clear()
         chatUsernames.clear()
         chatIsChannel.clear()
         loadedMessageChats.clear()
@@ -2034,6 +2222,7 @@ class TdlibService private constructor(context: Context) {
         _globalSearch.value = GlobalSearchState()
         _contacts.value = ContactsState()
         _messages.value = emptyMap()
+        _typingStates.value = emptyMap()
         _connectionStatus.value = ConnectionStatus.Loading
         _authState.value = AuthState.Starting
         _sessions.value = emptyList()

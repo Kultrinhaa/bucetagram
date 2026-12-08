@@ -954,6 +954,50 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun deleteMessages(chatId: Long, messageIds: LongArray) {
+        if (messageIds.isEmpty()) {
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.DeleteMessages(chatId, messageIds, true),
+            ) {
+                messageIds.forEach { messageId -> removeMessage(chatId, messageId) }
+            }
+        }
+    }
+
+    fun forwardMessages(
+        fromChatId: Long,
+        messageIds: LongArray,
+        toChatId: Long,
+        onResult: () -> Unit = {},
+        onError: () -> Unit = {},
+    ) {
+        if (messageIds.isEmpty()) {
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.ForwardMessages(
+                    toChatId,
+                    null,
+                    fromChatId,
+                    messageIds,
+                    null,
+                    false,
+                    false,
+                ),
+                onError = { mainHandler.post(onError) },
+            ) { result ->
+                if (loadedMessageChats.contains(toChatId)) {
+                    result.messages.filterNotNull().forEach(::upsertMessage)
+                }
+                mainHandler.post(onResult)
+            }
+        }
+    }
+
     fun clearSettingsFeedback() {
         _settingsMessage.value = null
         _settingsError.value = null

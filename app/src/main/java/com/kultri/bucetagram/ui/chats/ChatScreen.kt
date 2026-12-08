@@ -4,6 +4,7 @@ import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.MediaController
+import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +21,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -159,11 +161,30 @@ fun ChatScreen(
     hidePhoneNumbers: Boolean = false,
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
+    var forwardMessageIds by remember(chat.id) { mutableStateOf<LongArray?>(null) }
+    var showForwardPicker by remember(chat.id) { mutableStateOf(false) }
+    BackHandler {
+        if (selectedMessageIds.isNotEmpty()) {
+            selectedMessageIds = emptySet()
+        } else {
+            onBack()
+        }
+    }
     val context = LocalContext.current
     val typingStates by service.typingStates.collectAsState()
+    val chats by service.chats.collectAsState()
+    val archivedChats by service.archivedChats.collectAsState()
     var showProfile by remember(chat.id) { mutableStateOf(false) }
-    val backSwipeModifier = rememberBackSwipeModifier(onBack)
+    val backSwipeModifier = rememberBackSwipeModifier(
+        onBack = {
+            if (selectedMessageIds.isNotEmpty()) {
+                selectedMessageIds = emptySet()
+            } else {
+                onBack()
+            }
+        },
+    )
     LaunchedEffect(chat.id) {
         NotificationCenter.clearChat(context, chat.id)
     }
@@ -233,6 +254,42 @@ fun ChatScreen(
         }
     }
 
+    fun toggleSelection(messageId: Long) {
+        selectedMessageIds = if (messageId in selectedMessageIds) {
+            selectedMessageIds - messageId
+        } else {
+            selectedMessageIds + messageId
+        }
+    }
+
+    fun copySelectedMessages() {
+        val text = messages
+            .filter { it.id in selectedMessageIds && it.text.isNotBlank() }
+            .joinToString("\n") { it.text }
+        if (text.isNotBlank()) {
+            clipboard.setText(AnnotatedString(text))
+        }
+        selectedMessageIds = emptySet()
+    }
+
+    fun deleteSelectedMessages() {
+        val ids = selectedMessageIds.toLongArray()
+        selectedMessageIds = emptySet()
+        service.deleteMessages(chat.id, ids)
+    }
+
+    fun openForwardPicker(ids: Collection<Long>) {
+        if (ids.isEmpty()) {
+            return
+        }
+        forwardMessageIds = ids.toLongArray()
+        showForwardPicker = true
+    }
+
+    val forwardDestinations = remember(chats, archivedChats) {
+        (chats + archivedChats).distinctBy { it.id }
+    }
+
     var lastNewestId by remember(chat.id) { mutableStateOf<Long?>(null) }
     val isAtBottom by remember {
         derivedStateOf {
@@ -280,32 +337,61 @@ fun ChatScreen(
                 ),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                ChatTopBar(
-                    chat = chat,
-                    typingText = typingStates[chat.id],
-                    onBack = onBack,
-                    onOpenProfile = { showProfile = true },
-                    modifier = Modifier,
-                )
+                if (selectedMessageIds.isNotEmpty()) {
+                    SelectionTopBar(
+                        count = selectedMessageIds.size,
+                        canForward = messages.any {
+                            it.id in selectedMessageIds &&
+                                it.sendState == MessageSendState.Sent
+                        },
+                        canCopy = messages.any {
+                            it.id in selectedMessageIds && it.text.isNotBlank()
+                        },
+                        onClose = { selectedMessageIds = emptySet() },
+                        onForward = {
+                            openForwardPicker(
+                                messages
+                                    .filter {
+                                        it.id in selectedMessageIds &&
+                                            it.sendState == MessageSendState.Sent
+                                    }
+                                    .map { it.id },
+                            )
+                        },
+                        onCopy = ::copySelectedMessages,
+                        onDelete = ::deleteSelectedMessages,
+                        modifier = Modifier,
+                    )
+                } else {
+                    ChatTopBar(
+                        chat = chat,
+                        typingText = typingStates[chat.id],
+                        onBack = onBack,
+                        onOpenProfile = { showProfile = true },
+                        modifier = Modifier,
+                    )
+                }
             },
             bottomBar = {
-                MessageComposer(
-                    modifier = Modifier,
-                    draft = draft,
-                    replyingTo = replyingTo,
-                    replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
-                    onDraftChange = { newDraft ->
-                        if (newDraft.isNotBlank()) {
-                            service.sendTyping(chat.id)
-                        } else if (draft.isNotBlank()) {
-                            service.cancelTyping(chat.id)
-                        }
-                        draft = newDraft
-                    },
-                    onSend = sendMessage,
-                    onAttachClick = { attachLauncher.launch(arrayOf("*/*")) },
-                    onCancelReply = { replyingTo = null },
-                )
+                if (selectedMessageIds.isEmpty()) {
+                    MessageComposer(
+                        modifier = Modifier,
+                        draft = draft,
+                        replyingTo = replyingTo,
+                        replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
+                        onDraftChange = { newDraft ->
+                            if (newDraft.isNotBlank()) {
+                                service.sendTyping(chat.id)
+                            } else if (draft.isNotBlank()) {
+                                service.cancelTyping(chat.id)
+                            }
+                            draft = newDraft
+                        },
+                        onSend = sendMessage,
+                        onAttachClick = { attachLauncher.launch(arrayOf("*/*")) },
+                        onCancelReply = { replyingTo = null },
+                    )
+                }
             },
         ) { innerPadding ->
             Box(
@@ -333,11 +419,16 @@ fun ChatScreen(
                             chat = chat,
                             message = message,
                             modifier = Modifier.animateItem(),
+                            selectionMode = selectedMessageIds.isNotEmpty(),
+                            selected = message.id in selectedMessageIds,
+                            onToggleSelection = { toggleSelection(message.id) },
                             onReplySwipe = { replyingTo = it },
                             onReply = { replyingTo = it },
                             onCopy = {
                                 clipboard.setText(AnnotatedString(it.text))
                             },
+                            onForward = { openForwardPicker(listOf(message.id)) },
+                            onSelect = { selectedMessageIds = selectedMessageIds + message.id },
                             onEdit = { editingMessage = it },
                             onPinToggle = onPinToggle,
                             onDelete = onDelete,
@@ -388,6 +479,44 @@ fun ChatScreen(
                     },
             )
         }
+    }
+
+    if (showForwardPicker) {
+        val ids = forwardMessageIds
+        ForwardPickerDialog(
+            destinations = forwardDestinations,
+            onDismiss = {
+                showForwardPicker = false
+                forwardMessageIds = null
+            },
+            onSelect = { destination ->
+                showForwardPicker = false
+                forwardMessageIds = null
+                val idsToForward = ids
+                if (idsToForward != null && idsToForward.isNotEmpty()) {
+                    service.forwardMessages(
+                        fromChatId = chat.id,
+                        messageIds = idsToForward,
+                        toChatId = destination.id,
+                        onResult = {
+                            selectedMessageIds = selectedMessageIds - idsToForward.toSet()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.chat_forwarded),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onError = {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.chat_forward_failed),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                    )
+                }
+            },
+        )
     }
 
     editingMessage?.let { message ->
@@ -474,6 +603,218 @@ private fun ChatTopBar(
             }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    canForward: Boolean,
+    canCopy: Boolean,
+    onClose: () -> Unit,
+    onForward: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TopAppBar(
+        modifier = modifier,
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.cd_close),
+                )
+            }
+        },
+        title = {
+            Text(text = stringResource(R.string.chat_selected_count, count))
+        },
+        actions = {
+            IconButton(onClick = onForward, enabled = canForward) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_forward),
+                    contentDescription = stringResource(R.string.chat_action_forward),
+                )
+            }
+            if (canCopy) {
+                IconButton(onClick = onCopy) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_content_copy),
+                        contentDescription = stringResource(R.string.chat_action_copy),
+                    )
+                }
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = stringResource(R.string.chat_action_delete),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun SelectionCheck(selected: Boolean) {
+    Surface(
+        modifier = Modifier.size(24.dp),
+        shape = CircleShape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            width = 1.5.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outline
+            },
+        ),
+    ) {
+        if (selected) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForwardPickerDialog(
+    destinations: List<ChatSummary>,
+    onDismiss: () -> Unit,
+    onSelect: (ChatSummary) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(query, destinations) {
+        val value = query.trim()
+        if (value.isEmpty()) {
+            destinations
+        } else {
+            destinations.filter { it.title.contains(value, ignoreCase = true) }
+        }
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(
+                        WindowInsets.statusBars.union(WindowInsets.navigationBars),
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.cd_close),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.chat_forward_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    singleLine = true,
+                    placeholder = {
+                        Text(text = stringResource(R.string.chat_forward_search_hint))
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_search),
+                            contentDescription = null,
+                        )
+                    },
+                )
+                if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_forward_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        items(filtered, key = { it.id }) { destination ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(destination) }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ChatAvatar(chat = destination)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = destination.title,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val subtitle = when {
+                                        destination.isGroup && destination.memberCount > 0 ->
+                                            stringResource(
+                                                R.string.chat_members_count,
+                                                destination.memberCount,
+                                            )
+                                        destination.presenceText != null -> destination.presenceText
+                                        destination.isGroup -> stringResource(R.string.chat_group)
+                                        else -> ""
+                                    }
+                                    if (subtitle.isNotEmpty()) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -608,9 +949,14 @@ private fun MessageBubble(
     chat: ChatSummary,
     message: ChatMessage,
     modifier: Modifier = Modifier,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onToggleSelection: () -> Unit,
     onReplySwipe: (ChatMessage) -> Unit,
     onReply: (ChatMessage) -> Unit,
     onCopy: (ChatMessage) -> Unit,
+    onForward: () -> Unit,
+    onSelect: () -> Unit,
     onEdit: (ChatMessage) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
@@ -680,42 +1026,53 @@ private fun MessageBubble(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pointerInput(message.id) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            dragging = true
-                            thresholdCrossed = false
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            dragOffset = (dragOffset + dragAmount).coerceIn(-maxDragPx, 0f)
-                            val crossed = dragOffset <= -thresholdPx
-                            if (crossed && !thresholdCrossed) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            thresholdCrossed = crossed
-                        },
-                        onDragEnd = {
-                            val shouldReply = dragOffset <= -thresholdPx
-                            dragging = false
-                            dragOffset = 0f
-                            thresholdCrossed = false
-                            if (shouldReply) {
-                                currentOnReplySwipe(message)
-                            }
-                        },
-                        onDragCancel = {
-                            dragging = false
-                            dragOffset = 0f
-                            thresholdCrossed = false
-                        },
-                    )
+                .pointerInput(message.id, selectionMode) {
+                    if (!selectionMode) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                thresholdCrossed = false
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffset = (dragOffset + dragAmount).coerceIn(-maxDragPx, 0f)
+                                val crossed = dragOffset <= -thresholdPx
+                                if (crossed && !thresholdCrossed) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                thresholdCrossed = crossed
+                            },
+                            onDragEnd = {
+                                val shouldReply = dragOffset <= -thresholdPx
+                                dragging = false
+                                dragOffset = 0f
+                                thresholdCrossed = false
+                                if (shouldReply) {
+                                    currentOnReplySwipe(message)
+                                }
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                dragOffset = 0f
+                                thresholdCrossed = false
+                            },
+                        )
+                    }
                 }
-                .pointerInput(message.id) {
+                .pointerInput(message.id, selectionMode) {
                     detectTapGestures(
+                        onTap = {
+                            if (selectionMode) {
+                                onToggleSelection()
+                            }
+                        },
                         onLongPress = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onMenuExpandedChange(true)
+                            if (selectionMode) {
+                                onToggleSelection()
+                            } else {
+                                onMenuExpandedChange(true)
+                            }
                         },
                     )
                 }
@@ -727,9 +1084,13 @@ private fun MessageBubble(
                 SenderAvatar(message = message)
                 Spacer(modifier = Modifier.width(6.dp))
             }
+            if (selectionMode && outgoing) {
+                SelectionCheck(selected = selected)
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Box(
                 modifier = Modifier
-                    .widthIn(max = 300.dp)
+                    .widthIn(max = if (selectionMode) 260.dp else 300.dp)
                     .offset { IntOffset(animatedOffset.roundToInt(), 0) }
                     .then(
                         if (onBubblePositioned != null) {
@@ -749,6 +1110,11 @@ private fun MessageBubble(
                     bottomEnd = if (outgoing) 4.dp else 18.dp,
                 ),
                 color = containerColor,
+                border = if (selected) {
+                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                } else {
+                    null
+                },
             ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 if (message.replyToText != null) {
@@ -862,6 +1228,10 @@ private fun MessageBubble(
                 }
             }
             }
+            if (selectionMode && !outgoing) {
+                Spacer(modifier = Modifier.width(8.dp))
+                SelectionCheck(selected = selected)
+            }
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { onMenuExpandedChange(false) },
@@ -889,6 +1259,44 @@ private fun MessageBubble(
                         },
                     )
                 }
+                if (message.sendState == MessageSendState.Sent) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_forward),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_forward),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onForward()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_action_select),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        onMenuExpandedChange(false)
+                        onSelect()
+                    },
+                )
                 DropdownMenuItem(
                     text = {
                         Text(

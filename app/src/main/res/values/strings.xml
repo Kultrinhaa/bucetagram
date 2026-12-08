@@ -100,6 +100,14 @@
     <string name="chat_action_edit">Edit</string>
     <string name="chat_action_pin">Pin</string>
     <string name="chat_action_unpin">Unpin</string>
+    <string name="chat_action_forward">Forward</string>
+    <string name="chat_action_select">Select</string>
+    <string name="chat_selected_count">%1$d selected</string>
+    <string name="chat_forward_title">Forward to</string>
+    <string name="chat_forward_search_hint">Search chats</string>
+    <string name="chat_forward_empty">No chats found</string>
+    <string name="chat_forwarded">Forwarded</string>
+    <string name="chat_forward_failed">Could not forward</string>
     <string name="chat_action_named">%1$s is %2$s</string>
     <string name="chat_action_typing">typing…</string>
     <string name="chat_action_recording_voice">recording a voice message…</string>

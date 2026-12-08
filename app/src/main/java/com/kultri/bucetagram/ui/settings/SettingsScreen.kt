@@ -16,8 +16,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,9 +42,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -78,7 +85,6 @@ import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.AppPreferences
 import com.kultri.bucetagram.data.MessageCopyFormatter
 import com.kultri.bucetagram.data.TdlibService
-import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.model.ActiveSession
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
@@ -88,6 +94,7 @@ import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
+import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.ui.theme.ThemeMode
 import java.io.File
 import java.util.Locale
@@ -332,31 +339,73 @@ private fun SettingsRoot(
     onItemClick: (SettingsItem) -> Unit,
     onLogoutClick: () -> Unit,
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    val groups = listOf(
+        R.string.settings_group_account to settingsItems.take(4),
+        R.string.settings_group_appearance to settingsItems.drop(4),
+    )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         item {
             ProfileHeader(profile = profile, onClick = onProfileClick)
-            HorizontalDivider()
         }
-        items(settingsItems) { item ->
-            SettingsRow(
-                titleRes = item.titleRes,
-                iconRes = item.iconRes,
-                trailingText = if (item.route == SettingsRoute.Devices && sessionsCount > 0) {
-                    sessionsCount.toString()
-                } else {
-                    null
-                },
-                onClick = { onItemClick(item) },
-            )
-            HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+        items(groups) { (titleRes, groupItems) ->
+            SettingsGroup(titleRes = titleRes) {
+                groupItems.forEachIndexed { index, item ->
+                    SettingsRow(
+                        titleRes = item.titleRes,
+                        iconRes = item.iconRes,
+                        trailingText = if (item.route == SettingsRoute.Devices && sessionsCount > 0) {
+                            sessionsCount.toString()
+                        } else {
+                            null
+                        },
+                        onClick = { onItemClick(item) },
+                    )
+                    if (index != groupItems.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 68.dp, end = 20.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        )
+                    }
+                }
+            }
         }
         item {
-            SettingsRow(
-                titleRes = R.string.settings_logout,
-                iconRes = R.drawable.ic_logout,
-                destructive = true,
-                onClick = onLogoutClick,
+            SettingsGroup {
+                SettingsRow(
+                    titleRes = R.string.settings_logout,
+                    iconRes = R.drawable.ic_logout,
+                    destructive = true,
+                    onClick = onLogoutClick,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    titleRes: Int? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (titleRes != null) {
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 8.dp),
             )
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(content = content)
         }
     }
 }
@@ -366,39 +415,44 @@ private fun ProfileHeader(
     profile: UserProfile?,
     onClick: () -> Unit,
 ) {
-    Row(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
-        ProfileAvatar(profile = profile, size = 72.dp)
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = profile?.displayName?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.settings_profile),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
-                    ?: stringResource(R.string.profile_add_username),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileAvatar(profile = profile, size = 76.dp)
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = profile?.displayName?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.settings_profile),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                        ?: stringResource(R.string.profile_add_username),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -418,11 +472,28 @@ private fun SettingsRow(
             )
         },
         leadingContent = {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = if (destructive) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = if (destructive) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                    )
+                }
+            }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -628,7 +699,7 @@ private fun DevicesScreen(
                     .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                LoadingIndicator(modifier = Modifier.size(40.dp))
             }
         } else if (sessions.isEmpty()) {
             Box(
@@ -1346,25 +1417,31 @@ private fun ThemeSettingsScreen(
                 )
             }
             item {
-                ThemeOption(
-                    titleRes = R.string.themes_system,
-                    selected = themeMode == ThemeMode.System,
-                    onClick = { onThemeModeChange(ThemeMode.System) },
+                val options = listOf(
+                    ThemeMode.System to R.string.themes_system,
+                    ThemeMode.Light to R.string.themes_light,
+                    ThemeMode.Dark to R.string.themes_dark,
                 )
-            }
-            item {
-                ThemeOption(
-                    titleRes = R.string.themes_light,
-                    selected = themeMode == ThemeMode.Light,
-                    onClick = { onThemeModeChange(ThemeMode.Light) },
-                )
-            }
-            item {
-                ThemeOption(
-                    titleRes = R.string.themes_dark,
-                    selected = themeMode == ThemeMode.Dark,
-                    onClick = { onThemeModeChange(ThemeMode.Dark) },
-                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    options.forEachIndexed { index, (mode, titleRes) ->
+                        SegmentedButton(
+                            selected = themeMode == mode,
+                            onClick = { onThemeModeChange(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                            label = {
+                                Text(
+                                    text = stringResource(titleRes),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                }
             }
             item {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -1388,18 +1465,30 @@ private fun ThemeSettingsScreen(
                 )
             }
             item {
-                ThemeOption(
-                    titleRes = R.string.themes_header_position_top,
-                    selected = headerPosition == HeaderPosition.Top,
-                    onClick = { onHeaderPositionChange(HeaderPosition.Top) },
+                val options = listOf(
+                    HeaderPosition.Top to R.string.themes_header_position_top,
+                    HeaderPosition.Bottom to R.string.themes_header_position_bottom,
                 )
-            }
-            item {
-                ThemeOption(
-                    titleRes = R.string.themes_header_position_bottom,
-                    selected = headerPosition == HeaderPosition.Bottom,
-                    onClick = { onHeaderPositionChange(HeaderPosition.Bottom) },
-                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    options.forEachIndexed { index, (position, titleRes) ->
+                        SegmentedButton(
+                            selected = headerPosition == position,
+                            onClick = { onHeaderPositionChange(position) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                            label = {
+                                Text(
+                                    text = stringResource(titleRes),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                }
             }
             item {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

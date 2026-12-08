@@ -278,6 +278,10 @@
     <string name="copy_format_preview">Preview</string>
     <string name="copy_format_reset">Reset to default</string>
 
+    <!-- Settings: root groups -->
+    <string name="settings_group_account">Account</string>
+    <string name="settings_group_appearance">Appearance</string>
+
     <!-- Settings: themes and appearance -->
     <string name="themes_title">Themes and Appearance</string>
     <string name="themes_system">System default</string>

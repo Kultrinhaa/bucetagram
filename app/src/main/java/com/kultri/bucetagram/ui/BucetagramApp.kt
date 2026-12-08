@@ -15,18 +15,21 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,10 +71,10 @@ import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.UserProfile
+import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
 import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
 import com.kultri.bucetagram.ui.components.EmptyState
-import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.search.GlobalSearchScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
@@ -190,8 +193,11 @@ fun BucetagramApp(
         targetState = openChatId,
         transitionSpec = {
             val opening = targetState != null
-            val slideSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)
-            val fadeSpec = tween<Float>(durationMillis = 160)
+            val slideSpec = spring<IntOffset>(
+                dampingRatio = 0.78f,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+            val fadeSpec = tween<Float>(durationMillis = 140)
             if (opening) {
                 (slideInHorizontally(animationSpec = slideSpec) { it } +
                     fadeIn(animationSpec = fadeSpec)) togetherWith
@@ -244,7 +250,10 @@ fun BucetagramApp(
                 drawerState = drawerState,
                 gesturesEnabled = true,
                 drawerContent = {
-                    ModalDrawerSheet {
+                    ModalDrawerSheet(
+                        drawerShape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
                         DrawerHeader(profile = currentUser)
                         HorizontalDivider()
                         Spacer(modifier = Modifier.height(10.dp))
@@ -281,6 +290,7 @@ fun BucetagramApp(
                                     scope.launch { drawerState.close() }
                                 },
                                 icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )
                         }
@@ -288,7 +298,7 @@ fun BucetagramApp(
                 },
             ) {
                 Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surface,
                     topBar = {
                         if (headerPosition == HeaderPosition.Top) {
                             BucetagramTopBar(
@@ -317,14 +327,19 @@ fun BucetagramApp(
                     },
                     floatingActionButton = {
                         if (section == AppSection.Chats) {
-                            FloatingActionButton(
+                            ExtendedFloatingActionButton(
                                 onClick = { sectionName = AppSection.Contacts.name },
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_add),
-                                    contentDescription = stringResource(R.string.nav_new_message),
-                                )
-                            }
+                                shape = RoundedCornerShape(20.dp),
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_add),
+                                        contentDescription = null,
+                                    )
+                                },
+                                text = {
+                                    Text(text = stringResource(R.string.nav_new_message))
+                                },
+                            )
                         }
                     },
                 ) { innerPadding ->
@@ -335,8 +350,11 @@ fun BucetagramApp(
                             .fillMaxSize(),
                         transitionSpec = {
                             val forward = targetState.ordinal > initialState.ordinal
-                            val slideSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)
-                            val fadeSpec = tween<Float>(durationMillis = 160)
+                            val slideSpec = spring<IntOffset>(
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessMediumLow,
+                            )
+                            val fadeSpec = tween<Float>(durationMillis = 140)
                             if (forward) {
                                 (slideInHorizontally(animationSpec = slideSpec) { it / 4 } +
                                     fadeIn(animationSpec = fadeSpec)) togetherWith
@@ -500,10 +518,14 @@ private fun BucetagramTopBar(
 
     TopAppBar(
         windowInsets = windowInsets,
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
         title = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.End,
+                horizontalAlignment = Alignment.Start,
             ) {
                 if (primaryTitle != null) {
                     Text(
@@ -542,54 +564,61 @@ private fun BucetagramTopBar(
 
 @Composable
 private fun DrawerHeader(profile: UserProfile?) {
-    Column(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
     ) {
-        Surface(
-            modifier = Modifier.size(64.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                val photoPath = profile?.photoPath
-                if (photoPath != null) {
-                    AsyncImage(
-                        model = File(photoPath),
-                        contentDescription = stringResource(R.string.cd_avatar),
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else if (profile != null) {
-                    Text(
-                        text = profile.initial,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_person),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+            Surface(
+                modifier = Modifier.size(64.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    val photoPath = profile?.photoPath
+                    if (photoPath != null) {
+                        AsyncImage(
+                            model = File(photoPath),
+                            contentDescription = stringResource(R.string.cd_avatar),
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else if (profile != null) {
+                        Text(
+                            text = profile.initial,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_person),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
                 }
             }
-        }
-        if (profile != null) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = profile.displayName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val username = profile.username
-            if (username != null && username.isNotBlank()) {
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "@$username",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = profile?.displayName?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val username = profile?.username?.takeIf { it.isNotBlank() }
+                Text(
+                    text = username?.let { "@$it" }.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

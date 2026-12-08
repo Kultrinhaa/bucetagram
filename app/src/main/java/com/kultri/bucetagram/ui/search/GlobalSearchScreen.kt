@@ -18,9 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -51,8 +51,8 @@ import com.kultri.bucetagram.model.GlobalChatResult
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.GlobalMessageResult
 import com.kultri.bucetagram.ui.components.EmptyState
-import java.io.File
 import kotlinx.coroutines.delay
+import java.io.File
 
 private const val SECTION_LIMIT = 5
 
@@ -142,7 +142,7 @@ fun GlobalSearchScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                LoadingIndicator(modifier = Modifier.size(40.dp))
             }
             !hasResults -> EmptyState(
                 title = stringResource(R.string.search_no_results),

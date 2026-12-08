@@ -3,6 +3,7 @@ package com.kultri.bucetagram.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ fun BucetagramTheme(
     CompositionLocalProvider(LocalStylePack provides stylePack) {
         MaterialTheme(
             colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
             typography = stylePack.typography(),
             shapes = stylePack.shapes(),
             content = content,

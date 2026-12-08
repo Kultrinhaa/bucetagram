@@ -39,11 +39,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
@@ -63,8 +63,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -74,10 +77,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -110,7 +114,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.FileProvider
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,6 +123,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.AppPreferences
@@ -135,11 +139,11 @@ import com.kultri.bucetagram.notifications.NotificationCenter
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.haze
-import dev.chrisbanes.haze.hazeChild
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -344,11 +348,11 @@ fun ChatScreen(
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .haze(hazeState)
+                .hazeSource(hazeState)
                 .windowInsetsPadding(
                     WindowInsets.ime.union(WindowInsets.navigationBars),
                 ),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surface,
             topBar = {
                 if (selectedMessageIds.isNotEmpty()) {
                     SelectionTopBar(
@@ -483,7 +487,7 @@ fun ChatScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeChild(hazeState, hazeStyle) {
+                    .hazeEffect(hazeState, hazeStyle) {
                         mask = focusMask
                     },
             )
@@ -568,6 +572,10 @@ private fun ChatTopBar(
 ) {
     TopAppBar(
         modifier = modifier,
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(
@@ -626,42 +634,53 @@ private fun SelectionTopBar(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TopAppBar(
-        modifier = modifier,
-        navigationIcon = {
-            IconButton(onClick = onClose) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = stringResource(R.string.cd_close),
-                )
-            }
-        },
-        title = {
-            Text(text = stringResource(R.string.chat_selected_count, count))
-        },
-        actions = {
-            IconButton(onClick = onForward, enabled = canForward) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_forward),
-                    contentDescription = stringResource(R.string.chat_action_forward),
-                )
-            }
-            if (canCopy) {
-                IconButton(onClick = onCopy) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        HorizontalFloatingToolbar(
+            expanded = true,
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            leadingContent = {
+                IconButton(onClick = onClose) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_content_copy),
-                        contentDescription = stringResource(R.string.chat_action_copy),
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cd_close),
                     )
                 }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_delete),
-                    contentDescription = stringResource(R.string.chat_action_delete),
-                )
-            }
-        },
-    )
+            },
+            trailingContent = {
+                IconButton(onClick = onForward, enabled = canForward) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_forward),
+                        contentDescription = stringResource(R.string.chat_action_forward),
+                    )
+                }
+                if (canCopy) {
+                    IconButton(onClick = onCopy) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_content_copy),
+                            contentDescription = stringResource(R.string.chat_action_copy),
+                        )
+                    }
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = stringResource(R.string.chat_action_delete),
+                    )
+                }
+            },
+        ) {
+            Text(
+                text = stringResource(R.string.chat_selected_count, count),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 @Composable
@@ -829,8 +848,8 @@ private fun ForwardPickerDialog(
 @Composable
 private fun ChatAvatar(chat: ChatSummary) {
     Surface(
-        modifier = Modifier.size(36.dp),
-        shape = CircleShape,
+        modifier = Modifier.size(40.dp),
+        shape = RoundedCornerShape(14.dp),
         color = if (chat.isGroup) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
@@ -877,7 +896,7 @@ private fun HistoryHeader(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            historyState.isLoading -> CircularProgressIndicator(modifier = Modifier.size(22.dp))
+            historyState.isLoading -> LoadingIndicator(modifier = Modifier.size(30.dp))
             !hasMessages -> Text(
                 text = stringResource(R.string.chat_no_messages),
                 style = MaterialTheme.typography.bodySmall,
@@ -978,12 +997,12 @@ private fun MessageBubble(
     val containerColor = if (outgoing) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
-        MaterialTheme.colorScheme.surfaceVariant
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val contentColor = if (outgoing) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MaterialTheme.colorScheme.onSurface
     }
 
     val density = LocalDensity.current
@@ -1113,10 +1132,10 @@ private fun MessageBubble(
             ) {
             Surface(
                 shape = RoundedCornerShape(
-                    topStart = 18.dp,
-                    topEnd = 18.dp,
-                    bottomStart = if (outgoing) 18.dp else 4.dp,
-                    bottomEnd = if (outgoing) 4.dp else 18.dp,
+                    topStart = 24.dp,
+                    topEnd = 24.dp,
+                    bottomStart = if (outgoing) 24.dp else 6.dp,
+                    bottomEnd = if (outgoing) 6.dp else 24.dp,
                 ),
                 color = containerColor,
                 border = if (selected) {
@@ -1129,7 +1148,7 @@ private fun MessageBubble(
                 if (message.replyToText != null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = contentColor.copy(alpha = 0.10f),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -1472,7 +1491,7 @@ private fun PhotoMessage(
             modifier = Modifier
                 .width(width)
                 .height(height)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .clickable { showViewer = true },
             contentScale = ContentScale.Crop,
         )
@@ -1487,7 +1506,7 @@ private fun PhotoMessage(
             modifier = Modifier
                 .width(width)
                 .height(height)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
@@ -1795,7 +1814,7 @@ private fun AnimationMessage(
             modifier = Modifier
                 .width(220.dp)
                 .height(160.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center,
         ) {
             MediaLoading(contentColor)
@@ -2044,7 +2063,7 @@ private fun MessageComposer(
     val sendScale by animateFloatAsState(
         targetValue = if (draft.isNotBlank()) 1f else 0.82f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.65f,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "sendScale",
@@ -2052,8 +2071,8 @@ private fun MessageComposer(
 
     Surface(
         modifier = modifier,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -2120,11 +2139,11 @@ private fun MessageComposer(
                     onValueChange = onDraftChange,
                     modifier = Modifier.weight(1f),
                     placeholder = { Text(text = stringResource(R.string.chat_input_hint)) },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(28.dp),
                     maxLines = 4,
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
                         disabledIndicatorColor = Color.Transparent,

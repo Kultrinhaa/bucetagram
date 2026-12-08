@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,9 +76,14 @@ import coil.compose.AsyncImage
 import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.AppPreferences
+import com.kultri.bucetagram.data.MessageCopyFormatter
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.model.ActiveSession
+import com.kultri.bucetagram.model.ChatMedia
+import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.CopyFormat
+import com.kultri.bucetagram.model.CopyStyles
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.StorageInfo
@@ -94,6 +100,7 @@ private enum class SettingsRoute {
     DataStorage,
     Privacy,
     Customization,
+    CopyFormat,
     Themes,
     Language,
     About,
@@ -266,6 +273,11 @@ fun SettingsScreen(
                 onBack = { openRoute(SettingsRoute.Themes) },
             )
 
+            SettingsRoute.CopyFormat -> CopyFormatScreen(
+                currentUserName = currentUser?.displayName.orEmpty(),
+                onBack = { openRoute(SettingsRoute.Themes) },
+            )
+
             SettingsRoute.Themes -> ThemeSettingsScreen(
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
@@ -274,6 +286,7 @@ fun SettingsScreen(
                 blurMenuBackground = blurMenuBackground,
                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                 onOpenCustomization = { openRoute(SettingsRoute.Customization) },
+                onOpenCopyFormat = { openRoute(SettingsRoute.CopyFormat) },
                 onBack = { openRoute(SettingsRoute.Root) },
             )
 
@@ -1096,6 +1109,217 @@ private fun CustomizationScreen(
 }
 
 @Composable
+private fun CopyFormatScreen(
+    currentUserName: String,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val preferences = remember(context) { AppPreferences(context) }
+    var format by remember { mutableStateOf(preferences.copyFormat) }
+    var template by remember { mutableStateOf(preferences.copyTemplate) }
+    val timestamp = remember { (System.currentTimeMillis() / 1000L).toInt() }
+    val sampleMessages = remember(timestamp, currentUserName, context) {
+        copyFormatSampleMessages(
+            context = context,
+            currentUserName = currentUserName,
+            timestamp = timestamp,
+        )
+    }
+    val preview = MessageCopyFormatter.format(
+        context = context,
+        messages = sampleMessages,
+        format = format,
+        customTemplate = template,
+        currentUserName = currentUserName,
+        chatTitle = context.getString(R.string.copy_format_preview),
+    )
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.copy_format_title),
+            onBack = onBack,
+        )
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item {
+                Text(
+                    text = stringResource(R.string.copy_format_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+            }
+            items(CopyFormat.entries) { option ->
+                CopyFormatOption(
+                    titleRes = copyFormatTitleRes(option),
+                    descriptionRes = copyFormatDescriptionRes(option),
+                    selected = format == option,
+                    onClick = {
+                        format = option
+                        preferences.copyFormat = option
+                    },
+                )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.copy_format_preview),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = preview.ifBlank { "—" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                }
+            }
+            if (format == CopyFormat.Custom) {
+                item {
+                    OutlinedTextField(
+                        value = template,
+                        onValueChange = {
+                            template = it
+                            preferences.copyTemplate = it
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        label = {
+                            Text(text = stringResource(R.string.copy_format_template_label))
+                        },
+                        placeholder = {
+                            Text(text = stringResource(R.string.copy_format_template_hint))
+                        },
+                        supportingText = {
+                            Text(text = stringResource(R.string.copy_format_placeholders))
+                        },
+                        minLines = 4,
+                    )
+                }
+                item {
+                    TextButton(
+                        onClick = {
+                            template = CopyStyles.CUSTOM_DEFAULT
+                            preferences.copyTemplate = template
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        Text(text = stringResource(R.string.copy_format_reset))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CopyFormatOption(
+    titleRes: Int,
+    descriptionRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = stringResource(descriptionRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        RadioButton(selected = selected, onClick = onClick)
+    }
+}
+
+private fun copyFormatTitleRes(format: CopyFormat): Int = when (format) {
+    CopyFormat.Plain -> R.string.copy_format_plain
+    CopyFormat.Timeline -> R.string.copy_format_timeline
+    CopyFormat.Brackets -> R.string.copy_format_brackets
+    CopyFormat.Custom -> R.string.copy_format_custom
+}
+
+private fun copyFormatDescriptionRes(format: CopyFormat): Int = when (format) {
+    CopyFormat.Plain -> R.string.copy_format_plain_description
+    CopyFormat.Timeline -> R.string.copy_format_timeline_description
+    CopyFormat.Brackets -> R.string.copy_format_brackets_description
+    CopyFormat.Custom -> R.string.copy_format_custom_description
+}
+
+private fun copyFormatSampleMessages(
+    context: Context,
+    currentUserName: String,
+    timestamp: Int,
+): List<ChatMessage> {
+    val you = currentUserName.ifBlank { context.getString(R.string.chats_you) }
+    return listOf(
+        ChatMessage(
+            id = 1,
+            chatId = 0,
+            senderId = null,
+            senderName = null,
+            text = "This is a message.",
+            time = "",
+            dateSeconds = timestamp,
+            outgoing = true,
+            read = true,
+        ),
+        ChatMessage(
+            id = 2,
+            chatId = 0,
+            senderId = 2,
+            senderName = "Alice",
+            text = "Serious?",
+            time = "",
+            dateSeconds = timestamp + 60,
+            outgoing = false,
+            read = true,
+            replyToSender = you,
+            replyToText = "This is a message.",
+        ),
+        ChatMessage(
+            id = 3,
+            chatId = 0,
+            senderId = 3,
+            senderName = "Bob",
+            text = "",
+            time = "",
+            dateSeconds = timestamp + 120,
+            outgoing = false,
+            read = true,
+            media = ChatMedia.Photo(
+                fileId = 0,
+                path = null,
+                width = 0,
+                height = 0,
+            ),
+        ),
+    )
+}
+
+@Composable
 private fun ThemeSettingsScreen(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
@@ -1104,6 +1328,7 @@ private fun ThemeSettingsScreen(
     blurMenuBackground: Boolean,
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
     onOpenCustomization: () -> Unit,
+    onOpenCopyFormat: () -> Unit,
     onBack: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1205,6 +1430,13 @@ private fun ThemeSettingsScreen(
                     titleRes = R.string.themes_custom_header,
                     iconRes = R.drawable.ic_edit,
                     onClick = onOpenCustomization,
+                )
+            }
+            item {
+                SettingsRow(
+                    titleRes = R.string.copy_format_title,
+                    iconRes = R.drawable.ic_content_copy,
+                    onClick = onOpenCopyFormat,
                 )
             }
         }

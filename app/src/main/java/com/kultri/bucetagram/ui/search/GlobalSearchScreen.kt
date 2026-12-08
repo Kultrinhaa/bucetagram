@@ -315,6 +315,10 @@ private fun rememberSettingsResults(query: String): List<SettingsSearchResult> {
             stringResource(R.string.settings_themes),
         ),
         SettingsSearchResult(
+            stringResource(R.string.copy_format_title),
+            stringResource(R.string.settings_themes),
+        ),
+        SettingsSearchResult(
             stringResource(R.string.settings_language),
             stringResource(R.string.settings_language),
         ),

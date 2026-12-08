@@ -18,6 +18,7 @@ import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.ActiveSession
 import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.model.ChatMedia
+import com.kultri.bucetagram.model.ChatMediaKind
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatProfile
 import com.kultri.bucetagram.model.ChatProfileMember
@@ -2012,12 +2013,8 @@ class TdlibService private constructor(context: Context) {
         } else {
             senderInfo(message.senderId)
         }
-        val reply = message.replyTo
-        val replyText = if (reply is TdApi.MessageReplyToMessage) {
-            messagePreview(reply.content)
-        } else {
-            null
-        }
+        val reply = message.replyTo as? TdApi.MessageReplyToMessage
+        val replyText = reply?.let { messagePreview(it.content) }
         val lastReadOutbox = chatCache[message.chatId]?.lastReadOutboxMessageId ?: 0L
         return ChatMessage(
             id = message.id,
@@ -2026,9 +2023,12 @@ class TdlibService private constructor(context: Context) {
             senderName = senderName,
             text = messagePreview(message.content),
             time = formatTime(message.date),
+            dateSeconds = message.date,
             outgoing = outgoing,
             read = outgoing && message.id <= lastReadOutbox,
+            replyToSender = reply?.origin?.let { replySenderName(it) },
             replyToText = replyText?.takeIf { it.isNotBlank() },
+            replyToMediaKind = reply?.content?.let { mediaKindFor(it) },
             media = mediaFor(message.content),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
@@ -2042,6 +2042,41 @@ class TdlibService private constructor(context: Context) {
                 ?.canRetry
                 ?: true,
         )
+    }
+
+    private fun replySenderName(origin: TdApi.MessageOrigin?): String? {
+        return when (origin) {
+            is TdApi.MessageOriginUser -> {
+                userNames[origin.senderUserId]?.takeIf { it.isNotBlank() }
+                    ?: userCache[origin.senderUserId]?.let(::displayName)
+            }
+            is TdApi.MessageOriginChat -> {
+                origin.authorSignature.takeIf { it.isNotBlank() }
+                    ?: chatCache[origin.senderChatId]?.title
+            }
+            is TdApi.MessageOriginChannel -> {
+                origin.authorSignature.takeIf { it.isNotBlank() }
+                    ?: chatCache[origin.chatId]?.title
+            }
+            is TdApi.MessageOriginHiddenUser -> {
+                origin.senderName.takeIf { it.isNotBlank() }
+            }
+            else -> null
+        }
+    }
+
+    private fun mediaKindFor(content: TdApi.MessageContent?): ChatMediaKind? {
+        return when (content) {
+            is TdApi.MessagePhoto -> ChatMediaKind.Photo
+            is TdApi.MessageSticker -> ChatMediaKind.Sticker
+            is TdApi.MessageVoiceNote -> ChatMediaKind.Voice
+            is TdApi.MessageVideo -> ChatMediaKind.Video
+            is TdApi.MessageVideoNote -> ChatMediaKind.Video
+            is TdApi.MessageAnimation -> ChatMediaKind.Animation
+            is TdApi.MessageAudio -> ChatMediaKind.Audio
+            is TdApi.MessageDocument -> ChatMediaKind.Document
+            else -> null
+        }
     }
 
     private fun senderInfo(sender: TdApi.MessageSender?): Pair<Long?, String?> {

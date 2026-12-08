@@ -1,5 +1,26 @@
 package com.kultri.bucetagram.model
 
+enum class ChatMediaKind {
+    Photo,
+    Sticker,
+    Voice,
+    Video,
+    Animation,
+    Audio,
+    Document,
+}
+
+val ChatMedia.kind: ChatMediaKind
+    get() = when (this) {
+        is ChatMedia.Photo -> ChatMediaKind.Photo
+        is ChatMedia.Sticker -> ChatMediaKind.Sticker
+        is ChatMedia.Voice -> ChatMediaKind.Voice
+        is ChatMedia.Video -> ChatMediaKind.Video
+        is ChatMedia.Animation -> ChatMediaKind.Animation
+        is ChatMedia.Audio -> ChatMediaKind.Audio
+        is ChatMedia.Document -> ChatMediaKind.Document
+    }
+
 sealed interface ChatMedia {
     val fileId: Int
     val path: String?

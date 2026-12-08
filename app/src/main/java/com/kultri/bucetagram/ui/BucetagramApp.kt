@@ -233,6 +233,7 @@ fun BucetagramApp(
                 onRetryMessage = service::retryMessage,
                 blurMenuBackground = blurMenuBackground,
                 hidePhoneNumbers = hidePhoneNumbers,
+                currentUserName = currentUser?.displayName.orEmpty(),
                 onBack = {
                     openChatId = null
                     openedChat = null

@@ -1,6 +1,8 @@
 package com.kultri.bucetagram.data
 
 import android.content.Context
+import com.kultri.bucetagram.model.CopyFormat
+import com.kultri.bucetagram.model.CopyStyles
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.ui.theme.ThemeMode
@@ -70,11 +72,31 @@ class AppPreferences(context: Context) {
             preferences.edit().putString(KEY_HEADER_POSITION, value.name).apply()
         }
 
+    var copyFormat: CopyFormat
+        get() = runCatching {
+            CopyFormat.valueOf(
+                preferences.getString(KEY_COPY_FORMAT, CopyFormat.Plain.name)
+                    ?: CopyFormat.Plain.name,
+            )
+        }.getOrDefault(CopyFormat.Plain)
+        set(value) {
+            preferences.edit().putString(KEY_COPY_FORMAT, value.name).apply()
+        }
+
+    var copyTemplate: String
+        get() = preferences.getString(KEY_COPY_TEMPLATE, CopyStyles.CUSTOM_DEFAULT)
+            ?: CopyStyles.CUSTOM_DEFAULT
+        set(value) {
+            preferences.edit().putString(KEY_COPY_TEMPLATE, value).apply()
+        }
+
     private companion object {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_HEADER_TITLE_MODE = "header_title_mode"
         const val KEY_CUSTOM_HEADER_TEXT = "custom_header_text"
         const val KEY_HEADER_POSITION = "header_position"
+        const val KEY_COPY_FORMAT = "copy_format"
+        const val KEY_COPY_TEMPLATE = "copy_template"
         const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"
         const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
         const val KEY_LOGGED_IN = "logged_in"

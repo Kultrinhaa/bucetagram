@@ -122,6 +122,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.data.AppPreferences
+import com.kultri.bucetagram.data.MessageCopyFormatter
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
@@ -159,6 +161,7 @@ fun ChatScreen(
     onRetryMessage: (ChatMessage) -> Unit,
     blurMenuBackground: Boolean,
     hidePhoneNumbers: Boolean = false,
+    currentUserName: String = "",
     onBack: () -> Unit,
 ) {
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
@@ -236,6 +239,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val preferences = remember(context) { AppPreferences(context) }
     val youLabel = stringResource(R.string.chats_you)
 
     fun senderLabel(message: ChatMessage): String =
@@ -262,13 +266,22 @@ fun ChatScreen(
         }
     }
 
-    fun copySelectedMessages() {
-        val text = messages
-            .filter { it.id in selectedMessageIds && it.text.isNotBlank() }
-            .joinToString("\n") { it.text }
+    fun copyMessages(messagesToCopy: List<ChatMessage>) {
+        val text = MessageCopyFormatter.format(
+            context = context,
+            messages = messagesToCopy,
+            format = preferences.copyFormat,
+            customTemplate = preferences.copyTemplate,
+            currentUserName = currentUserName,
+            chatTitle = chat.title,
+        )
         if (text.isNotBlank()) {
             clipboard.setText(AnnotatedString(text))
         }
+    }
+
+    fun copySelectedMessages() {
+        copyMessages(messages.filter { it.id in selectedMessageIds })
         selectedMessageIds = emptySet()
     }
 
@@ -344,9 +357,7 @@ fun ChatScreen(
                             it.id in selectedMessageIds &&
                                 it.sendState == MessageSendState.Sent
                         },
-                        canCopy = messages.any {
-                            it.id in selectedMessageIds && it.text.isNotBlank()
-                        },
+                        canCopy = messages.any { it.id in selectedMessageIds },
                         onClose = { selectedMessageIds = emptySet() },
                         onForward = {
                             openForwardPicker(
@@ -424,9 +435,7 @@ fun ChatScreen(
                             onToggleSelection = { toggleSelection(message.id) },
                             onReplySwipe = { replyingTo = it },
                             onReply = { replyingTo = it },
-                            onCopy = {
-                                clipboard.setText(AnnotatedString(it.text))
-                            },
+                            onCopy = { copyMessages(listOf(it)) },
                             onForward = { openForwardPicker(listOf(message.id)) },
                             onSelect = { selectedMessageIds = selectedMessageIds + message.id },
                             onEdit = { editingMessage = it },
@@ -1315,26 +1324,24 @@ private fun MessageBubble(
                         onReply(message)
                     },
                 )
-                if (message.text.isNotBlank()) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.chat_action_copy),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_content_copy),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onCopy(message)
-                        },
-                    )
-                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_action_copy),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_content_copy),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        onMenuExpandedChange(false)
+                        onCopy(message)
+                    },
+                )
                 if (
                     message.outgoing &&
                     message.sendState == MessageSendState.Sent &&

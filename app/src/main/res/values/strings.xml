@@ -90,6 +90,8 @@
     <string name="preview_contact">Contact</string>
     <string name="preview_poll">Poll</string>
     <string name="preview_call">Call</string>
+    <string name="copy_unknown_sender">Unknown</string>
+    <string name="copy_reply_unknown_sender">a message</string>
 
     <!-- Chat screen -->
     <string name="chat_input_hint">Message</string>
@@ -258,6 +260,23 @@
     <string name="customization_header_custom">Custom text</string>
     <string name="customization_header_text_label">Header text</string>
     <string name="customization_header_text_hint">Write anything you want</string>
+
+    <!-- Settings: copy format -->
+    <string name="copy_format_title">Copy format</string>
+    <string name="copy_format_description">Choose how copied messages are formatted. Custom templates support placeholders.</string>
+    <string name="copy_format_plain">Plain text</string>
+    <string name="copy_format_plain_description">Copy only the message text, one message per line.</string>
+    <string name="copy_format_timeline">Timeline (moeGram)</string>
+    <string name="copy_format_timeline_description">Sender, date and time, then the message body.</string>
+    <string name="copy_format_brackets">Timeline with brackets</string>
+    <string name="copy_format_brackets_description">Sender, dotted date and time inside brackets, with full reply previews.</string>
+    <string name="copy_format_custom">Custom template</string>
+    <string name="copy_format_custom_description">Build your own format using the placeholders below.</string>
+    <string name="copy_format_template_label">Template</string>
+    <string name="copy_format_template_hint">Enter a template, for example {sender}:\n{body}</string>
+    <string name="copy_format_placeholders">{sender} sender\n{date} date\n{date_dots} date with dots\n{time} time\n{body} text or media\n{reply} short reply\n{reply_full} reply with quote</string>
+    <string name="copy_format_preview">Preview</string>
+    <string name="copy_format_reset">Reset to default</string>
 
     <!-- Settings: themes and appearance -->
     <string name="themes_title">Themes and Appearance</string>

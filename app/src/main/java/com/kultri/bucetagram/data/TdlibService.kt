@@ -30,18 +30,13 @@ import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.GlobalMessageResult
 import com.kultri.bucetagram.model.GlobalSearchState
 import com.kultri.bucetagram.model.MessageHistoryState
+import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.notifications.NotificationSyncService
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,6 +52,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
 
 private const val MESSAGE_PAGE_SIZE = 50
 
@@ -489,6 +490,25 @@ class TdlibService private constructor(context: Context) {
             } else {
                 send(
                     TdApi.UnpinChatMessage(message.chatId, message.id),
+                )
+            }
+        }
+    }
+
+    fun toggleMessageReaction(message: ChatMessage, reaction: MessageReaction) {
+        scope.launch {
+            val type = reaction.customEmojiId
+                ?.let { TdApi.ReactionTypeCustomEmoji(it) }
+                ?: TdApi.ReactionTypeEmoji(reaction.emoji)
+            if (reaction.isChosen) {
+                send(
+                    TdApi.RemoveMessageReaction(message.chatId, message.id, type),
+                    onError = {},
+                )
+            } else {
+                send(
+                    TdApi.AddMessageReaction(message.chatId, message.id, type, false, true),
+                    onError = {},
                 )
             }
         }
@@ -1263,6 +1283,16 @@ class TdlibService private constructor(context: Context) {
                 maybeNotifyNewMessage(message)
             }
             is TdApi.UpdateMessageContent -> updateMessageContent(update)
+            is TdApi.UpdateMessageInteractionInfo -> updateMessageReactions(
+                update.chatId,
+                update.messageId,
+                toMessageReactions(update.interactionInfo),
+            )
+            is TdApi.UpdateMessageReactions -> updateMessageReactions(
+                update.chatId,
+                update.messageId,
+                toMessageReactions(update.reactions),
+            )
             is TdApi.UpdateDeleteMessages -> {
                 update.messageIds.forEach { messageId ->
                     removeMessage(update.chatId, messageId)
@@ -2033,6 +2063,7 @@ class TdlibService private constructor(context: Context) {
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
             isPinned = message.isPinned,
+            reactions = toMessageReactions(message.interactionInfo),
             sendState = when (message.sendingState) {
                 is TdApi.MessageSendingStatePending -> MessageSendState.Sending
                 is TdApi.MessageSendingStateFailed -> MessageSendState.Failed
@@ -2042,6 +2073,29 @@ class TdlibService private constructor(context: Context) {
                 ?.canRetry
                 ?: true,
         )
+    }
+
+    private fun toMessageReactions(info: TdApi.MessageInteractionInfo?): List<MessageReaction> {
+        return toMessageReactions(info?.reactions?.reactions)
+    }
+
+    private fun toMessageReactions(reactions: Array<out TdApi.MessageReaction>?): List<MessageReaction> {
+        return reactions.orEmpty().mapNotNull { reaction ->
+            when (val type = reaction.type) {
+                is TdApi.ReactionTypeEmoji -> MessageReaction(
+                    emoji = type.emoji,
+                    count = reaction.totalCount,
+                    isChosen = reaction.isChosen,
+                )
+                is TdApi.ReactionTypeCustomEmoji -> MessageReaction(
+                    emoji = "✨",
+                    count = reaction.totalCount,
+                    isChosen = reaction.isChosen,
+                    customEmojiId = type.customEmojiId,
+                )
+                else -> null
+            }
+        }
     }
 
     private fun replySenderName(origin: TdApi.MessageOrigin?): String? {
@@ -2258,6 +2312,25 @@ class TdlibService private constructor(context: Context) {
                 update.chatId to current.map { message ->
                     if (message.id == update.messageId) {
                         message.copy(text = text, media = media)
+                    } else {
+                        message
+                    }
+                }
+                )
+        }
+    }
+
+    private fun updateMessageReactions(
+        chatId: Long,
+        messageId: Long,
+        reactions: List<MessageReaction>,
+    ) {
+        _messages.update { allMessages ->
+            val current = allMessages[chatId] ?: return@update allMessages
+            allMessages + (
+                chatId to current.map { message ->
+                    if (message.id == messageId) {
+                        message.copy(reactions = reactions)
                     } else {
                         message
                     }

@@ -33,6 +33,8 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,6 +66,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -133,6 +136,7 @@ import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.MessageHistoryState
+import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
@@ -147,6 +151,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+
+private val quickReactions = listOf("👍", "❤️", "😂", "🔥", "😮", "😢")
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -446,6 +452,9 @@ fun ChatScreen(
                             onPinToggle = onPinToggle,
                             onDelete = onDelete,
                             onRetry = onRetryMessage,
+                            onToggleReaction = { target, reaction ->
+                                service.toggleMessageReaction(target, reaction)
+                            },
                             menuExpanded = menuMessageId == message.id,
                             onMenuExpandedChange = { expanded ->
                                 menuMessageBounds = null
@@ -972,6 +981,7 @@ private fun rememberBackSwipeModifier(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MessageBubble(
     chat: ChatSummary,
@@ -989,6 +999,7 @@ private fun MessageBubble(
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
     onRetry: (ChatMessage) -> Unit,
+    onToggleReaction: (ChatMessage, MessageReaction) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onBubblePositioned: ((Rect) -> Unit)? = null,
@@ -1196,6 +1207,21 @@ private fun MessageBubble(
                     )
                 }
 
+                if (message.reactions.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        message.reactions.forEach { reaction ->
+                            ReactionChip(
+                                reaction = reaction,
+                                onClick = { onToggleReaction(message, reaction) },
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .align(Alignment.End)
@@ -1263,10 +1289,41 @@ private fun MessageBubble(
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { onMenuExpandedChange(false) },
-                modifier = Modifier.widthIn(min = 240.dp),
+                modifier = Modifier.widthIn(min = 280.dp),
                 offset = DpOffset(x = 0.dp, y = 16.dp),
                 shape = RoundedCornerShape(20.dp),
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    quickReactions.forEach { emoji ->
+                        val chosen = message.reactions.any {
+                            it.customEmojiId == null && it.emoji == emoji && it.isChosen
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    onMenuExpandedChange(false)
+                                    onToggleReaction(
+                                        message,
+                                        MessageReaction(emoji, 0, chosen),
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = emoji,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 if (message.outgoing && message.sendState == MessageSendState.Failed && message.canRetry) {
                     DropdownMenuItem(
                         text = {
@@ -1432,6 +1489,48 @@ private fun MessageBubble(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun ReactionChip(
+    reaction: MessageReaction,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
+    val selected = reaction.isChosen
+    Surface(
+        modifier = Modifier
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = reaction.emoji,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            if (reaction.count > 1) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = reaction.count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
     }
 }
 

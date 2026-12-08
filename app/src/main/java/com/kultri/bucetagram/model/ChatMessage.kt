@@ -1,5 +1,12 @@
 package com.kultri.bucetagram.model
 
+data class MessageReaction(
+    val emoji: String,
+    val count: Int,
+    val isChosen: Boolean,
+    val customEmojiId: Long? = null,
+)
+
 data class ChatMessage(
     val id: Long,
     val chatId: Long,
@@ -17,6 +24,7 @@ data class ChatMessage(
     val senderPhotoFileId: Int? = null,
     val senderPhotoPath: String? = null,
     val isPinned: Boolean = false,
+    val reactions: List<MessageReaction> = emptyList(),
     val sendState: MessageSendState = MessageSendState.Sent,
     val canRetry: Boolean = true,
 )

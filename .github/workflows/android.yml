@@ -1,4 +1,4 @@
-name: Build debug APK
+name: Build signed release APK
 
 on:
   push:
@@ -40,16 +40,41 @@ jobs:
             echo "::warning::Telegram API credentials are not set; BuildConfig values will be empty."
           fi
 
-      - name: Build debug APK
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BUCETAGRAM_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Signing secrets are not set; the release APK will be unsigned."
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bucetagram-release.jks"
+
+      - name: Build release APK
         env:
           BUCETAGRAM_API_ID: ${{ secrets.BUCETAGRAM_API_ID }}
           BUCETAGRAM_API_HASH: ${{ secrets.BUCETAGRAM_API_HASH }}
-        run: gradle :app:assembleDebug --stacktrace
+          BUCETAGRAM_VERSION_CODE: ${{ github.run_number }}
+          BUCETAGRAM_KEYSTORE_FILE: ${{ runner.temp }}/bucetagram-release.jks
+          BUCETAGRAM_KEYSTORE_PASSWORD: ${{ secrets.BUCETAGRAM_KEYSTORE_PASSWORD }}
+          BUCETAGRAM_KEY_ALIAS: ${{ secrets.BUCETAGRAM_KEY_ALIAS }}
+          BUCETAGRAM_KEY_PASSWORD: ${{ secrets.BUCETAGRAM_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --stacktrace
+
+      - name: Verify APK signature
+        run: |
+          if [ ! -f "$RUNNER_TEMP/bucetagram-release.jks" ]; then
+            echo "Signing keystore is not available; skipping signature verification."
+            exit 0
+          fi
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          apksigner=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n1)
+          "$apksigner" verify --print-certs "$apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: bucetagram-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: bucetagram-release
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14

@@ -9,6 +9,19 @@ plugins {
 val telegramApiId: String = providers.environmentVariable("BUCETAGRAM_API_ID").orNull.orEmpty()
 val telegramApiHash: String = providers.environmentVariable("BUCETAGRAM_API_HASH").orNull.orEmpty()
 
+val releaseKeystore = providers.environmentVariable("BUCETAGRAM_KEYSTORE_FILE")
+    .orNull
+    ?.takeIf { it.isNotBlank() }
+    ?.let { java.io.File(it) }
+val releaseKeystorePassword =
+    providers.environmentVariable("BUCETAGRAM_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("BUCETAGRAM_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("BUCETAGRAM_KEY_PASSWORD").orNull
+val hasReleaseSigning = releaseKeystore?.isFile == true &&
+    !releaseKeystorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.kultri.bucetagram"
     compileSdk = 35
@@ -17,7 +30,10 @@ android {
         applicationId = "com.kultri.bucetagram"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = providers.environmentVariable("BUCETAGRAM_VERSION_CODE")
+            .orNull
+            ?.toIntOrNull()
+            ?: 1
         versionName = "0.1.0"
 
         buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.ifBlank { "0" })
@@ -28,9 +44,23 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

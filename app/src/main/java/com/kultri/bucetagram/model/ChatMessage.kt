@@ -67,6 +67,7 @@ data class ChatMessage(
     val textEntities: List<ChatTextEntity> = emptyList(),
     val canBeQuoted: Boolean = false,
     val media: ChatMedia? = null,
+    val albumId: Long = 0L,
     val poll: ChatPoll? = null,
     val botKeyboard: List<List<BotButton>> = emptyList(),
     val senderPhotoFileId: Int? = null,

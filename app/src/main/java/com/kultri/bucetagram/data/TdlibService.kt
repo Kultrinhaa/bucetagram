@@ -3104,6 +3104,7 @@ class TdlibService private constructor(context: Context) {
                 .orEmpty(),
             canBeQuoted = formattedText?.text?.isNotBlank() == true,
             media = mediaFor(message.content),
+            albumId = message.mediaAlbumId,
             poll = pollFor(message.content),
             botKeyboard = botKeyboardFor(message.replyMarkup),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },

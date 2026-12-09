@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -228,6 +229,31 @@ fun ChatScreen(
 ) {
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
     val messagesById = remember(messages) { messages.associateBy { it.id } }
+    val albumPhotos = remember(messages) {
+        messages
+            .filter { it.albumId != 0L && it.media is ChatMedia.Photo }
+            .groupBy { it.albumId }
+            .mapValues { (_, album) ->
+                album.mapNotNull { (it.media as? ChatMedia.Photo) }
+            }
+    }
+    val visibleMessages = remember(messages) {
+        val seenAlbums = mutableSetOf<Long>()
+        messages.filter { message ->
+            message.albumId == 0L || seenAlbums.add(message.albumId)
+        }
+    }
+    fun visibleIndexFor(messageId: Long): Int {
+        val direct = visibleMessages.asReversed().indexOfFirst { it.id == messageId }
+        if (direct >= 0) {
+            return direct
+        }
+        val albumId = messagesById[messageId]?.albumId ?: 0L
+        if (albumId == 0L) {
+            return -1
+        }
+        return visibleMessages.asReversed().indexOfFirst { it.albumId == albumId }
+    }
     var forwardMessageIds by remember(chat.id) { mutableStateOf<LongArray?>(null) }
     var showForwardPicker by remember(chat.id) { mutableStateOf(false) }
     var searchOpen by rememberSaveable(chat.id) { mutableStateOf(false) }
@@ -793,9 +819,9 @@ fun ChatScreen(
             }
         }
     }
-    LaunchedEffect(pendingJumpMessageId, messages) {
+    LaunchedEffect(pendingJumpMessageId, visibleMessages) {
         val target = pendingJumpMessageId ?: return@LaunchedEffect
-        val index = messages.asReversed().indexOfFirst { it.id == target }
+        val index = visibleIndexFor(target)
         if (index >= 0) {
             listState.scrollToItem(index)
             pendingJumpMessageId = null
@@ -1005,10 +1031,11 @@ fun ChatScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         reverseLayout = true,
                     ) {
-                        items(messages.asReversed(), key = { it.id }) { message ->
+                        items(visibleMessages.asReversed(), key = { it.id }) { message ->
                             MessageBubble(
                                 chat = chat,
                                 message = message,
+                                albumPhotos = albumPhotos[message.albumId].orEmpty(),
                                 replyTarget = message.replyToMessageId
                                     ?.takeIf {
                                         message.replyToChatId == null ||
@@ -2070,6 +2097,7 @@ private fun rememberBackSwipeModifier(
 private fun MessageBubble(
     chat: ChatSummary,
     message: ChatMessage,
+    albumPhotos: List<ChatMedia.Photo> = emptyList(),
     replyTarget: ChatMessage? = null,
     externalReplyPreview: ReplyTarget? = null,
     modifier: Modifier = Modifier,
@@ -2394,6 +2422,7 @@ private fun MessageBubble(
                     when (val media = message.media) {
                         is ChatMedia.Photo -> PhotoMessage(
                             media = media,
+                            albumPhotos = albumPhotos,
                             contentColor = contentColor,
                             onOpenPhoto = onOpenPhoto,
                         )
@@ -3158,8 +3187,61 @@ private fun PollBadge(text: String, contentColor: Color) {
 }
 
 @Composable
+private fun AlbumPhotoGrid(
+    photos: List<ChatMedia.Photo>,
+    contentColor: Color,
+    onOpenPhoto: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.width(260.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        photos.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                row.forEach { photo ->
+                    val path = photo.path
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(contentColor.copy(alpha = 0.08f))
+                            .then(
+                                if (path != null) {
+                                    Modifier.clickable { onOpenPhoto(path) }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (path != null) {
+                            AsyncImage(
+                                model = File(path),
+                                contentDescription = stringResource(R.string.preview_photo),
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            MediaLoading(contentColor)
+                        }
+                    }
+                }
+                if (row.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PhotoMessage(
     media: ChatMedia.Photo,
+    albumPhotos: List<ChatMedia.Photo>,
     contentColor: Color,
     onOpenPhoto: (String) -> Unit,
 ) {
@@ -3178,36 +3260,44 @@ private fun PhotoMessage(
     }
     height = height.coerceAtLeast(120.dp)
 
-    val photoPath = media.path
-    if (photoPath != null) {
-        AsyncImage(
-            model = File(photoPath),
-            contentDescription = stringResource(R.string.preview_photo),
-            modifier = Modifier
-                .width(width)
-                .height(height)
-                .clip(RoundedCornerShape(18.dp))
-                .clickable { onOpenPhoto(photoPath) },
-            contentScale = ContentScale.Crop,
+    if (albumPhotos.size > 1) {
+        AlbumPhotoGrid(
+            photos = albumPhotos,
+            contentColor = contentColor,
+            onOpenPhoto = onOpenPhoto,
         )
     } else {
-        Box(
-            modifier = Modifier
-                .width(width)
-                .height(height)
-                .clip(RoundedCornerShape(18.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = contentColor.copy(alpha = 0.10f),
+        val photoPath = media.path
+        if (photoPath != null) {
+            AsyncImage(
+                model = File(photoPath),
+                contentDescription = stringResource(R.string.preview_photo),
+                modifier = Modifier
+                    .width(width)
+                    .height(height)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onOpenPhoto(photoPath) },
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .width(width)
+                    .height(height)
+                    .clip(RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        color = contentColor.copy(alpha = 0.7f),
-                        strokeWidth = 2.dp,
-                    )
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = contentColor.copy(alpha = 0.10f),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            color = contentColor.copy(alpha = 0.7f),
+                            strokeWidth = 2.dp,
+                        )
+                    }
                 }
             }
         }

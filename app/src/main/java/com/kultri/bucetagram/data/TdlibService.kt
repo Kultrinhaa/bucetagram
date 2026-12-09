@@ -341,6 +341,7 @@ class TdlibService private constructor(context: Context) {
     fun loadMessages(chatId: Long) {
         scope.launch {
             requestChatDetails(chatId)
+            markChatRead(chatId)
             if (!loadedMessageChats.add(chatId)) {
                 return@launch
             }
@@ -361,12 +362,6 @@ class TdlibService private constructor(context: Context) {
                     )
                 }
                 loaded.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
-                result.messages.lastOrNull()?.let { last ->
-                    send(
-                        TdApi.ViewMessages(chatId, longArrayOf(last.id), null, true),
-                        onError = {},
-                    )
-                }
             }
         }
     }
@@ -1480,6 +1475,7 @@ class TdlibService private constructor(context: Context) {
             return
         }
         if (AppVisibility.isForeground && AppVisibility.activeChatId == message.chatId) {
+            markChatRead(message.chatId)
             return
         }
         val chat = chatCache[message.chatId]

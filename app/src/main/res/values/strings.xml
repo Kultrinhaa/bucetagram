@@ -42,6 +42,21 @@
     <string name="nav_search">Search</string>
     <string name="menu_saved_messages">Saved Messages</string>
     <string name="menu_help">Help</string>
+    <string name="help_hero_title">How can we help?</string>
+    <string name="help_hero_description">Tips, answers and useful links for Bucetagram.</string>
+    <string name="help_folders_title">Using folders</string>
+    <string name="help_folder_actions_title">Folder actions</string>
+    <string name="help_folder_actions_description">Long-press a folder chip to open its actions.</string>
+    <string name="help_folder_hidden_title">Hidden folders</string>
+    <string name="help_folder_hidden_description">Hide a folder from the chat list and bring it back in Settings → Chats.</string>
+    <string name="help_folder_share_title">Sharing folders</string>
+    <string name="help_folder_share_description">Folders can be shared only when they contain included chats.</string>
+    <string name="help_links_title">Useful links</string>
+    <string name="help_telegram_faq">Telegram FAQ</string>
+    <string name="help_privacy_policy">Privacy Policy</string>
+    <string name="help_terms">Terms of Service</string>
+    <string name="help_report_bug">Report a bug</string>
+    <string name="help_open_failed">Could not open link</string>
     <string name="placeholder_coming_soon_title">Coming soon...</string>
     <string name="placeholder_coming_soon_description">This section is not implemented yet...</string>
 

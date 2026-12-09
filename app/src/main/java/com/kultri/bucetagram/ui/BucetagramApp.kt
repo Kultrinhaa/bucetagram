@@ -78,6 +78,7 @@ import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
+import com.kultri.bucetagram.ui.help.HelpScreen
 import com.kultri.bucetagram.ui.search.GlobalSearchScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
 import com.kultri.bucetagram.ui.theme.ThemeMode
@@ -563,9 +564,8 @@ fun BucetagramApp(
                                 description = stringResource(R.string.placeholder_coming_soon_description),
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            AppSection.Help -> EmptyState(
-                                title = stringResource(R.string.placeholder_coming_soon_title),
-                                description = stringResource(R.string.placeholder_coming_soon_description),
+                            AppSection.Help -> HelpScreen(
+                                service = service,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }

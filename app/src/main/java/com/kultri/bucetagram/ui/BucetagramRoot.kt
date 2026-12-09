@@ -82,7 +82,7 @@ fun BucetagramRoot(
                 onLoadMessages = service::loadMessages,
                 onLoadOlderMessages = service::loadOlderMessages,
                 onSendMessage = service::sendMessage,
-                onSendMedia = service::sendMedia,
+                onSendMedia = service::sendMediaAlbum,
                 onDeleteMessage = service::deleteMessage,
                 onLogout = service::logout,
                 service = service,

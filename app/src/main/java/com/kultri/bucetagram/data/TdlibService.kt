@@ -1117,6 +1117,48 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun sendMediaAlbum(
+        chatId: Long,
+        uris: List<Uri>,
+        caption: String?,
+        reply: ReplyTarget?,
+    ) {
+        if (uris.isEmpty()) {
+            return
+        }
+        if (uris.size == 1) {
+            sendMedia(chatId, uris.first(), caption, reply)
+            return
+        }
+        cancelTyping(chatId)
+        scope.launch {
+            val prepared = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri -> prepareMedia(uri) }
+            }
+            if (prepared.isEmpty()) {
+                _settingsError.value = appContext.getString(R.string.media_send_failed)
+                return@launch
+            }
+            val contents = prepared.mapIndexed { index, media ->
+                buildInputMessageContent(media, if (index == 0) caption else null)
+            }.toTypedArray()
+            send(
+                TdApi.SendMessageAlbum(
+                    chatId,
+                    null,
+                    inputReplyTo(reply),
+                    null,
+                    contents,
+                ),
+                onError = { error -> _settingsError.value = mapError(error) },
+            ) { messages ->
+                if (loadedMessageChats.contains(chatId)) {
+                    messages.messages.orEmpty().forEach(::upsertMessage)
+                }
+            }
+        }
+    }
+
     fun sendContact(
         chatId: Long,
         userId: Long,

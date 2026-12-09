@@ -209,7 +209,7 @@ fun ChatScreen(
     onLoad: () -> Unit,
     onLoadOlder: () -> Unit,
     onSend: (String, ReplyTarget?, TdApi.InputTextQuote?) -> Unit,
-    onAttach: (Uri, String?, ReplyTarget?) -> Unit,
+    onAttach: (List<Uri>, String?, ReplyTarget?) -> Unit,
     onEdit: (ChatMessage, String) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
@@ -369,10 +369,10 @@ fun ChatScreen(
         }
     }
     val attachLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            onAttach(uri, draft.trim().takeIf { it.isNotBlank() }, replyTarget)
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onAttach(uris, draft.trim().takeIf { it.isNotBlank() }, replyTarget)
             draft = ""
             clearReply()
         }

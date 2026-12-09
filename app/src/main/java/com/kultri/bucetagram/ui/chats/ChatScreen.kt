@@ -303,7 +303,8 @@ fun ChatScreen(
     var reactionsLoading by remember(chat.id) { mutableStateOf(false) }
     var pinnedMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     var messageInfo by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
-    var profileViewerPhoto by remember(chat.id) { mutableStateOf<String?>(null) }
+    var photoViewerPaths by remember(chat.id) { mutableStateOf<List<String>>(emptyList()) }
+    var photoViewerIndex by remember(chat.id) { mutableIntStateOf(0) }
     var replyInAnotherChatSource by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     fun startReply(message: ChatMessage) {
         replyTarget = ReplyTarget(
@@ -628,6 +629,14 @@ fun ChatScreen(
                 Toast.makeText(context, R.string.chat_share_failed, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    fun openPhotoViewer(path: String) {
+        val paths = messages.mapNotNull { message ->
+            (message.media as? ChatMedia.Photo)?.path
+        }.distinct()
+        photoViewerPaths = paths.ifEmpty { listOf(path) }
+        photoViewerIndex = photoViewerPaths.indexOf(path).coerceAtLeast(0)
     }
 
     fun pressBotButton(message: ChatMessage, button: BotButton) {
@@ -1057,6 +1066,7 @@ fun ChatScreen(
                                 onBotButton = { target, button ->
                                     pressBotButton(target, button)
                                 },
+                                onOpenPhoto = ::openPhotoViewer,
                                 menuExpanded = menuMessageId == message.id,
                                 onMenuExpandedChange = { expanded ->
                                     menuMessageBounds = null
@@ -1325,16 +1335,17 @@ fun ChatScreen(
             service = service,
             hidePhoneNumbers = hidePhoneNumbers,
             mediaMessages = messages,
-            onOpenPhoto = { profileViewerPhoto = it },
+            onOpenPhoto = ::openPhotoViewer,
             onBack = { showProfile = false },
             modifier = Modifier.fillMaxSize(),
         )
     }
 
-    profileViewerPhoto?.let { path ->
+    if (photoViewerPaths.isNotEmpty()) {
         FullScreenImageViewer(
-            path = path,
-            onDismiss = { profileViewerPhoto = null },
+            paths = photoViewerPaths,
+            initialIndex = photoViewerIndex,
+            onDismiss = { photoViewerPaths = emptyList() },
         )
     }
 }
@@ -2078,6 +2089,7 @@ private fun MessageBubble(
     onMoreReactions: (ChatMessage) -> Unit,
     onVotePoll: (ChatMessage, List<Int>) -> Unit,
     onBotButton: (ChatMessage, BotButton) -> Unit,
+    onOpenPhoto: (String) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onBubblePositioned: ((Rect) -> Unit)? = null,
@@ -2374,6 +2386,7 @@ private fun MessageBubble(
                         is ChatMedia.Photo -> PhotoMessage(
                             media = media,
                             contentColor = contentColor,
+                            onOpenPhoto = onOpenPhoto,
                         )
                         is ChatMedia.Sticker -> StickerMessage(
                             media = media,
@@ -3140,6 +3153,7 @@ private fun PollBadge(text: String, contentColor: Color) {
 private fun PhotoMessage(
     media: ChatMedia.Photo,
     contentColor: Color,
+    onOpenPhoto: (String) -> Unit,
 ) {
     val ratio = if (media.width > 0 && media.height > 0) {
         media.width.toFloat() / media.height.toFloat()
@@ -3157,7 +3171,6 @@ private fun PhotoMessage(
     height = height.coerceAtLeast(120.dp)
 
     val photoPath = media.path
-    var showViewer by remember(photoPath) { mutableStateOf(false) }
     if (photoPath != null) {
         AsyncImage(
             model = File(photoPath),
@@ -3166,15 +3179,9 @@ private fun PhotoMessage(
                 .width(width)
                 .height(height)
                 .clip(RoundedCornerShape(18.dp))
-                .clickable { showViewer = true },
+                .clickable { onOpenPhoto(photoPath) },
             contentScale = ContentScale.Crop,
         )
-        if (showViewer) {
-            FullScreenImageViewer(
-                path = photoPath,
-                onDismiss = { showViewer = false },
-            )
-        }
     } else {
         Box(
             modifier = Modifier
@@ -3210,11 +3217,19 @@ private fun PhotoMessage(
 
 @Composable
 private fun FullScreenImageViewer(
-    path: String,
+    paths: List<String>,
+    initialIndex: Int,
     onDismiss: () -> Unit,
 ) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    if (paths.isEmpty()) {
+        return
+    }
+    var index by remember(paths) {
+        mutableIntStateOf(initialIndex.coerceIn(0, paths.lastIndex))
+    }
+    val path = paths[index]
+    var scale by remember(path) { mutableFloatStateOf(1f) }
+    var offset by remember(path) { mutableStateOf(Offset.Zero) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -3225,14 +3240,7 @@ private fun FullScreenImageViewer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val newScale = (scale * zoom).coerceIn(1f, 5f)
-                        scale = newScale
-                        offset = if (newScale > 1f) offset + pan else Offset.Zero
-                    }
-                },
+                .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
@@ -3240,6 +3248,13 @@ private fun FullScreenImageViewer(
                 contentDescription = stringResource(R.string.preview_photo),
                 modifier = Modifier
                     .fillMaxSize()
+                    .pointerInput(path) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                            scale = newScale
+                            offset = if (newScale > 1f) offset + pan else Offset.Zero
+                        }
+                    }
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
@@ -3248,6 +3263,53 @@ private fun FullScreenImageViewer(
                     },
                 contentScale = ContentScale.Fit,
             )
+            if (paths.size > 1) {
+                IconButton(
+                    onClick = {
+                        index = (index - 1).coerceAtLeast(0)
+                    },
+                    enabled = index > 0,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = if (index > 0) Color.White else Color.White.copy(alpha = 0.3f),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        index = (index + 1).coerceAtMost(paths.lastIndex)
+                    },
+                    enabled = index < paths.lastIndex,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_forward),
+                        contentDescription = stringResource(R.string.chat_forward_title),
+                        tint = if (index < paths.lastIndex) {
+                            Color.White
+                        } else {
+                            Color.White.copy(alpha = 0.3f)
+                        },
+                    )
+                }
+                Text(
+                    text = "${index + 1} / ${paths.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(top = 20.dp),
+                )
+            }
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier

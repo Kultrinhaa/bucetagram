@@ -875,7 +875,7 @@ class TdlibService private constructor(context: Context) {
             },
         ) { senders ->
             val userIds = senders.senders.orEmpty()
-                .mapNotNull { (it.sender as? TdApi.MessageSenderUser)?.userId }
+                .mapNotNull { (it as? TdApi.MessageSenderUser)?.userId }
             if (userIds.isEmpty()) {
                 _blockedUsers.value = emptyList()
                 _blockedUsersLoading.value = false

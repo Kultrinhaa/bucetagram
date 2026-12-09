@@ -138,6 +138,11 @@
     <string name="chat_info_reply">Reply to ID</string>
     <string name="chat_info_yes">Yes</string>
     <string name="chat_info_no">No</string>
+    <string name="chat_action_save_media">Save to device</string>
+    <string name="chat_action_share">Share</string>
+    <string name="chat_media_saved">Saved</string>
+    <string name="chat_media_save_failed">Could not save media</string>
+    <string name="chat_share_failed">Could not share media</string>
     <string name="chat_action_attach">Attach</string>
     <string name="chat_attach_file">File</string>
     <string name="chat_attach_contact">Contact</string>
@@ -549,6 +554,7 @@
     <string name="chat_profile_id">ID</string>
     <string name="chat_profile_music">Pinned music</string>
     <string name="chat_profile_pinned_channel">Pinned channel</string>
+    <string name="chat_profile_media">Media</string>
     <string name="chat_profile_members">Members</string>
     <string name="chat_profile_members_hidden">Member list is not available</string>
     <string name="chat_profile_member_unknown">Unknown user</string>

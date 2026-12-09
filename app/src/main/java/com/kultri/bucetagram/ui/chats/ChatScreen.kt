@@ -156,6 +156,7 @@ import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.AppPreferences
 import com.kultri.bucetagram.data.LocationProvider
+import com.kultri.bucetagram.data.MediaSaver
 import com.kultri.bucetagram.data.MessageCopyFormatter
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.data.VoiceNoteRecorder
@@ -291,6 +292,7 @@ fun ChatScreen(
     var reactionsLoading by remember(chat.id) { mutableStateOf(false) }
     var pinnedMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     var messageInfo by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
+    var profileViewerPhoto by remember(chat.id) { mutableStateOf<String?>(null) }
     var replyInAnotherChatSource by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     fun startReply(message: ChatMessage) {
         replyTarget = ReplyTarget(
@@ -520,6 +522,55 @@ fun ChatScreen(
             onSend(text, target, quote)
             draft = ""
             clearReply()
+        }
+    }
+
+    fun withMediaPath(message: ChatMessage, action: (String) -> Unit) {
+        val media = message.media ?: return
+        service.downloadFile(media.fileId) { path ->
+            if (path.isNullOrBlank()) {
+                Toast.makeText(
+                    context,
+                    R.string.chat_media_save_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                action(path)
+            }
+        }
+    }
+
+    fun saveMedia(message: ChatMessage) {
+        val media = message.media ?: return
+        withMediaPath(message) { path ->
+            val saved = MediaSaver.save(context, path, media)
+            Toast.makeText(
+                context,
+                if (saved) R.string.chat_media_saved else R.string.chat_media_save_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun shareMedia(message: ChatMessage) {
+        val media = message.media ?: return
+        withMediaPath(message) { path ->
+            runCatching {
+                val file = File(path)
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.files",
+                    file,
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = MediaSaver.mimeType(media, file)
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, null))
+            }.onFailure {
+                Toast.makeText(context, R.string.chat_share_failed, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -858,6 +909,8 @@ fun ChatScreen(
                                 onCopy = { copyMessages(listOf(it)) },
                                 onCopyLink = { copyMessageLink(it) },
                                 onShowInfo = { messageInfo = it },
+                                onSaveMedia = { saveMedia(it) },
+                                onShareMedia = { shareMedia(it) },
                                 onForward = { openForwardPicker(listOf(message.id)) },
                                 onSelect = { selectedMessageIds = selectedMessageIds + message.id },
                                 onEdit = { editingMessage = it },
@@ -1126,8 +1179,17 @@ fun ChatScreen(
             chat = chat,
             service = service,
             hidePhoneNumbers = hidePhoneNumbers,
+            mediaMessages = messages,
+            onOpenPhoto = { profileViewerPhoto = it },
             onBack = { showProfile = false },
             modifier = Modifier.fillMaxSize(),
+        )
+    }
+
+    profileViewerPhoto?.let { path ->
+        FullScreenImageViewer(
+            path = path,
+            onDismiss = { profileViewerPhoto = null },
         )
     }
 }
@@ -1850,6 +1912,8 @@ private fun MessageBubble(
     onCopy: (ChatMessage) -> Unit,
     onCopyLink: (ChatMessage) -> Unit,
     onShowInfo: (ChatMessage) -> Unit,
+    onSaveMedia: (ChatMessage) -> Unit,
+    onShareMedia: (ChatMessage) -> Unit,
     onForward: () -> Unit,
     onSelect: () -> Unit,
     onEdit: (ChatMessage) -> Unit,
@@ -2446,6 +2510,44 @@ private fun MessageBubble(
                         onClick = {
                             onMenuExpandedChange(false)
                             onCopyLink(message)
+                        },
+                    )
+                }
+                if (message.media != null && message.sendState == MessageSendState.Sent) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_save_media),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_download),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onSaveMedia(message)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_share),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_share),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onShareMedia(message)
                         },
                     )
                 }

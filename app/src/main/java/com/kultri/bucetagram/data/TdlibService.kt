@@ -129,6 +129,7 @@ class TdlibService private constructor(context: Context) {
     private val loadedMessageChats = mutableSetOf<Long>()
     private val filePaths = mutableMapOf<Int, String>()
     private val downloadingFiles = mutableSetOf<Int>()
+    private val downloadCallbacks = mutableMapOf<Int, MutableList<(String?) -> Unit>>()
     private val userPhotoIds = mutableMapOf<Long, Int>()
     private val userPhotoPaths = mutableMapOf<Long, String>()
     private val groupMemberCounts = mutableMapOf<Long, Int>()
@@ -1841,6 +1842,7 @@ class TdlibService private constructor(context: Context) {
                 if (!path.isNullOrBlank()) {
                     downloadingFiles.remove(file.id)
                     applyFilePath(file.id, path)
+                    finishDownload(file.id, path)
                 }
             }
         }
@@ -3512,6 +3514,42 @@ class TdlibService private constructor(context: Context) {
             }
             else -> Unit
         }
+    }
+
+    fun downloadFile(fileId: Int, onResult: (String?) -> Unit) {
+        val existing = filePaths[fileId]
+        if (!existing.isNullOrBlank() && File(existing).exists()) {
+            onResult(existing)
+            return
+        }
+        synchronized(downloadCallbacks) {
+            downloadCallbacks.getOrPut(fileId) { mutableListOf() }.add(onResult)
+        }
+        if (downloadingFiles.add(fileId)) {
+            send(
+                TdApi.DownloadFile(fileId, 16, 0, 0, false),
+                onError = { finishDownload(fileId, null) },
+            ) { file ->
+                val path = file.local
+                    ?.takeIf { it.isDownloadingCompleted }
+                    ?.path
+                    ?.takeIf { it.isNotBlank() }
+                if (path != null) {
+                    applyFilePath(fileId, path)
+                    finishDownload(fileId, path)
+                }
+            }
+        }
+    }
+
+    private fun finishDownload(fileId: Int, path: String?) {
+        val callbacks = synchronized(downloadCallbacks) {
+            downloadCallbacks.remove(fileId)
+        }
+        if (callbacks.isNullOrEmpty()) {
+            return
+        }
+        mainHandler.post { callbacks.forEach { callback -> callback(path) } }
     }
 
     private fun requestFile(file: TdApi.File?, priority: Int = 16): String? {

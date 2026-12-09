@@ -2357,6 +2357,58 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun addContact(
+        firstName: String,
+        lastName: String,
+        phoneNumber: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val first = firstName.trim()
+        val phone = phoneNumber.trim()
+        if (first.isBlank() || phone.isBlank()) {
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.AddContact(
+                    0L,
+                    TdApi.ImportedContact(
+                        phone,
+                        first,
+                        lastName.trim(),
+                        TdApi.FormattedText("", emptyArray()),
+                    ),
+                    false,
+                ),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) {
+                mainHandler.post {
+                    onSuccess()
+                    loadContacts(force = true)
+                }
+            }
+        }
+    }
+
+    fun deleteContact(
+        userId: Long,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        scope.launch {
+            send(
+                TdApi.RemoveContacts(longArrayOf(userId)),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) {
+                mainHandler.post {
+                    onSuccess()
+                    loadContacts(force = true)
+                }
+            }
+        }
+    }
+
     fun searchGlobal(rawQuery: String) {
         val query = rawQuery.trim()
         searchJob?.cancel()

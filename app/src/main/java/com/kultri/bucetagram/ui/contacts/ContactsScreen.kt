@@ -1,6 +1,9 @@
 package com.kultri.bucetagram.ui.contacts
 
-import androidx.compose.foundation.clickable
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -21,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,10 +37,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -53,7 +63,11 @@ fun ContactsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by service.contacts.collectAsState()
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var query by rememberSaveable { mutableStateOf("") }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var deletingContact by remember { mutableStateOf<GlobalContactResult?>(null) }
 
     LaunchedEffect(Unit) {
         service.loadContacts(force = true)
@@ -79,31 +93,43 @@ fun ContactsScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            placeholder = { Text(text = stringResource(R.string.contacts_search_hint)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                )
-            },
-            trailingIcon = {
-                if (query.isNotBlank()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.cd_close),
-                        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(text = stringResource(R.string.contacts_search_hint)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotBlank()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.cd_close),
+                            )
+                        }
                     }
-                }
-            },
-            singleLine = true,
-        )
+                },
+                singleLine = true,
+            )
+            IconButton(onClick = { showAddDialog = true }) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_person_add),
+                    contentDescription = stringResource(R.string.contacts_add),
+                )
+            }
+        }
 
         when {
             state.isLoading && state.contacts.isEmpty() -> {
@@ -151,24 +177,103 @@ fun ContactsScreen(
                             contact = contact,
                             hidePhoneNumbers = hidePhoneNumbers,
                             onClick = { onOpenContact(contact.userId) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                deletingContact = contact
+                            },
                         )
                     }
                 }
             }
         }
     }
+
+    if (showAddDialog) {
+        AddContactDialog(
+            onDismiss = { showAddDialog = false },
+            onAdd = { firstName, lastName, phone ->
+                service.addContact(
+                    firstName = firstName,
+                    lastName = lastName,
+                    phoneNumber = phone,
+                    onSuccess = {
+                        Toast.makeText(
+                            context,
+                            R.string.contacts_add_success,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        showAddDialog = false
+                    },
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+        )
+    }
+
+    deletingContact?.let { contact ->
+        AlertDialog(
+            onDismissRequest = { deletingContact = null },
+            title = { Text(text = stringResource(R.string.contacts_delete_confirm_title)) },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.contacts_delete_confirm_text,
+                        contact.displayName,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deletingContact = null
+                        service.deleteContact(
+                            userId = contact.userId,
+                            onSuccess = {
+                                Toast.makeText(
+                                    context,
+                                    R.string.contacts_delete_success,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            onError = { message ->
+                                Toast.makeText(
+                                    context,
+                                    message,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
+                    },
+                ) {
+                    Text(text = stringResource(R.string.contacts_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingContact = null }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ContactRow(
     contact: GlobalContactResult,
     hidePhoneNumbers: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -224,4 +329,63 @@ private fun ContactAvatar(contact: GlobalContactResult) {
             }
         }
     }
+}
+
+@Composable
+private fun AddContactDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String, String) -> Unit,
+) {
+    var firstName by rememberSaveable { mutableStateOf("") }
+    var lastName by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    val canSave = firstName.isNotBlank() && phone.isNotBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.contacts_add_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = firstName,
+                    onValueChange = { firstName = it },
+                    label = { Text(text = stringResource(R.string.contacts_first_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = lastName,
+                    onValueChange = { lastName = it },
+                    label = { Text(text = stringResource(R.string.contacts_last_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text(text = stringResource(R.string.contacts_phone)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = canSave,
+                onClick = {
+                    if (canSave) {
+                        onAdd(firstName.trim(), lastName.trim(), phone.trim())
+                    }
+                },
+            ) {
+                Text(text = stringResource(R.string.contacts_add_action))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }

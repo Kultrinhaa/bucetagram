@@ -248,6 +248,17 @@
     <string name="contacts_empty_title">No contacts yet...</string>
     <string name="contacts_empty_description">Add contacts to find them quickly!</string>
     <string name="contacts_search_hint">Search contacts</string>
+    <string name="contacts_add">Add contact</string>
+    <string name="contacts_add_title">New contact</string>
+    <string name="contacts_first_name">First name</string>
+    <string name="contacts_last_name">Last name (optional)</string>
+    <string name="contacts_phone">Phone number</string>
+    <string name="contacts_add_action">Add</string>
+    <string name="contacts_delete">Delete contact</string>
+    <string name="contacts_delete_confirm_title">Delete contact?</string>
+    <string name="contacts_delete_confirm_text">Remove %1$s from your contacts?</string>
+    <string name="contacts_add_success">Contact added</string>
+    <string name="contacts_delete_success">Contact deleted</string>
     <string name="contacts_search_action">Search globally</string>
     <string name="contacts_no_results_title">No contacts found...</string>
     <string name="contacts_no_results_description">Try another name, username, or phone number.</string>

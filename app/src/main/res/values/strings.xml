@@ -368,6 +368,8 @@
     <string name="chats_folder_show_in_list">Show in chat list</string>
     <string name="chats_folder_choose_icon">Choose icon</string>
     <string name="chats_folder_default_icon">Default</string>
+    <string name="chats_folder_unread_count">%1$d unread</string>
+    <string name="chats_folder_no_unread">All caught up</string>
     <string name="chats_folder_shareable">Shareable folder</string>
     <string name="chats_folder_move_up">Move up</string>
     <string name="chats_folder_move_down">Move down</string>

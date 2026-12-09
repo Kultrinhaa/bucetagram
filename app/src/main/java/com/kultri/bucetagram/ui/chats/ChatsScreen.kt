@@ -21,20 +21,27 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +61,7 @@ import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.chatFolderIconRes
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -103,6 +111,7 @@ fun ArchivedChatsScreen(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatsScreen(
     chats: List<ChatSummary>,
@@ -127,21 +136,25 @@ fun ChatsScreen(
 ) {
     var menuFolderId by remember { mutableStateOf<Int?>(null) }
     var removeTarget by remember { mutableStateOf<ChatFolderSummary?>(null) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+
+    fun dismissSheet(then: () -> Unit = {}) {
+        scope.launch {
+            sheetState.hide()
+            menuFolderId = null
+            then()
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         if (folders.isNotEmpty()) {
             FolderChipRow(
                 folders = folders,
                 mainChatListPosition = mainChatListPosition,
                 selectedFolderId = selectedFolderId,
-                menuFolderId = menuFolderId,
-                onMenuFolderChange = { menuFolderId = it },
                 onSelected = onFolderSelected,
-                onMarkRead = onFolderMarkRead,
-                onEdit = onFolderEdit,
-                onAddChats = onFolderAddChats,
-                onShare = onFolderShare,
-                onHide = onFolderHide,
-                onRemove = { removeTarget = it },
+                onFolderLongPress = { menuFolderId = it.id },
             )
         }
         if (chats.isEmpty()) {
@@ -192,6 +205,43 @@ fun ChatsScreen(
         }
     }
 
+    val menuFolder = folders.firstOrNull { it.id == menuFolderId }
+    if (menuFolder != null) {
+        ModalBottomSheet(
+            onDismissRequest = { menuFolderId = null },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            FolderActionSheet(
+                folder = menuFolder,
+                onMarkRead = {
+                    dismissSheet()
+                    onFolderMarkRead(menuFolder)
+                },
+                onEdit = {
+                    dismissSheet()
+                    onFolderEdit(menuFolder)
+                },
+                onAddChats = {
+                    dismissSheet()
+                    onFolderAddChats(menuFolder)
+                },
+                onShare = {
+                    dismissSheet()
+                    onFolderShare(menuFolder)
+                },
+                onHide = {
+                    dismissSheet()
+                    onFolderHide(menuFolder)
+                },
+                onRemove = {
+                    dismissSheet { removeTarget = menuFolder }
+                },
+            )
+        }
+    }
+
     removeTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { removeTarget = null },
@@ -230,16 +280,10 @@ private fun FolderChipRow(
     folders: List<ChatFolderSummary>,
     mainChatListPosition: Int,
     selectedFolderId: Int?,
-    menuFolderId: Int?,
-    onMenuFolderChange: (Int?) -> Unit,
     onSelected: (Int?) -> Unit,
-    onMarkRead: (ChatFolderSummary) -> Unit,
-    onEdit: (ChatFolderSummary) -> Unit,
-    onAddChats: (ChatFolderSummary) -> Unit,
-    onShare: (ChatFolderSummary) -> Unit,
-    onHide: (ChatFolderSummary) -> Unit,
-    onRemove: (ChatFolderSummary) -> Unit,
+    onFolderLongPress: (ChatFolderSummary) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val chips = remember(folders, mainChatListPosition) {
         val mainPosition = mainChatListPosition.coerceIn(0, folders.size)
         val result = mutableListOf<FolderChip>()
@@ -263,87 +307,77 @@ private fun FolderChipRow(
         items(chips, key = { it.id ?: -1 }) { chip ->
             val folder = chip.folder
             val selected = chip.id == selectedFolderId
-            Box {
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .combinedClickable(
-                            onClick = { onSelected(chip.id) },
-                            onLongClick = { folder?.let { onMenuFolderChange(it.id) } },
-                        ),
-                    shape = RoundedCornerShape(50),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    contentColor = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .combinedClickable(
+                        onClick = { onSelected(chip.id) },
+                        onLongClick = {
+                            folder?.let {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onFolderLongPress(it)
+                            }
+                        },
+                    ),
+                shape = RoundedCornerShape(50),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (folder != null) {
-                            val iconRes = chatFolderIconRes(folder.icon)
-                            if (iconRes != null) {
-                                Icon(
-                                    painter = painterResource(iconRes),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            } else if (folder.emoji.isNotBlank()) {
-                                Text(
-                                    text = folder.emoji,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        }
-                        Text(
-                            text = folder?.title ?: stringResource(R.string.chats_folder_all),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (folder != null && folder.unreadCount > 0) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                },
-                            ) {
-                                Text(
-                                    text = folder.unreadCount.toString(),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    },
-                                )
-                            }
+                    if (folder != null) {
+                        val iconRes = chatFolderIconRes(folder.icon)
+                        if (iconRes != null) {
+                            Icon(
+                                painter = painterResource(iconRes),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else if (folder.emoji.isNotBlank()) {
+                            Text(
+                                text = folder.emoji,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
                         }
                     }
-                }
-                if (folder != null) {
-                    FolderContextMenu(
-                        folder = folder,
-                        expanded = menuFolderId == folder.id,
-                        onDismiss = { onMenuFolderChange(null) },
-                        onMarkRead = { onMarkRead(folder) },
-                        onEdit = { onEdit(folder) },
-                        onAddChats = { onAddChats(folder) },
-                        onShare = { onShare(folder) },
-                        onHide = { onHide(folder) },
-                        onRemove = { onRemove(folder) },
+                    Text(
+                        text = folder?.title ?: stringResource(R.string.chats_folder_all),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (folder != null && folder.unreadCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                        ) {
+                            Text(
+                                text = folder.unreadCount.toString(),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -351,10 +385,8 @@ private fun FolderChipRow(
 }
 
 @Composable
-private fun FolderContextMenu(
+private fun FolderActionSheet(
     folder: ChatFolderSummary,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
     onMarkRead: () -> Unit,
     onEdit: () -> Unit,
     onAddChats: () -> Unit,
@@ -362,94 +394,127 @@ private fun FolderContextMenu(
     onHide: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (folder.unreadCount > 0) {
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.chats_folder_mark_read)) },
-                leadingIcon = {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                val iconRes = chatFolderIconRes(folder.icon)
+                if (iconRes != null) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_done_all),
+                        painter = painterResource(iconRes),
                         contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(26.dp),
                     )
-                },
-                onClick = {
-                    onDismiss()
-                    onMarkRead()
-                },
+                } else {
+                    Text(
+                        text = folder.emoji.ifBlank { "📁" },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (folder.unreadCount > 0) {
+                        stringResource(R.string.chats_folder_unread_count, folder.unreadCount)
+                    } else {
+                        stringResource(R.string.chats_folder_no_unread)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        if (folder.unreadCount > 0) {
+            FolderActionItem(
+                iconRes = R.drawable.ic_done_all,
+                labelRes = R.string.chats_folder_mark_read,
+                onClick = onMarkRead,
             )
         }
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.chats_folder_edit)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_edit),
-                    contentDescription = null,
-                )
-            },
-            onClick = {
-                onDismiss()
-                onEdit()
-            },
+        FolderActionItem(
+            iconRes = R.drawable.ic_edit,
+            labelRes = R.string.chats_folder_edit,
+            onClick = onEdit,
         )
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.chats_folder_add_chats)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = null,
-                )
-            },
-            onClick = {
-                onDismiss()
-                onAddChats()
-            },
+        FolderActionItem(
+            iconRes = R.drawable.ic_add,
+            labelRes = R.string.chats_folder_add_chats,
+            onClick = onAddChats,
         )
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.chats_folder_share)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_share),
-                    contentDescription = null,
-                )
-            },
-            onClick = {
-                onDismiss()
-                onShare()
-            },
+        FolderActionItem(
+            iconRes = R.drawable.ic_share,
+            labelRes = R.string.chats_folder_share,
+            onClick = onShare,
         )
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.chats_folder_hide)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_visibility_off),
-                    contentDescription = null,
-                )
-            },
-            onClick = {
-                onDismiss()
-                onHide()
-            },
+        FolderActionItem(
+            iconRes = R.drawable.ic_visibility_off,
+            labelRes = R.string.chats_folder_hide,
+            onClick = onHide,
         )
-        DropdownMenuItem(
-            text = {
-                Text(
-                    text = stringResource(R.string.chats_folder_remove),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_delete),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            },
-            onClick = {
-                onDismiss()
-                onRemove()
-            },
+        FolderActionItem(
+            iconRes = R.drawable.ic_delete,
+            labelRes = R.string.chats_folder_remove,
+            onClick = onRemove,
+            destructive = true,
         )
     }
+}
+
+@Composable
+private fun FolderActionItem(
+    iconRes: Int,
+    labelRes: Int,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = stringResource(labelRes),
+                color = if (destructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+        },
+        leadingContent = {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (destructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClick = onClick),
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

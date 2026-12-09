@@ -2207,7 +2207,7 @@ private fun MessageBubble(
                         onReply(message)
                     },
                 )
-                if (message.media == null && message.text.isNotBlank()) {
+                if (message.canBeQuoted) {
                     DropdownMenuItem(
                         text = {
                             Text(

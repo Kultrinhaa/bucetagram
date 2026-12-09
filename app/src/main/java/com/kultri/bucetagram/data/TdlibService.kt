@@ -2818,6 +2818,10 @@ class TdlibService private constructor(context: Context) {
         val reply = message.replyTo as? TdApi.MessageReplyToMessage
         val replyText = reply?.let { messagePreview(it.content) }
         val lastReadOutbox = chatCache[message.chatId]?.lastReadOutboxMessageId ?: 0L
+        val formattedText = when (val content = message.content) {
+            is TdApi.MessageText -> content.text
+            else -> messageContentCaption(content)
+        }
         return ChatMessage(
             id = message.id,
             chatId = message.chatId,
@@ -2837,11 +2841,11 @@ class TdlibService private constructor(context: Context) {
             replyToQuoteEntities = reply?.quote?.text?.entities
                 ?.mapNotNull(::toChatTextEntity)
                 .orEmpty(),
-            textEntities = (message.content as? TdApi.MessageText)
-                ?.text
+            textEntities = formattedText
                 ?.entities
                 ?.mapNotNull(::toChatTextEntity)
                 .orEmpty(),
+            canBeQuoted = formattedText?.text?.isNotBlank() == true,
             media = mediaFor(message.content),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
@@ -3733,6 +3737,18 @@ class TdlibService private constructor(context: Context) {
                     caption = content.caption?.text?.takeIf { it.isNotBlank() },
                 )
             }
+            else -> null
+        }
+    }
+
+    private fun messageContentCaption(content: TdApi.MessageContent?): TdApi.FormattedText? {
+        return when (content) {
+            is TdApi.MessagePhoto -> content.caption
+            is TdApi.MessageVideo -> content.caption
+            is TdApi.MessageAnimation -> content.caption
+            is TdApi.MessageDocument -> content.caption
+            is TdApi.MessageAudio -> content.caption
+            is TdApi.MessageVoiceNote -> content.caption
             else -> null
         }
     }

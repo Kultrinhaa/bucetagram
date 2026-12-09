@@ -25,6 +25,7 @@ data class ChatMessage(
     val replyToQuoteText: String? = null,
     val replyToQuoteEntities: List<ChatTextEntity> = emptyList(),
     val textEntities: List<ChatTextEntity> = emptyList(),
+    val canBeQuoted: Boolean = false,
     val media: ChatMedia? = null,
     val senderPhotoFileId: Int? = null,
     val senderPhotoPath: String? = null,

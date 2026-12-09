@@ -130,6 +130,7 @@
     <string name="chat_poll_multiple">Allow multiple answers</string>
     <string name="chat_poll_create">Create</string>
     <string name="chat_action_reply">Reply</string>
+    <string name="chat_action_quote">Quote</string>
     <string name="chat_action_copy">Copy</string>
     <string name="chat_action_delete">Delete</string>
     <string name="chat_action_edit">Edit</string>
@@ -161,6 +162,9 @@
     <string name="chat_search_no_results_description">Try a different search term.</string>
     <string name="chat_jump_to_message">Jump to message</string>
     <string name="chat_reply_message">Message</string>
+    <string name="chat_quote_title">Quote message</string>
+    <string name="chat_quote_description">Select the part you want to quote. Drag the handles to adjust.</string>
+    <string name="chat_quote_action">Quote</string>
     <string name="chat_list_mark_read">Mark as read</string>
     <string name="chat_list_mark_unread">Mark as unread</string>
     <string name="chat_list_leave">Leave chat</string>

@@ -83,6 +83,7 @@ import com.kultri.bucetagram.ui.help.HelpScreen
 import com.kultri.bucetagram.ui.search.GlobalSearchScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
 import com.kultri.bucetagram.ui.theme.ThemeMode
+import org.drinkless.tdlib.TdApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -115,7 +116,7 @@ fun BucetagramApp(
     historyStates: Map<Long, MessageHistoryState>,
     onLoadMessages: (Long) -> Unit,
     onLoadOlderMessages: (Long) -> Unit,
-    onSendMessage: (Long, String, Long?) -> Unit,
+    onSendMessage: (Long, String, Long?, TdApi.InputTextQuote?) -> Unit,
     onSendMedia: (Long, Uri, String?, Long?) -> Unit,
     onDeleteMessage: (ChatMessage) -> Unit,
     onLogout: () -> Unit,
@@ -260,8 +261,8 @@ fun BucetagramApp(
                 historyState = historyStates[chat.id] ?: MessageHistoryState(),
                 onLoad = { onLoadMessages(chat.id) },
                 onLoadOlder = { onLoadOlderMessages(chat.id) },
-                onSend = { text, replyToMessageId ->
-                    onSendMessage(chat.id, text, replyToMessageId)
+                onSend = { text, replyToMessageId, quote ->
+                    onSendMessage(chat.id, text, replyToMessageId, quote)
                 },
                 onAttach = { uri, caption, replyToMessageId ->
                     onSendMedia(chat.id, uri, caption, replyToMessageId)

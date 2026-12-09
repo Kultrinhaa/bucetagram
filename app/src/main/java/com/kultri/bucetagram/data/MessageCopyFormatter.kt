@@ -22,6 +22,7 @@ object MessageCopyFormatter {
         customTemplate: String,
         currentUserName: String,
         chatTitle: String,
+        allChatMessages: List<ChatMessage> = emptyList(),
     ): String {
         if (messages.isEmpty()) {
             return ""
@@ -47,6 +48,7 @@ object MessageCopyFormatter {
                         message = message,
                         currentUserName = currentUserName,
                         chatTitle = chatTitle,
+                        allChatMessages = allChatMessages,
                     ),
                 ).takeIf { it.isNotBlank() }
             }
@@ -58,6 +60,7 @@ object MessageCopyFormatter {
         message: ChatMessage,
         currentUserName: String,
         chatTitle: String,
+        allChatMessages: List<ChatMessage>,
     ): Map<String, String> {
         val sender = senderName(
             context = context,
@@ -65,17 +68,34 @@ object MessageCopyFormatter {
             currentUserName = currentUserName,
             chatTitle = chatTitle,
         )
-        val hasReply = message.replyToSender != null ||
-            message.replyToText != null ||
-            message.replyToMediaKind != null
+        val replyTarget = message.replyToMessageId?.let { id ->
+            allChatMessages.firstOrNull { it.id == id }
+        }
+        val replySender = message.replyToSender?.trim()?.takeIf { it.isNotEmpty() }
+            ?: replyTarget?.let { target ->
+                if (target.outgoing) {
+                    currentUserName.trim().takeIf { it.isNotEmpty() }
+                        ?: context.getString(R.string.chats_you)
+                } else {
+                    target.senderName?.trim()?.takeIf { it.isNotEmpty() }
+                }
+            }
+        val replyKind = message.replyToMediaKind ?: replyTarget?.media?.kind
+        val replyText = message.replyToQuoteText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: message.replyToText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: replyTarget?.text?.trim()?.takeIf { it.isNotEmpty() }
+        val hasReply = message.replyToMessageId != null ||
+            replySender != null ||
+            replyKind != null ||
+            replyText != null
         return mapOf(
             "sender" to sender,
             "date" to formatDate(message.dateSeconds, "d/M/yy"),
             "date_dots" to formatDate(message.dateSeconds, "d.M.yy"),
             "time" to formatClock(message.dateSeconds),
             "body" to messageBody(context, message),
-            "reply" to if (hasReply) replyShort(context, message) else "",
-            "reply_full" to if (hasReply) replyFull(context, message) else "",
+            "reply" to if (hasReply) replyShort(context, replySender) else "",
+            "reply_full" to if (hasReply) replyFull(context, replySender, replyText, replyKind) else "",
         )
     }
 
@@ -118,25 +138,27 @@ object MessageCopyFormatter {
         is ChatMedia.Document -> media.caption
     }
 
-    private fun replyShort(context: Context, message: ChatMessage): String {
-        val sender = message.replyToSender?.trim()?.takeIf { it.isNotEmpty() }
-            ?: context.getString(R.string.copy_reply_unknown_sender)
+    private fun replyShort(context: Context, replySender: String?): String {
+        val sender = replySender ?: context.getString(R.string.copy_reply_unknown_sender)
         return "[In reply to $sender]"
     }
 
-    private fun replyFull(context: Context, message: ChatMessage): String {
-        val sender = message.replyToSender?.trim()?.takeIf { it.isNotEmpty() }
-            ?: context.getString(R.string.copy_reply_unknown_sender)
-        val kind = message.replyToMediaKind
-        val preview = if (kind != null) {
-            mediaPlaceholder(context, kind)
+    private fun replyFull(
+        context: Context,
+        replySender: String?,
+        replyText: String?,
+        replyKind: ChatMediaKind?,
+    ): String {
+        val sender = replySender ?: context.getString(R.string.copy_reply_unknown_sender)
+        val preview = if (replyKind != null) {
+            mediaPlaceholder(context, replyKind)
         } else {
-            message.replyToText
+            replyText
                 ?.replace('\n', ' ')
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { "\"$it\"" }
-        } ?: return replyShort(context, message)
+        } ?: return replyShort(context, replySender)
         return "[In reply to $sender: $preview]"
     }
 

@@ -1315,7 +1315,12 @@ class TdlibService private constructor(context: Context) {
         )
     }
 
-    fun sendMessage(chatId: Long, text: String, replyToMessageId: Long?) {
+    fun sendMessage(
+        chatId: Long,
+        text: String,
+        replyToMessageId: Long?,
+        quote: TdApi.InputTextQuote? = null,
+    ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
             return
@@ -1329,7 +1334,7 @@ class TdlibService private constructor(context: Context) {
                 true,
             )
             val replyTo = replyToMessageId?.let {
-                TdApi.InputMessageReplyToMessage(it, null, 0, null)
+                TdApi.InputMessageReplyToMessage(it, quote, 0, null)
             }
             send(
                 TdApi.SendMessage(chatId, null, replyTo, null, null, content),
@@ -2797,6 +2802,7 @@ class TdlibService private constructor(context: Context) {
             replyToText = replyText?.takeIf { it.isNotBlank() },
             replyToMediaKind = reply?.content?.let { mediaKindFor(it) },
             replyToMessageId = reply?.messageId,
+            replyToQuoteText = reply?.quote?.text?.text?.takeIf { it.isNotBlank() },
             media = mediaFor(message.content),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },

@@ -255,6 +255,10 @@
     <string name="data_files_count">%1$s files</string>
     <string name="data_calculating">Calculating…</string>
     <string name="data_storage_empty">No cached media</string>
+    <string name="data_crash_log">Crash log</string>
+    <string name="data_crash_log_description">Last uncaught exception, saved for debugging</string>
+    <string name="data_crash_log_empty">No crash recorded</string>
+    <string name="data_crash_log_share">Share crash log</string>
 
     <!-- Settings: privacy and security -->
     <string name="privacy_title">Privacy and Security</string>

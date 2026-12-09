@@ -79,8 +79,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.BuildConfig
+import com.kultri.bucetagram.CrashLogger
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.AppPreferences
 import com.kultri.bucetagram.data.MessageCopyFormatter
@@ -850,6 +852,8 @@ private fun DataStorageScreen(
     onRefresh: () -> Unit,
     onClearCache: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val crashLog = remember(context) { CrashLogger.logFile(context) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -895,6 +899,31 @@ private fun DataStorageScreen(
             item {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
                 ListItem(
+                    headlineContent = { Text(text = stringResource(R.string.data_crash_log)) },
+                    supportingContent = {
+                        Text(
+                            text = if (crashLog.exists() && crashLog.length() > 0L) {
+                                stringResource(R.string.data_crash_log_description)
+                            } else {
+                                stringResource(R.string.data_crash_log_empty)
+                            },
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                Button(
+                    onClick = { shareCrashLog(context, crashLog) },
+                    enabled = crashLog.exists() && crashLog.length() > 0L,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    Text(text = stringResource(R.string.data_crash_log_share))
+                }
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+                ListItem(
                     headlineContent = { Text(text = stringResource(R.string.data_clear_cache)) },
                     supportingContent = { Text(text = stringResource(R.string.data_clear_cache_confirm)) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -933,6 +962,28 @@ private fun DataStorageScreen(
             onDismiss = { showClearConfirm = false },
         )
     }
+}
+
+private fun shareCrashLog(context: Context, file: File) {
+    if (!file.exists() || file.length() == 0L) {
+        return
+    }
+    val uri = runCatching {
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.files",
+            file,
+        )
+    }.getOrNull() ?: return
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TEXT, runCatching { file.readText() }.getOrDefault(""))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(
+        Intent.createChooser(intent, context.getString(R.string.data_crash_log_share)),
+    )
 }
 
 @Composable

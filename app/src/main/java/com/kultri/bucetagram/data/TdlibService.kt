@@ -1922,9 +1922,13 @@ class TdlibService private constructor(context: Context) {
         onError: (String) -> Unit = {},
         onReady: (String) -> Unit,
     ) {
+        fun reportError(error: TdApi.Error) {
+            val message = mapError(error)
+            mainHandler.post { onError(message) }
+        }
         send(
             TdApi.GetChatFolderInviteLinks(folderId),
-            onError = { error -> onError(mapError(error)) },
+            onError = ::reportError,
         ) { links ->
             val existing = links.inviteLinks.orEmpty().firstOrNull()
             if (existing != null) {
@@ -1932,16 +1936,19 @@ class TdlibService private constructor(context: Context) {
             } else {
                 send(
                     TdApi.GetChatsForChatFolderInviteLink(folderId),
-                    onError = { error -> onError(mapError(error)) },
+                    onError = ::reportError,
                 ) { chats ->
                     val chatIds = chats.chatIds ?: LongArray(0)
                     if (chatIds.isEmpty()) {
-                        onError(appContext.getString(R.string.chats_folder_share_unavailable))
+                        val message = appContext.getString(
+                            R.string.chats_folder_share_unavailable,
+                        )
+                        mainHandler.post { onError(message) }
                         return@send
                     }
                     send(
                         TdApi.CreateChatFolderInviteLink(folderId, "", chatIds),
-                        onError = { error -> onError(mapError(error)) },
+                        onError = ::reportError,
                     ) { link ->
                         mainHandler.post { onReady(link.inviteLink) }
                     }

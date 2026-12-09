@@ -2834,6 +2834,9 @@ class TdlibService private constructor(context: Context) {
             replyToMessageId = reply?.messageId,
             replyToChatId = reply?.chatId,
             replyToQuoteText = reply?.quote?.text?.text?.takeIf { it.isNotBlank() },
+            replyToQuoteEntities = reply?.quote?.text?.entities
+                ?.mapNotNull(::toChatTextEntity)
+                .orEmpty(),
             textEntities = (message.content as? TdApi.MessageText)
                 ?.text
                 ?.entities

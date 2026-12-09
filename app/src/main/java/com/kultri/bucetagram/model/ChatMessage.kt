@@ -23,6 +23,7 @@ data class ChatMessage(
     val replyToMessageId: Long? = null,
     val replyToChatId: Long? = null,
     val replyToQuoteText: String? = null,
+    val replyToQuoteEntities: List<ChatTextEntity> = emptyList(),
     val textEntities: List<ChatTextEntity> = emptyList(),
     val media: ChatMedia? = null,
     val senderPhotoFileId: Int? = null,

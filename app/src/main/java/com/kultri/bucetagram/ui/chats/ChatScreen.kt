@@ -132,9 +132,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
@@ -1284,7 +1286,10 @@ private fun ChatSearchResultRow(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = message.replyToQuoteText,
+                        text = quoteAnnotatedString(
+                            message.replyToQuoteText.orEmpty(),
+                            message.replyToQuoteEntities,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -1879,12 +1884,25 @@ private fun MessageBubble(
                             target.senderName
                         }
                     }
-                val replyPreviewText = message.replyToQuoteText?.takeIf { it.isNotBlank() }
+                val messageQuoteText = message.replyToQuoteText?.takeIf { it.isNotBlank() }
+                val externalQuoteText = externalReplyPreview?.quoteText?.takeIf { it.isNotBlank() }
+                val replyPreviewText = messageQuoteText
                     ?: message.replyToText
-                    ?: externalReplyPreview?.quoteText?.takeIf { it.isNotBlank() }
+                    ?: externalQuoteText
                     ?: externalReplyPreview?.text?.takeIf { it.isNotBlank() }
                     ?: replyTarget?.text?.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.chat_reply_message)
+                val replyPreview = when {
+                    messageQuoteText != null -> quoteAnnotatedString(
+                        messageQuoteText,
+                        message.replyToQuoteEntities,
+                    )
+                    externalQuoteText != null -> quoteAnnotatedString(
+                        externalQuoteText,
+                        externalReplyPreview.quoteEntities,
+                    )
+                    else -> AnnotatedString(replyPreviewText)
+                }
                 val hasReplyBlock = jumpMessageId != null ||
                     message.replyToText != null ||
                     message.replyToQuoteText != null ||
@@ -1955,7 +1973,7 @@ private fun MessageBubble(
                                     }
                                 }
                                 Text(
-                                    text = replyPreviewText,
+                                    text = replyPreview,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = contentColor.copy(alpha = 0.8f),
                                     maxLines = 1,
@@ -3076,9 +3094,11 @@ private fun MessageComposer(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val previewQuote = visibleReply.quoteText?.takeIf { it.isNotBlank() }
                             Text(
-                                text = visibleReply.quoteText?.takeIf { it.isNotBlank() }
-                                    ?: visibleReply.text,
+                                text = previewQuote
+                                    ?.let { quoteAnnotatedString(it, visibleReply.quoteEntities) }
+                                    ?: AnnotatedString(visibleReply.text),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -3282,6 +3302,33 @@ private fun ChatTextEntity.toTdApi(): TdApi.TextEntity {
         ChatTextStyle.Spoiler -> TdApi.TextEntityTypeSpoiler()
     }
     return TdApi.TextEntity(offset, length, type)
+}
+
+private fun ChatTextEntity.toSpanStyle(): SpanStyle = when (style) {
+    ChatTextStyle.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
+    ChatTextStyle.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
+    ChatTextStyle.Underline -> SpanStyle(textDecoration = TextDecoration.Underline)
+    ChatTextStyle.Strikethrough -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+    ChatTextStyle.Spoiler -> SpanStyle()
+}
+
+private fun quoteAnnotatedString(
+    text: String,
+    entities: List<ChatTextEntity>,
+): AnnotatedString {
+    if (entities.isEmpty()) {
+        return AnnotatedString(text)
+    }
+    return buildAnnotatedString {
+        append(text)
+        entities.forEach { entity ->
+            val start = entity.offset.coerceIn(0, text.length)
+            val end = (entity.offset + entity.length).coerceIn(start, text.length)
+            if (end > start) {
+                addStyle(entity.toSpanStyle(), start, end)
+            }
+        }
+    }
 }
 
 private fun wordRangeAt(text: String, offset: Int): TextRange? {

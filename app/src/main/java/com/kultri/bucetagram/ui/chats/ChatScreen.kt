@@ -3318,18 +3318,82 @@ private fun FullScreenImageViewer(
                         .padding(top = 20.dp),
                 )
             }
-            IconButton(
-                onClick = onDismiss,
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = stringResource(R.string.cd_close),
-                    tint = Color.White,
-                )
+                val context = LocalContext.current
+                IconButton(
+                    onClick = {
+                        val photo = ChatMedia.Photo(
+                            fileId = 0,
+                            path = path,
+                            width = 0,
+                            height = 0,
+                        )
+                        val saved = MediaSaver.save(context, path, photo)
+                        Toast.makeText(
+                            context,
+                            if (saved) R.string.chat_media_saved
+                            else R.string.chat_media_save_failed,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_download),
+                        contentDescription = stringResource(R.string.chat_action_save_media),
+                        tint = Color.White,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        runCatching {
+                            val file = File(path)
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.files",
+                                file,
+                            )
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = MediaSaver.mimeType(
+                                    ChatMedia.Photo(
+                                        fileId = 0,
+                                        path = path,
+                                        width = 0,
+                                        height = 0,
+                                    ),
+                                    file,
+                                )
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(intent, null))
+                        }.onFailure {
+                            Toast.makeText(
+                                context,
+                                R.string.chat_share_failed,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_share),
+                        contentDescription = stringResource(R.string.chat_action_share),
+                        tint = Color.White,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cd_close),
+                        tint = Color.White,
+                    )
+                }
             }
         }
     }

@@ -284,6 +284,11 @@ fun ChatScreen(
         mutableStateMapOf<Pair<Long, Long>, ReplyTarget>()
     }
     var quotingMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
+    var reactionPickerMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
+    var availableReactionEmojis by remember(chat.id) {
+        mutableStateOf<List<String>>(quickReactions)
+    }
+    var reactionsLoading by remember(chat.id) { mutableStateOf(false) }
     var replyInAnotherChatSource by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     fun startReply(message: ChatMessage) {
         replyTarget = ReplyTarget(
@@ -833,6 +838,17 @@ fun ChatScreen(
                                 onToggleReaction = { target, reaction ->
                                     service.toggleMessageReaction(target, reaction)
                                 },
+                                onMoreReactions = { target ->
+                                    reactionPickerMessage = target
+                                    availableReactionEmojis = quickReactions
+                                    reactionsLoading = true
+                                    service.loadAvailableReactions(target) { emojis ->
+                                        availableReactionEmojis = emojis.ifEmpty {
+                                            quickReactions
+                                        }
+                                        reactionsLoading = false
+                                    }
+                                },
                                 menuExpanded = menuMessageId == message.id,
                                 onMenuExpandedChange = { expanded ->
                                     menuMessageBounds = null
@@ -1005,6 +1021,28 @@ fun ChatScreen(
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
                 clearReply()
+            },
+        )
+    }
+
+    reactionPickerMessage?.let { target ->
+        ReactionPickerDialog(
+            emojis = availableReactionEmojis,
+            loading = reactionsLoading,
+            onDismiss = {
+                reactionPickerMessage = null
+                reactionsLoading = false
+            },
+            onPick = { emoji ->
+                val chosen = target.reactions.any {
+                    it.customEmojiId == null && it.emoji == emoji && it.isChosen
+                }
+                service.toggleMessageReaction(
+                    target,
+                    MessageReaction(emoji, 0, chosen),
+                )
+                reactionPickerMessage = null
+                reactionsLoading = false
             },
         )
     }
@@ -1721,6 +1759,7 @@ private fun MessageBubble(
     onDelete: (ChatMessage) -> Unit,
     onRetry: (ChatMessage) -> Unit,
     onToggleReaction: (ChatMessage, MessageReaction) -> Unit,
+    onMoreReactions: (ChatMessage) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onBubblePositioned: ((Rect) -> Unit)? = null,
@@ -2139,6 +2178,22 @@ private fun MessageBubble(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                onMenuExpandedChange(false)
+                                onMoreReactions(message)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_add),
+                            contentDescription = stringResource(R.string.chat_reaction_more),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -3752,6 +3807,59 @@ private fun QuoteSelectionDialog(
             }
         },
         dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReactionPickerDialog(
+    emojis: List<String>,
+    loading: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.chat_reaction_title)) },
+        text = {
+            if (loading && emojis.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(96.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LoadingIndicator()
+                }
+            } else if (emojis.isEmpty()) {
+                Text(text = stringResource(R.string.chat_reaction_empty))
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    emojis.forEach { emoji ->
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .clickable { onPick(emoji) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = emoji,
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.action_cancel))
             }

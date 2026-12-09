@@ -610,6 +610,29 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun loadAvailableReactions(
+        message: ChatMessage,
+        onResult: (List<String>) -> Unit,
+    ) {
+        scope.launch {
+            send(
+                TdApi.GetMessageAvailableReactions(message.chatId, message.id, 16),
+                onError = { mainHandler.post { onResult(emptyList()) } },
+            ) { reactions ->
+                val emojis = buildList {
+                    addAll(reactions.recentReactions.orEmpty().mapNotNull { it.reactionEmoji() })
+                    addAll(reactions.topReactions.orEmpty().mapNotNull { it.reactionEmoji() })
+                    addAll(reactions.popularReactions.orEmpty().mapNotNull { it.reactionEmoji() })
+                }.distinct()
+                mainHandler.post { onResult(emojis) }
+            }
+        }
+    }
+
+    private fun TdApi.AvailableReaction.reactionEmoji(): String? {
+        return (type as? TdApi.ReactionTypeEmoji)?.emoji
+    }
+
     fun toggleMessageReaction(message: ChatMessage, reaction: MessageReaction) {
         scope.launch {
             val type = reaction.customEmojiId

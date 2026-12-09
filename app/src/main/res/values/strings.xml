@@ -119,6 +119,9 @@
     <string name="chat_format_quote">Quote</string>
     <string name="chat_format_spoiler">Spoiler</string>
     <string name="chat_format_hint">Select text, then tap a style</string>
+    <string name="chat_reaction_more">More reactions</string>
+    <string name="chat_reaction_title">Reactions</string>
+    <string name="chat_reaction_empty">No reactions available</string>
     <string name="chat_action_attach">Attach</string>
     <string name="chat_attach_file">File</string>
     <string name="chat_attach_contact">Contact</string>

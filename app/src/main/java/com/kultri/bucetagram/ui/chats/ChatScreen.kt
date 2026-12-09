@@ -2359,6 +2359,21 @@ private fun MessageBubble(
                                 onMenuExpandedChange(true)
                             }
                         },
+                        onDoubleTap = {
+                            if (!selectionMode && !(hasHiddenSpoilers && !spoilersRevealed)) {
+                                haptic()
+                                val emoji = quickReactions.first()
+                                val chosen = message.reactions.any {
+                                    it.customEmojiId == null &&
+                                        it.emoji == emoji &&
+                                        it.isChosen
+                                }
+                                onToggleReaction(
+                                    message,
+                                    MessageReaction(emoji, 0, chosen),
+                                )
+                            }
+                        },
                     )
                 }
                 .padding(vertical = 4.dp),

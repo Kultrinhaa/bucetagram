@@ -319,6 +319,12 @@ fun BucetagramApp(
                     openChatId = null
                     openedChat = null
                 },
+                onOpenUserChat = { userId ->
+                    service.openPrivateChat(userId) { opened ->
+                        openedChat = opened
+                        openChatId = opened.id
+                    }
+                },
                 onBack = {
                     openChatId = null
                     openedChat = null

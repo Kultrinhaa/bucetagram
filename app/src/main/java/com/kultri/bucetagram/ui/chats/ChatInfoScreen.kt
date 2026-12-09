@@ -83,6 +83,7 @@ fun ChatInfoScreen(
     onOpenPhoto: (String) -> Unit = {},
     onBack: () -> Unit,
     onLeaveChat: (() -> Unit)? = null,
+    onOpenUserChat: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val profiles by service.chatProfiles.collectAsState()
@@ -208,6 +209,9 @@ fun ChatInfoScreen(
                     onShowInviteLink = ::openInviteLink,
                     canLeave = viewedUserId == null && onLeaveChat != null,
                     onLeaveClick = { showLeaveDialog = true },
+                    onMessageClick = viewedUserId?.let { userId ->
+                        { onOpenUserChat(userId) }
+                    },
                 )
             }
         }
@@ -381,10 +385,12 @@ private fun ProfileContent(
     onShowInviteLink: () -> Unit = {},
     canLeave: Boolean = false,
     onLeaveClick: () -> Unit = {},
+    onMessageClick: (() -> Unit)? = null,
 ) {
     val photoMessages = remember(mediaMessages) {
         mediaMessages.filter { it.media is ChatMedia.Photo }.take(40)
     }
+    val messageAction = onMessageClick
     LazyColumn(modifier = modifier) {
         item(key = "header") {
             ProfileHeader(profile = profile)
@@ -474,6 +480,31 @@ private fun ProfileContent(
                         }
                     }
                 }
+            }
+        }
+        if (
+            messageAction != null &&
+            !profile.isGroup &&
+            !profile.isChannel &&
+            !profile.isDeleted
+        ) {
+            item(key = "message") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_send_message))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_send),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = messageAction),
+                )
             }
         }
         if (canBlock && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {

@@ -226,6 +226,7 @@ fun ChatScreen(
     onOpenExternalMessage: (Long, Long) -> Unit = { _, _ -> },
     onReplyInAnotherChat: (ChatSummary, ReplyTarget) -> Unit = { _, _ -> },
     onDeleteChat: () -> Unit = {},
+    onOpenUserChat: (Long) -> Unit = {},
     onBack: () -> Unit,
 ) {
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
@@ -1402,6 +1403,10 @@ fun ChatScreen(
                 showProfile = false
                 service.leaveChat(chat)
                 onBack()
+            },
+            onOpenUserChat = { userId ->
+                showProfile = false
+                onOpenUserChat(userId)
             },
             modifier = Modifier.fillMaxSize(),
         )

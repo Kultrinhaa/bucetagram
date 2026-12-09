@@ -1123,8 +1123,9 @@ private fun ChatsSettingsScreen(
                 onDraftChange = { draft = it },
                 onBack = ::closeEditor,
                 onSave = { edited ->
-                    service.saveChatFolder(edited.id, edited.toTdFolder())
-                    closeEditor()
+                    service.saveChatFolder(edited.id, edited.toTdFolder()) {
+                        closeEditor()
+                    }
                 },
                 onDelete = if (currentDraft.id != null) {
                     { deleteTarget = folders.firstOrNull { it.id == currentDraft.id } }

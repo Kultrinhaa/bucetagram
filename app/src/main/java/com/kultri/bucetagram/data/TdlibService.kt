@@ -1840,7 +1840,11 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
-    fun saveChatFolder(folderId: Int?, folder: TdApi.ChatFolder) {
+    fun saveChatFolder(
+        folderId: Int?,
+        folder: TdApi.ChatFolder,
+        onSuccess: () -> Unit = {},
+    ) {
         _settingsBusy.value = true
         _settingsError.value = null
         val onError: (TdApi.Error) -> Unit = { error ->
@@ -1850,6 +1854,7 @@ class TdlibService private constructor(context: Context) {
         val onSaved: () -> Unit = {
             _settingsBusy.value = false
             _settingsMessage.value = appContext.getString(R.string.chats_folder_saved)
+            mainHandler.post { onSuccess() }
         }
         if (folderId == null) {
             send(TdApi.CreateChatFolder(folder), onError = onError) { onSaved() }

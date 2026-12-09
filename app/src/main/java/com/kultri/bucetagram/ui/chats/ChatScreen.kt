@@ -3579,25 +3579,53 @@ private fun AnimationMessage(
     media: ChatMedia.Animation,
     contentColor: Color,
 ) {
-    val displayPath = media.path ?: media.thumbnailPath
-    if (displayPath != null) {
-        AsyncImage(
-            model = File(displayPath),
-            contentDescription = stringResource(R.string.preview_animation),
-            modifier = Modifier
-                .size(220.dp)
-                .clip(RoundedCornerShape(12.dp)),
-            contentScale = ContentScale.Fit,
-        )
-    } else {
-        Box(
-            modifier = Modifier
-                .width(220.dp)
-                .height(160.dp)
-                .clip(RoundedCornerShape(18.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            MediaLoading(contentColor)
+    val videoPath = media.path
+    var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
+    DisposableEffect(videoPath) {
+        onDispose {
+            videoView?.stopPlayback()
+            videoView = null
+        }
+    }
+    when {
+        videoPath != null -> {
+            AndroidView(
+                factory = { context ->
+                    VideoView(context).apply {
+                        setVideoPath(videoPath)
+                        setOnPreparedListener { player ->
+                            player.isLooping = true
+                            player.setVolume(0f, 0f)
+                            start()
+                        }
+                        videoView = this
+                    }
+                },
+                modifier = Modifier
+                    .size(220.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+            )
+        }
+        media.thumbnailPath != null -> {
+            AsyncImage(
+                model = File(media.thumbnailPath),
+                contentDescription = stringResource(R.string.preview_animation),
+                modifier = Modifier
+                    .size(220.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Fit,
+            )
+        }
+        else -> {
+            Box(
+                modifier = Modifier
+                    .width(220.dp)
+                    .height(160.dp)
+                    .clip(RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                MediaLoading(contentColor)
+            }
         }
     }
     MediaCaption(

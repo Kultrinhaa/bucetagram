@@ -21,6 +21,8 @@ import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMediaKind
 import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatPoll
+import com.kultri.bucetagram.model.ChatPollOption
 import com.kultri.bucetagram.model.ChatTextEntity
 import com.kultri.bucetagram.model.ChatTextStyle
 import com.kultri.bucetagram.model.ChatProfile
@@ -1133,6 +1135,26 @@ class TdlibService private constructor(context: Context) {
                     upsertMessage(message)
                 }
             }
+        }
+    }
+
+    fun votePoll(
+        message: ChatMessage,
+        optionIndices: List<Int>,
+        onError: (String) -> Unit = {},
+    ) {
+        if (optionIndices.isEmpty()) {
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.SetPollAnswer(
+                    message.chatId,
+                    message.id,
+                    optionIndices.toIntArray(),
+                ),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            )
         }
     }
 
@@ -2947,6 +2969,7 @@ class TdlibService private constructor(context: Context) {
                 .orEmpty(),
             canBeQuoted = formattedText?.text?.isNotBlank() == true,
             media = mediaFor(message.content),
+            poll = pollFor(message.content),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
             isPinned = message.isPinned,
@@ -3193,12 +3216,13 @@ class TdlibService private constructor(context: Context) {
     private fun updateMessageContent(update: TdApi.UpdateMessageContent) {
         val text = messagePreview(update.newContent)
         val media = mediaFor(update.newContent)
+        val poll = pollFor(update.newContent)
         _messages.update { allMessages ->
             val current = allMessages[update.chatId].orEmpty()
             allMessages + (
                 update.chatId to current.map { message ->
                     if (message.id == update.messageId) {
-                        message.copy(text = text, media = media)
+                        message.copy(text = text, media = media, poll = poll)
                     } else {
                         message
                     }
@@ -3785,6 +3809,33 @@ class TdlibService private constructor(context: Context) {
             location = location,
             lastActive = if (session.isCurrent) "" else formatTime(session.lastActiveDate),
             isCurrent = session.isCurrent,
+        )
+    }
+
+    private fun pollFor(content: TdApi.MessageContent?): ChatPoll? {
+        val messagePoll = content as? TdApi.MessagePoll ?: return null
+        val poll = messagePoll.poll
+        return ChatPoll(
+            id = poll.id,
+            question = poll.question.text,
+            description = messagePoll.description?.text?.takeIf { it.isNotBlank() },
+            options = poll.options.orEmpty().map { option ->
+                ChatPollOption(
+                    id = option.id,
+                    text = option.text.text,
+                    voterCount = option.voterCount,
+                    percentage = option.votePercentage,
+                    isChosen = option.isChosen,
+                )
+            },
+            totalVoters = poll.totalVoterCount,
+            isAnonymous = poll.isAnonymous,
+            allowsMultipleAnswers = poll.allowsMultipleAnswers,
+            allowsRevoting = poll.allowsRevoting,
+            isClosed = poll.isClosed,
+            isQuiz = poll.type is TdApi.PollTypeQuiz,
+            canSeeResults = poll.canSeeResults,
+            canVote = poll.voteRestrictionReason == null,
         )
     }
 

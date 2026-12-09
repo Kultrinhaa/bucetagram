@@ -7,6 +7,29 @@ data class MessageReaction(
     val customEmojiId: Long? = null,
 )
 
+data class ChatPollOption(
+    val id: String,
+    val text: String,
+    val voterCount: Int,
+    val percentage: Int,
+    val isChosen: Boolean,
+)
+
+data class ChatPoll(
+    val id: Long,
+    val question: String,
+    val description: String? = null,
+    val options: List<ChatPollOption> = emptyList(),
+    val totalVoters: Int = 0,
+    val isAnonymous: Boolean = true,
+    val allowsMultipleAnswers: Boolean = false,
+    val allowsRevoting: Boolean = false,
+    val isClosed: Boolean = false,
+    val isQuiz: Boolean = false,
+    val canSeeResults: Boolean = true,
+    val canVote: Boolean = true,
+)
+
 data class ChatMessage(
     val id: Long,
     val chatId: Long,
@@ -27,6 +50,7 @@ data class ChatMessage(
     val textEntities: List<ChatTextEntity> = emptyList(),
     val canBeQuoted: Boolean = false,
     val media: ChatMedia? = null,
+    val poll: ChatPoll? = null,
     val senderPhotoFileId: Int? = null,
     val senderPhotoPath: String? = null,
     val isPinned: Boolean = false,

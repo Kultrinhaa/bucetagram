@@ -162,6 +162,16 @@
     <string name="chat_poll_add_option">Add option</string>
     <string name="chat_poll_multiple">Allow multiple answers</string>
     <string name="chat_poll_create">Create</string>
+    <string name="chat_poll_vote">Vote</string>
+    <string name="chat_poll_closed">Final results</string>
+    <string name="chat_poll_anonymous">Anonymous</string>
+    <string name="chat_poll_public">Public</string>
+    <string name="chat_poll_quiz">Quiz</string>
+    <string name="chat_poll_multiple_answers">Multiple answers</string>
+    <string name="chat_poll_votes">%1$d votes</string>
+    <string name="chat_poll_no_votes">No votes yet</string>
+    <string name="chat_poll_vote_failed">Could not submit vote</string>
+    <string name="chat_poll_select_answers">Select one or more answers</string>
     <string name="chat_action_reply">Reply</string>
     <string name="chat_action_reply_another_chat">Reply in another chat</string>
     <string name="chat_action_quote">Quote</string>

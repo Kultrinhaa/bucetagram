@@ -162,6 +162,8 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.data.VoiceNoteRecorder
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatPoll
+import com.kultri.bucetagram.model.ChatPollOption
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ChatTextEntity
 import com.kultri.bucetagram.model.ChatTextStyle
@@ -929,6 +931,15 @@ fun ChatScreen(
                                             quickReactions
                                         }
                                         reactionsLoading = false
+                                    }
+                                },
+                                onVotePoll = { target, optionIndices ->
+                                    service.votePoll(target, optionIndices) {
+                                        Toast.makeText(
+                                            context,
+                                            R.string.chat_poll_vote_failed,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                     }
                                 },
                                 menuExpanded = menuMessageId == message.id,
@@ -1922,6 +1933,7 @@ private fun MessageBubble(
     onRetry: (ChatMessage) -> Unit,
     onToggleReaction: (ChatMessage, MessageReaction) -> Unit,
     onMoreReactions: (ChatMessage) -> Unit,
+    onVotePoll: (ChatMessage, List<Int>) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onBubblePositioned: ((Rect) -> Unit)? = null,
@@ -2206,24 +2218,54 @@ private fun MessageBubble(
                     )
                 }
 
-                when (val media = message.media) {
-                    is ChatMedia.Photo -> PhotoMessage(media = media, contentColor = contentColor)
-                    is ChatMedia.Sticker -> StickerMessage(media = media, contentColor = contentColor)
-                    is ChatMedia.Voice -> VoiceMessage(media = media, contentColor = contentColor)
-                    is ChatMedia.Video -> VideoMessage(media = media, contentColor = contentColor)
-                    is ChatMedia.Animation -> AnimationMessage(media = media, contentColor = contentColor)
-                    is ChatMedia.Audio -> AudioMessage(media = media, contentColor = contentColor)
-                    is ChatMedia.Document -> DocumentMessage(media = media, contentColor = contentColor)
-                    null -> Text(
-                        text = formattedAnnotatedString(
-                            message.text,
-                            message.textEntities,
-                            revealSpoilers = spoilersRevealed,
-                            spoilerColor = contentColor.copy(alpha = 0.92f),
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = contentColor,
+                val poll = message.poll
+                if (poll != null) {
+                    PollMessage(
+                        poll = poll,
+                        contentColor = contentColor,
+                        onVote = { optionIndices -> onVotePoll(message, optionIndices) },
                     )
+                } else {
+                    when (val media = message.media) {
+                        is ChatMedia.Photo -> PhotoMessage(
+                            media = media,
+                            contentColor = contentColor,
+                        )
+                        is ChatMedia.Sticker -> StickerMessage(
+                            media = media,
+                            contentColor = contentColor,
+                        )
+                        is ChatMedia.Voice -> VoiceMessage(
+                            media = media,
+                            contentColor = contentColor,
+                        )
+                        is ChatMedia.Video -> VideoMessage(
+                            media = media,
+                            contentColor = contentColor,
+                        )
+                        is ChatMedia.Animation -> AnimationMessage(
+                            media = media,
+                            contentColor = contentColor,
+                        )
+                        is ChatMedia.Audio -> AudioMessage(
+                            media = media,
+                            contentColor = contentColor,
+                        )
+                        is ChatMedia.Document -> DocumentMessage(
+                            media = media,
+                            contentColor = contentColor,
+                        )
+                        null -> Text(
+                            text = formattedAnnotatedString(
+                                message.text,
+                                message.textEntities,
+                                revealSpoilers = spoilersRevealed,
+                                spoilerColor = contentColor.copy(alpha = 0.92f),
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = contentColor,
+                        )
+                    }
                 }
 
                 if (message.reactions.isNotEmpty()) {
@@ -2709,6 +2751,205 @@ private fun SenderAvatar(message: ChatMessage) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PollMessage(
+    poll: ChatPoll,
+    contentColor: Color,
+    onVote: (List<Int>) -> Unit,
+) {
+    var selected by remember(poll.id) {
+        mutableStateOf(
+            poll.options.mapIndexedNotNull { index, option ->
+                index.takeIf { option.isChosen }
+            }.toSet(),
+        )
+    }
+    LaunchedEffect(poll.options) {
+        selected = poll.options.mapIndexedNotNull { index, option ->
+            index.takeIf { option.isChosen }
+        }.toSet()
+    }
+    val showResults = poll.isClosed || poll.canSeeResults
+    val canVote = poll.canVote && !poll.isClosed
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = poll.question,
+            style = MaterialTheme.typography.titleMedium,
+            color = contentColor,
+        )
+        poll.description?.let { description ->
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor.copy(alpha = 0.75f),
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        poll.options.forEachIndexed { index, option ->
+            PollOptionRow(
+                option = option,
+                chosen = index in selected || option.isChosen,
+                showResults = showResults,
+                contentColor = contentColor,
+                enabled = canVote,
+                onClick = {
+                    if (canVote) {
+                        if (poll.allowsMultipleAnswers) {
+                            selected = if (index in selected) {
+                                selected - index
+                            } else {
+                                selected + index
+                            }
+                        } else {
+                            selected = setOf(index)
+                            onVote(listOf(index))
+                        }
+                    }
+                },
+            )
+        }
+        if (poll.allowsMultipleAnswers && canVote) {
+            FilledTonalButton(
+                onClick = { onVote(selected.sorted()) },
+                enabled = selected.isNotEmpty(),
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(text = stringResource(R.string.chat_poll_vote))
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = if (poll.totalVoters > 0) {
+                    stringResource(R.string.chat_poll_votes, poll.totalVoters)
+                } else {
+                    stringResource(R.string.chat_poll_no_votes)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.7f),
+            )
+            if (poll.isClosed) {
+                PollBadge(
+                    text = stringResource(R.string.chat_poll_closed),
+                    contentColor = contentColor,
+                )
+            }
+            if (poll.isQuiz) {
+                PollBadge(
+                    text = stringResource(R.string.chat_poll_quiz),
+                    contentColor = contentColor,
+                )
+            }
+            if (poll.allowsMultipleAnswers) {
+                PollBadge(
+                    text = stringResource(R.string.chat_poll_multiple_answers),
+                    contentColor = contentColor,
+                )
+            }
+            PollBadge(
+                text = stringResource(
+                    if (poll.isAnonymous) R.string.chat_poll_anonymous
+                    else R.string.chat_poll_public,
+                ),
+                contentColor = contentColor,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PollOptionRow(
+    option: ChatPollOption,
+    chosen: Boolean,
+    showResults: Boolean,
+    contentColor: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val fraction = (option.percentage.coerceIn(0, 100)) / 100f
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .then(
+                if (enabled) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
+        shape = RoundedCornerShape(12.dp),
+        color = if (chosen) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+        } else {
+            contentColor.copy(alpha = 0.08f)
+        },
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (chosen) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = option.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentColor,
+                    modifier = Modifier.weight(1f),
+                )
+                if (showResults) {
+                    Text(
+                        text = "${option.percentage}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentColor.copy(alpha = 0.8f),
+                    )
+                }
+            }
+            if (showResults) {
+                Spacer(modifier = Modifier.height(5.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(contentColor.copy(alpha = 0.12f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PollBadge(text: String, contentColor: Color) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = contentColor.copy(alpha = 0.10f),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor.copy(alpha = 0.8f),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 }
 

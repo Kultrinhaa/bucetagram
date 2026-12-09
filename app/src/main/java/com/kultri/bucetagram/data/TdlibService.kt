@@ -2796,6 +2796,7 @@ class TdlibService private constructor(context: Context) {
             replyToSender = reply?.origin?.let { replySenderName(it) },
             replyToText = replyText?.takeIf { it.isNotBlank() },
             replyToMediaKind = reply?.content?.let { mediaKindFor(it) },
+            replyToMessageId = reply?.messageId,
             media = mediaFor(message.content),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },

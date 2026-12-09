@@ -556,12 +556,20 @@ fun ChatScreen(
             highlightedMessageId = null
         }
     }
+    fun jumpToMessage(messageId: Long) {
+        pendingJumpMessageId = messageId
+        if (messages.none { it.id == messageId }) {
+            service.loadMessagesAround(chat.id, messageId) { loaded ->
+                if (!loaded && pendingJumpMessageId == messageId) {
+                    pendingJumpMessageId = null
+                }
+            }
+        }
+    }
+
     fun openSearchResult(message: ChatMessage) {
         closeSearch()
-        pendingJumpMessageId = message.id
-        if (messages.none { it.id == message.id }) {
-            service.loadMessagesAround(chat.id, message.id)
-        }
+        jumpToMessage(message.id)
     }
 
     val shouldLoadOlder by remember(messages) {
@@ -724,6 +732,7 @@ fun ChatScreen(
                                 selected = message.id in selectedMessageIds,
                                 highlighted = message.id == highlightedMessageId,
                                 onToggleSelection = { toggleSelection(message.id) },
+                                onJumpToMessage = { target -> jumpToMessage(target) },
                                 onReplySwipe = { replyingTo = it },
                                 onReply = { replyingTo = it },
                                 onCopy = { copyMessages(listOf(it)) },
@@ -1540,6 +1549,7 @@ private fun MessageBubble(
     selected: Boolean,
     highlighted: Boolean = false,
     onToggleSelection: () -> Unit,
+    onJumpToMessage: (Long) -> Unit,
     onReplySwipe: (ChatMessage) -> Unit,
     onReply: (ChatMessage) -> Unit,
     onCopy: (ChatMessage) -> Unit,
@@ -1707,8 +1717,17 @@ private fun MessageBubble(
             ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 if (message.replyToText != null) {
+                    val replyTarget = message.replyToMessageId
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(
+                                enabled = replyTarget != null,
+                                onClickLabel = stringResource(R.string.chat_jump_to_message),
+                            ) {
+                                replyTarget?.let(onJumpToMessage)
+                            },
                         shape = RoundedCornerShape(14.dp),
                         color = contentColor.copy(alpha = 0.10f),
                     ) {

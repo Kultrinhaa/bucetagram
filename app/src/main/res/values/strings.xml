@@ -596,6 +596,11 @@
     <string name="chat_profile_member_unknown">Unknown user</string>
     <string name="chat_profile_send_message">Send message</string>
     <string name="chat_profile_invite_link">Invite link</string>
+    <string name="chat_profile_add_member">Add member</string>
+    <string name="chat_add_members_title">Add members</string>
+    <string name="chat_add_members_empty">No contacts available to add</string>
+    <string name="chat_add_members_success">Members added</string>
+    <string name="action_add">Add</string>
     <string name="chat_invite_link_title">Invite link</string>
     <string name="chat_invite_link_unavailable">Could not get the invite link</string>
     <string name="chat_invite_link_copied">Invite link copied</string>

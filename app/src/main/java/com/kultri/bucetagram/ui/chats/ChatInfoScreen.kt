@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,6 +97,9 @@ fun ChatInfoScreen(
     var inviteLink by remember(chat.id) { mutableStateOf<String?>(null) }
     var inviteLoading by remember(chat.id) { mutableStateOf(false) }
     var showLeaveDialog by remember(chat.id) { mutableStateOf(false) }
+    var showAddMembers by remember(chat.id) { mutableStateOf(false) }
+    var selectedNewMembers by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
+    val contactsState by service.contacts.collectAsState()
     val profileKey = viewedUserId?.let { -it } ?: chat.id
     val isBlocked = blockedOverride ?: chat.isBlocked
 
@@ -107,6 +112,11 @@ fun ChatInfoScreen(
     }
     LaunchedEffect(viewedUserId) {
         viewedUserId?.let { userId -> service.loadUserProfile(userId) }
+    }
+    LaunchedEffect(showAddMembers) {
+        if (showAddMembers) {
+            service.loadContacts()
+        }
     }
 
     fun goBack() {
@@ -212,6 +222,7 @@ fun ChatInfoScreen(
                     onMessageClick = viewedUserId?.let { userId ->
                         { onOpenUserChat(userId) }
                     },
+                    onAddMembersClick = { showAddMembers = true },
                 )
             }
         }
@@ -369,6 +380,96 @@ fun ChatInfoScreen(
             },
         )
     }
+
+    if (showAddMembers) {
+        val existingIds = profiles[chat.id]?.members.orEmpty().map { it.userId }.toSet()
+        val candidates = contactsState.contacts.filter { it.userId !in existingIds }
+        AlertDialog(
+            onDismissRequest = {
+                showAddMembers = false
+                selectedNewMembers = emptySet()
+            },
+            title = { Text(text = stringResource(R.string.chat_add_members_title)) },
+            text = {
+                when {
+                    contactsState.isLoading && candidates.isEmpty() -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                    candidates.isEmpty() -> Text(
+                        text = stringResource(R.string.chat_add_members_empty),
+                    )
+                    else -> LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(candidates, key = { it.userId }) { contact ->
+                            val checked = contact.userId in selectedNewMembers
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedNewMembers = if (checked) {
+                                            selectedNewMembers - contact.userId
+                                        } else {
+                                            selectedNewMembers + contact.userId
+                                        }
+                                    }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = null,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = contact.displayName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = selectedNewMembers.isNotEmpty(),
+                    onClick = {
+                        val ids = selectedNewMembers.toList()
+                        showAddMembers = false
+                        selectedNewMembers = emptySet()
+                        service.addChatMembers(
+                            chatId = chat.id,
+                            userIds = ids,
+                            onError = { message ->
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                        Toast.makeText(
+                            context,
+                            R.string.chat_add_members_success,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_add))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAddMembers = false
+                        selectedNewMembers = emptySet()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -386,6 +487,7 @@ private fun ProfileContent(
     canLeave: Boolean = false,
     onLeaveClick: () -> Unit = {},
     onMessageClick: (() -> Unit)? = null,
+    onAddMembersClick: () -> Unit = {},
 ) {
     val photoMessages = remember(mediaMessages) {
         mediaMessages.filter { it.media is ChatMedia.Photo }.take(40)
@@ -601,6 +703,12 @@ private fun ProfileContent(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    IconButton(onClick = onAddMembersClick) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_person_add),
+                            contentDescription = stringResource(R.string.chat_profile_add_member),
+                        )
+                    }
                 }
             }
             if (profile.members.isEmpty()) {

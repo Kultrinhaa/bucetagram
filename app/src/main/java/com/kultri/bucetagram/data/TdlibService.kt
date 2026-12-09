@@ -1035,6 +1035,20 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun addChatMembers(
+        chatId: Long,
+        userIds: List<Long>,
+        onError: (String) -> Unit = {},
+    ) {
+        if (userIds.isEmpty()) {
+            return
+        }
+        send(
+            TdApi.AddChatMembers(chatId, userIds.toLongArray()),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        )
+    }
+
     fun checkInviteLink(
         inviteLink: String,
         onResult: (InviteLinkPreview) -> Unit,

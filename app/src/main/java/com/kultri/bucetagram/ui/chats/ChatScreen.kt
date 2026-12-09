@@ -1,6 +1,8 @@
 package com.kultri.bucetagram.ui.chats
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.MediaController
@@ -90,6 +92,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -128,12 +131,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.AppPreferences
+import com.kultri.bucetagram.data.LocationProvider
 import com.kultri.bucetagram.data.MessageCopyFormatter
 import com.kultri.bucetagram.data.TdlibService
+import com.kultri.bucetagram.data.VoiceNoteRecorder
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
@@ -148,6 +154,7 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -195,6 +202,8 @@ fun ChatScreen(
     var showProfile by remember(chat.id) { mutableStateOf(false) }
     var showContactPicker by remember(chat.id) { mutableStateOf(false) }
     var showPollDialog by remember(chat.id) { mutableStateOf(false) }
+    var voiceRecorder by remember(chat.id) { mutableStateOf<VoiceNoteRecorder?>(null) }
+    var recordingSeconds by remember(chat.id) { mutableIntStateOf(0) }
     val backSwipeModifier = rememberBackSwipeModifier(
         onBack = {
             if (selectedMessageIds.isNotEmpty()) {
@@ -210,6 +219,7 @@ fun ChatScreen(
     DisposableEffect(chat.id) {
         AppVisibility.activeChatId = chat.id
         onDispose {
+            voiceRecorder?.cancel()
             service.cancelTyping(chat.id)
             if (AppVisibility.activeChatId == chat.id) {
                 AppVisibility.activeChatId = null
@@ -225,6 +235,136 @@ fun ChatScreen(
             onAttach(uri, draft.trim().takeIf { it.isNotBlank() }, replyingTo?.id)
             draft = ""
             replyingTo = null
+        }
+    }
+    fun startVoiceRecording() {
+        if (voiceRecorder != null) {
+            return
+        }
+        val recorder = VoiceNoteRecorder(context)
+        if (!recorder.start()) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.chat_voice_record_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        voiceRecorder = recorder
+        recordingSeconds = 0
+    }
+
+    val voicePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            Toast.makeText(
+                context,
+                context.getString(R.string.chat_voice_permission_denied),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun requestVoiceRecording() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun cancelVoiceRecording() {
+        voiceRecorder?.cancel()
+        voiceRecorder = null
+    }
+
+    fun sendVoiceRecording() {
+        val recorder = voiceRecorder ?: return
+        voiceRecorder = null
+        val note = recorder.stop()
+        if (note == null) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.chat_voice_record_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        service.sendVoiceNote(
+            chatId = chat.id,
+            file = note.file,
+            durationSeconds = note.durationSeconds,
+            replyToMessageId = replyingTo?.id,
+        ) { error ->
+            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+        }
+        replyingTo = null
+    }
+
+    fun sendCurrentLocation() {
+        LocationProvider.requestCurrentLocation(
+            context = context,
+            onResult = { location ->
+                service.sendLocation(
+                    chatId = chat.id,
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    horizontalAccuracy = location.accuracyMeters,
+                    replyToMessageId = replyingTo?.id,
+                ) { error ->
+                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                }
+                replyingTo = null
+            },
+            onError = { message ->
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { permissions ->
+        val granted = permissions.values.any { it } || LocationProvider.hasPermission(context)
+        if (granted) {
+            sendCurrentLocation()
+        } else {
+            Toast.makeText(
+                context,
+                context.getString(R.string.chat_location_permission_denied),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun requestLocation() {
+        if (LocationProvider.hasPermission(context)) {
+            sendCurrentLocation()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+
+    LaunchedEffect(voiceRecorder) {
+        if (voiceRecorder == null) {
+            recordingSeconds = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(1_000)
+            recordingSeconds += 1
         }
     }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -423,6 +563,12 @@ fun ChatScreen(
                         onAttachFile = { attachLauncher.launch(arrayOf("*/*")) },
                         onShareContact = { showContactPicker = true },
                         onCreatePoll = { showPollDialog = true },
+                        onShareLocation = { requestLocation() },
+                        isRecording = voiceRecorder != null,
+                        recordingDurationSeconds = recordingSeconds,
+                        onStartRecording = { requestVoiceRecording() },
+                        onCancelRecording = { cancelVoiceRecording() },
+                        onSendRecording = { sendVoiceRecording() },
                         onCancelReply = { replyingTo = null },
                     )
                 }
@@ -2192,6 +2338,12 @@ private fun MessageComposer(
     onAttachFile: () -> Unit,
     onShareContact: () -> Unit,
     onCreatePoll: () -> Unit,
+    onShareLocation: () -> Unit,
+    isRecording: Boolean,
+    recordingDurationSeconds: Int,
+    onStartRecording: () -> Unit,
+    onCancelRecording: () -> Unit,
+    onSendRecording: () -> Unit,
     onCancelReply: () -> Unit,
 ) {
     var attachMenuExpanded by remember { mutableStateOf(false) }
@@ -2268,93 +2420,180 @@ private fun MessageComposer(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Box(modifier = Modifier.padding(bottom = 4.dp)) {
-                    IconButton(onClick = { attachMenuExpanded = true }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_attach_file),
-                            contentDescription = stringResource(R.string.chat_action_attach),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = attachMenuExpanded,
-                        onDismissRequest = { attachMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_attach_file)) },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_insert_drive_file),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                attachMenuExpanded = false
-                                onAttachFile()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_attach_contact)) },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_person),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                attachMenuExpanded = false
-                                onShareContact()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_attach_poll)) },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_poll),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                attachMenuExpanded = false
-                                onCreatePoll()
-                            },
-                        )
-                    }
-                }
-                TextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(text = stringResource(R.string.chat_input_hint)) },
-                    shape = RoundedCornerShape(28.dp),
-                    maxLines = 4,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { onSend() }),
+            if (isRecording) {
+                RecordingBar(
+                    durationSeconds = recordingDurationSeconds,
+                    onCancel = onCancelRecording,
+                    onSend = onSendRecording,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledIconButton(
-                    onClick = onSend,
-                    enabled = draft.isNotBlank(),
-                    modifier = Modifier.scale(sendScale),
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_send),
-                        contentDescription = stringResource(R.string.cd_send),
+                    Box(modifier = Modifier.padding(bottom = 4.dp)) {
+                        IconButton(onClick = { attachMenuExpanded = true }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_attach_file),
+                                contentDescription = stringResource(R.string.chat_action_attach),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = attachMenuExpanded,
+                            onDismissRequest = { attachMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_attach_file)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_insert_drive_file),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    attachMenuExpanded = false
+                                    onAttachFile()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_attach_contact)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_person),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    attachMenuExpanded = false
+                                    onShareContact()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_attach_poll)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_poll),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    attachMenuExpanded = false
+                                    onCreatePoll()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_attach_location)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_location_on),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    attachMenuExpanded = false
+                                    onShareLocation()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_attach_voice)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_mic),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    attachMenuExpanded = false
+                                    onStartRecording()
+                                },
+                            )
+                        }
+                    }
+                    TextField(
+                        value = draft,
+                        onValueChange = onDraftChange,
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text(text = stringResource(R.string.chat_input_hint)) },
+                        shape = RoundedCornerShape(28.dp),
+                        maxLines = 4,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { onSend() }),
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    if (draft.isBlank()) {
+                        FilledIconButton(onClick = onStartRecording) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mic),
+                                contentDescription = stringResource(R.string.chat_attach_voice),
+                            )
+                        }
+                    } else {
+                        FilledIconButton(
+                            onClick = onSend,
+                            modifier = Modifier.scale(sendScale),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_send),
+                                contentDescription = stringResource(R.string.cd_send),
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RecordingBar(
+    durationSeconds: Int,
+    onCancel: () -> Unit,
+    onSend: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onCancel) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.action_cancel),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.error),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = formatDuration(durationSeconds),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = stringResource(R.string.chat_recording),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        FilledIconButton(onClick = onSend) {
+            Icon(
+                painter = painterResource(R.drawable.ic_send),
+                contentDescription = stringResource(R.string.cd_send),
+            )
         }
     }
 }

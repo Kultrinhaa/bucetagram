@@ -789,6 +789,65 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun sendLocation(
+        chatId: Long,
+        latitude: Double,
+        longitude: Double,
+        horizontalAccuracy: Double,
+        replyToMessageId: Long?,
+        onError: (String) -> Unit = {},
+    ) {
+        cancelTyping(chatId)
+        scope.launch {
+            val replyTo = replyToMessageId?.let {
+                TdApi.InputMessageReplyToMessage(it, null, 0, null)
+            }
+            val content = TdApi.InputMessageLocation(
+                TdApi.Location(latitude, longitude, horizontalAccuracy),
+            )
+            send(
+                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { message ->
+                if (loadedMessageChats.contains(chatId)) {
+                    upsertMessage(message)
+                }
+            }
+        }
+    }
+
+    fun sendVoiceNote(
+        chatId: Long,
+        file: File,
+        durationSeconds: Int,
+        replyToMessageId: Long?,
+        onError: (String) -> Unit = {},
+    ) {
+        cancelTyping(chatId)
+        scope.launch {
+            val replyTo = replyToMessageId?.let {
+                TdApi.InputMessageReplyToMessage(it, null, 0, null)
+            }
+            val content = TdApi.InputMessageVoiceNote(
+                TdApi.InputVoiceNote(
+                    TdApi.InputFileLocal(file.absolutePath),
+                    durationSeconds,
+                    byteArrayOf(),
+                ),
+                null,
+                null,
+            )
+            send(
+                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { message ->
+                if (loadedMessageChats.contains(chatId)) {
+                    upsertMessage(message)
+                }
+            }
+        }
+    }
+
     private fun prepareMedia(uri: Uri): PreparedMedia? {
         val resolver = appContext.contentResolver
         val mimeType = (resolver.getType(uri) ?: mimeTypeFor(uri))

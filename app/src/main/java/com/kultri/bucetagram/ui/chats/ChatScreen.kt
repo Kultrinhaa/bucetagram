@@ -99,7 +99,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -156,7 +155,6 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -467,35 +465,30 @@ fun ChatScreen(
     }
 
     var lastNewestId by remember(chat.id) { mutableStateOf<Long?>(null) }
-    var initialPositioned by remember(chat.id) { mutableStateOf(false) }
     val isAtBottom by remember {
         derivedStateOf {
             val layoutInfo = listState.layoutInfo
-            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            layoutInfo.totalItemsCount == 0 || lastVisible >= layoutInfo.totalItemsCount - 4
+            val firstVisible = layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0
+            layoutInfo.totalItemsCount == 0 || firstVisible <= 3
         }
     }
     LaunchedEffect(messages) {
         val newest = messages.lastOrNull()?.id ?: return@LaunchedEffect
         val previousNewest = lastNewestId
-        if (previousNewest == null) {
-            // Wait until the list has been measured with these messages, otherwise
-            // the first scroll targets the previous (possibly empty) item count.
-            snapshotFlow { listState.layoutInfo.totalItemsCount }
-                .first { it >= messages.size + 1 }
-            // Jump straight to the newest message before pagination can prepend
-            // older items and leave the viewport in the middle of the history.
-            listState.scrollToItem(messages.size)
-            initialPositioned = true
-        } else if (newest > previousNewest && isAtBottom) {
-            listState.animateScrollToItem(messages.size)
+        if (previousNewest != null && newest > previousNewest && isAtBottom) {
+            // The list is reversed, so the newest message lives at index 0.
+            listState.animateScrollToItem(0)
         }
         lastNewestId = newest
     }
 
     val shouldLoadOlder by remember(messages) {
         derivedStateOf {
-            messages.isNotEmpty() && listState.firstVisibleItemIndex <= 1
+            val layoutInfo = listState.layoutInfo
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            messages.isNotEmpty() &&
+                layoutInfo.totalItemsCount > 0 &&
+                lastVisible >= layoutInfo.totalItemsCount - 3
         }
     }
     var autoLoadAllowed by remember(chat.id) { mutableStateOf(true) }
@@ -504,19 +497,8 @@ fun ChatScreen(
             autoLoadAllowed = true
         }
     }
-    LaunchedEffect(
-        shouldLoadOlder,
-        historyState.isLoading,
-        historyState.hasMore,
-        initialPositioned,
-    ) {
-        if (
-            initialPositioned &&
-            shouldLoadOlder &&
-            autoLoadAllowed &&
-            !historyState.isLoading &&
-            historyState.hasMore
-        ) {
+    LaunchedEffect(shouldLoadOlder, historyState.isLoading, historyState.hasMore) {
+        if (shouldLoadOlder && autoLoadAllowed && !historyState.isLoading && historyState.hasMore) {
             autoLoadAllowed = false
             onLoadOlder()
         }
@@ -606,16 +588,9 @@ fun ChatScreen(
                     state = listState,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
+                    reverseLayout = true,
                 ) {
-                    item(key = "history_header") {
-                        HistoryHeader(
-                            hasMessages = messages.isNotEmpty(),
-                            historyState = historyState,
-                            onLoadOlder = onLoadOlder,
-                            modifier = Modifier,
-                        )
-                    }
-                    items(messages, key = { it.id }) { message ->
+                    items(messages.asReversed(), key = { it.id }) { message ->
                         MessageBubble(
                             chat = chat,
                             message = message,
@@ -647,6 +622,14 @@ fun ChatScreen(
                             },
                         )
                     }
+                    item(key = "history_header") {
+                        HistoryHeader(
+                            hasMessages = messages.isNotEmpty(),
+                            historyState = historyState,
+                            onLoadOlder = onLoadOlder,
+                            modifier = Modifier,
+                        )
+                    }
                 }
                 AnimatedVisibility(
                     visible = !isAtBottom && messages.isNotEmpty() && menuMessageId == null,
@@ -659,7 +642,7 @@ fun ChatScreen(
                     FilledIconButton(
                         onClick = {
                             coroutineScope.launch {
-                                listState.animateScrollToItem(messages.size)
+                                listState.animateScrollToItem(0)
                             }
                         },
                     ) {

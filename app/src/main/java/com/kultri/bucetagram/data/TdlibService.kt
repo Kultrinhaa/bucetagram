@@ -1536,13 +1536,26 @@ class TdlibService private constructor(context: Context) {
                 true,
             )
             val replyTo = inputReplyTo(reply, quote)
+            val options = TdApi.MessageSendOptions(
+                null,
+                false,
+                false,
+                false,
+                false,
+                0L,
+                false,
+                TdApi.MessageSchedulingStateSendAtDate(sendAt, 0),
+                0L,
+                0,
+                false,
+            )
             send(
                 TdApi.SendMessage(
                     chatId,
                     null,
                     replyTo,
+                    options,
                     null,
-                    TdApi.MessageSchedulingStateSendAtDate(sendAt, 0),
                     content,
                 ),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },

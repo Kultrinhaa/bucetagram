@@ -165,6 +165,7 @@
     <string name="chat_quote_title">Quote message</string>
     <string name="chat_quote_description">Tap a word to select it, or drag the handles to adjust.</string>
     <string name="chat_quote_action">Quote</string>
+    <string name="chat_quoted_marker">Quoted message</string>
     <string name="chat_list_mark_read">Mark as read</string>
     <string name="chat_list_mark_unread">Mark as unread</string>
     <string name="chat_list_leave">Leave chat</string>

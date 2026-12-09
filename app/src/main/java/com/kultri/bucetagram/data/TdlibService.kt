@@ -616,6 +616,63 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun setChatMuted(
+        chatId: Long,
+        muteForSeconds: Int,
+        onError: (String) -> Unit = {},
+    ) {
+        val chat = chatCache[chatId] ?: return
+        val current = chat.notificationSettings ?: return
+        val updated = TdApi.ChatNotificationSettings(
+            false,
+            muteForSeconds,
+            current.useDefaultSound,
+            current.soundId,
+            current.useDefaultShowPreview,
+            current.showPreview,
+            current.useDefaultMuteStories,
+            current.muteStories,
+            current.useDefaultStorySound,
+            current.storySoundId,
+            current.useDefaultShowStoryPoster,
+            current.showStoryPoster,
+            current.useDefaultDisablePinnedMessageNotifications,
+            current.disablePinnedMessageNotifications,
+            current.useDefaultDisableMentionNotifications,
+            current.disableMentionNotifications,
+        )
+        chat.notificationSettings = updated
+        upsertChat(toChatSummary(chat))
+        scope.launch {
+            send(
+                TdApi.SetChatNotificationSettings(chatId, updated),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            )
+        }
+    }
+
+    fun setChatBlocked(
+        chatId: Long,
+        blocked: Boolean,
+        onError: (String) -> Unit = {},
+    ) {
+        val chat = chatCache[chatId] ?: return
+        val sender = chat.messageSenderId
+        if (sender !is TdApi.MessageSenderUser) {
+            mainHandler.post { onError(appContext.getString(R.string.chat_block_failed)) }
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.SetMessageSenderBlockList(
+                    sender,
+                    if (blocked) TdApi.BlockListMain() else null,
+                ),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            )
+        }
+    }
+
     fun findSavedMessages(onResult: (ChatSummary?) -> Unit) {
         scope.launch {
             val cached = chatCache.values.firstOrNull(::isSavedMessagesChat)
@@ -1514,6 +1571,16 @@ class TdlibService private constructor(context: Context) {
                 val chat = chatCache[update.chatId] ?: return
                 chat.title = update.title
                 chatTitles[update.chatId] = update.title
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatNotificationSettings -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.notificationSettings = update.notificationSettings
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatBlockList -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.blockList = update.blockList
                 upsertChat(toChatSummary(chat))
             }
             is TdApi.UpdateChatReadInbox -> {
@@ -2577,6 +2644,8 @@ class TdlibService private constructor(context: Context) {
         val isGroup = chatIsGroup(chat)
         val privateUserId = (chat.type as? TdApi.ChatTypePrivate)?.userId
         val userStatus = privateUserId?.let { userStatuses[it] ?: userCache[it]?.status }
+        val notificationSettings = chat.notificationSettings
+        val muteFor = notificationSettings?.takeIf { !it.useDefaultMuteFor }?.muteFor ?: 0
         return ChatSummary(
             id = chat.id,
             title = chat.title,
@@ -2593,6 +2662,9 @@ class TdlibService private constructor(context: Context) {
             photoPath = requestFile(photoFile, priority = 1),
             isPinned = mainPosition?.isPinned == true,
             isMarkedAsUnread = chat.isMarkedAsUnread,
+            isMuted = muteFor > 0,
+            muteForSeconds = muteFor,
+            isBlocked = chat.blockList != null,
             isArchived = (archivePosition?.order ?: 0L) != 0L,
             order = position?.order ?: 0L,
             lastMessageId = lastMessage?.id ?: 0L,

@@ -74,6 +74,7 @@ fun ArchivedChatsScreen(
     onChatMarkRead: (ChatSummary) -> Unit = {},
     onChatMarkUnread: (ChatSummary) -> Unit = {},
     onChatArchiveToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
+    onChatMute: (ChatSummary, Int) -> Unit = { _, _ -> },
     onChatLeave: (ChatSummary) -> Unit = {},
     onChatDelete: (ChatSummary) -> Unit = {},
 ) {
@@ -105,6 +106,7 @@ fun ArchivedChatsScreen(
         onChatMarkRead = onChatMarkRead,
         onChatMarkUnread = onChatMarkUnread,
         onChatArchiveToggle = onChatArchiveToggle,
+        onChatMute = onChatMute,
         onChatLeave = onChatLeave,
         onChatDelete = onChatDelete,
     )
@@ -130,10 +132,12 @@ fun ChatsScreen(
     onChatMarkRead: (ChatSummary) -> Unit = {},
     onChatMarkUnread: (ChatSummary) -> Unit = {},
     onChatArchiveToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
+    onChatMute: (ChatSummary, Int) -> Unit = { _, _ -> },
     onChatLeave: (ChatSummary) -> Unit = {},
     onChatDelete: (ChatSummary) -> Unit = {},
 ) {
     var menuFolderId by remember { mutableStateOf<Int?>(null) }
+    var notificationTarget by remember { mutableStateOf<ChatSummary?>(null) }
     var removeTarget by remember { mutableStateOf<ChatFolderSummary?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -197,6 +201,7 @@ fun ChatsScreen(
                     onMarkRead = { onChatMarkRead(chat) },
                     onMarkUnread = { onChatMarkUnread(chat) },
                     onArchiveToggle = { onChatArchiveToggle(chat, it) },
+                    onNotifications = { notificationTarget = chat },
                     onLeave = { onChatLeave(chat) },
                     onDelete = { onChatDelete(chat) },
                 )
@@ -239,6 +244,16 @@ fun ChatsScreen(
                 },
             )
         }
+    }
+
+    notificationTarget?.let { chat ->
+        ChatNotificationSheet(
+            chatTitle = chat.title,
+            isMuted = chat.isMuted,
+            muteForSeconds = chat.muteForSeconds,
+            onDismiss = { notificationTarget = null },
+            onSelectMute = { seconds -> onChatMute(chat, seconds) },
+        )
     }
 
     removeTarget?.let { target ->
@@ -526,6 +541,7 @@ private fun ChatRow(
     onMarkRead: () -> Unit,
     onMarkUnread: () -> Unit,
     onArchiveToggle: (Boolean) -> Unit,
+    onNotifications: () -> Unit,
     onLeave: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -605,6 +621,15 @@ private fun ChatRow(
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             painter = painterResource(R.drawable.ic_push_pin),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (chat.isMuted) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_volume_off),
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -758,6 +783,26 @@ private fun ChatRow(
                 onClick = {
                     showMenu = false
                     onArchiveToggle(!chat.isArchived)
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.chat_notifications),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(
+                            if (chat.isMuted) R.drawable.ic_volume_off else R.drawable.ic_notifications,
+                        ),
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    showMenu = false
+                    onNotifications()
                 },
             )
             if (chat.isGroup && !chat.isArchived) {

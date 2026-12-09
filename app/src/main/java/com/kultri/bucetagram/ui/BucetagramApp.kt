@@ -469,6 +469,11 @@ fun BucetagramApp(
                                 onChatMarkRead = service::markChatRead,
                                 onChatMarkUnread = service::markChatUnread,
                                 onChatArchiveToggle = service::setChatArchived,
+                                onChatMute = { chat, seconds ->
+                                    service.setChatMuted(chat.id, seconds) { message ->
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                                 onChatLeave = service::leaveChat,
                                 onChatDelete = service::deleteChat,
                             )
@@ -505,6 +510,11 @@ fun BucetagramApp(
                                 onChatMarkRead = service::markChatRead,
                                 onChatMarkUnread = service::markChatUnread,
                                 onChatArchiveToggle = service::setChatArchived,
+                                onChatMute = { chat, seconds ->
+                                    service.setChatMuted(chat.id, seconds) { message ->
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                                 onChatLeave = service::leaveChat,
                                 onChatDelete = service::deleteChat,
                             )

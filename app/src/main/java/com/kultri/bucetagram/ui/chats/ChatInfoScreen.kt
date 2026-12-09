@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +72,14 @@ fun ChatInfoScreen(
 ) {
     val profiles by service.chatProfiles.collectAsState()
     var viewedUserId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    var showBlockDialog by remember(chat.id) { mutableStateOf(false) }
+    var blockedOverride by remember(chat.id) { mutableStateOf<Boolean?>(null) }
     val profileKey = viewedUserId?.let { -it } ?: chat.id
+    val isBlocked = blockedOverride ?: chat.isBlocked
+
+    LaunchedEffect(chat.isBlocked) {
+        blockedOverride = null
+    }
 
     LaunchedEffect(chat.id) {
         service.loadChatProfile(chat.id)
@@ -148,6 +157,9 @@ fun ChatInfoScreen(
                 ProfileContent(
                     profile = currentProfile,
                     hidePhoneNumbers = hidePhoneNumbers,
+                    canBlock = !chat.isSavedMessages,
+                    isBlocked = isBlocked,
+                    onBlockClick = { showBlockDialog = true },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
@@ -158,12 +170,58 @@ fun ChatInfoScreen(
             }
         }
     }
+
+    if (showBlockDialog) {
+        AlertDialog(
+            onDismissRequest = { showBlockDialog = false },
+            title = {
+                Text(
+                    text = stringResource(
+                        if (isBlocked) R.string.chat_unblock else R.string.chat_block_confirm_title,
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        if (isBlocked) R.string.chat_unblock_confirm_text
+                        else R.string.chat_block_confirm_text,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBlockDialog = false
+                        blockedOverride = !isBlocked
+                        service.setChatBlocked(chat.id, !isBlocked) {
+                            blockedOverride = null
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isBlocked) R.string.chat_unblock else R.string.chat_block_confirm_action,
+                        ),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockDialog = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
 private fun ProfileContent(
     profile: ChatProfile,
     hidePhoneNumbers: Boolean,
+    canBlock: Boolean,
+    isBlocked: Boolean,
+    onBlockClick: () -> Unit,
     modifier: Modifier = Modifier,
     onMemberClick: (ChatProfileMember) -> Unit,
 ) {
@@ -218,6 +276,30 @@ private fun ProfileContent(
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+        }
+        if (canBlock && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "block") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(
+                                if (isBlocked) R.string.chat_unblock else R.string.chat_block,
+                            ),
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_block),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = onBlockClick),
+                )
             }
         }
         if (profile.isGroup) {

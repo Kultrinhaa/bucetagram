@@ -1265,6 +1265,27 @@ private fun ChatSearchResultRow(
                 )
             }
             Spacer(modifier = Modifier.height(2.dp))
+            if (!message.replyToQuoteText.isNullOrBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_format_quote),
+                        contentDescription = stringResource(R.string.chat_quoted_marker),
+                        modifier = Modifier.size(13.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = message.replyToQuoteText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Text(
                 text = snippet,
                 style = MaterialTheme.typography.bodyMedium,

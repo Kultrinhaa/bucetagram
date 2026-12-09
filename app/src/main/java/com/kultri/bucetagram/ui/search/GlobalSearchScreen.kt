@@ -553,6 +553,15 @@ private fun SearchMessageRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
+                if (!result.message.replyToQuoteText.isNullOrBlank()) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_format_quote),
+                        contentDescription = stringResource(R.string.chat_quoted_marker),
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
                 Text(
                     text = result.message.time,
                     style = MaterialTheme.typography.labelSmall,

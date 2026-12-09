@@ -61,6 +61,12 @@ class AppPreferences(context: Context) {
             preferences.edit().putBoolean(KEY_BACKGROUND_SYNC_ENABLED, value).apply()
         }
 
+    var rememberChatScrollPosition: Boolean
+        get() = preferences.getBoolean(KEY_REMEMBER_CHAT_SCROLL_POSITION, true)
+        set(value) {
+            preferences.edit().putBoolean(KEY_REMEMBER_CHAT_SCROLL_POSITION, value).apply()
+        }
+
     var headerPosition: HeaderPosition
         get() = runCatching {
             HeaderPosition.valueOf(
@@ -101,5 +107,6 @@ class AppPreferences(context: Context) {
         const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
         const val KEY_LOGGED_IN = "logged_in"
         const val KEY_BACKGROUND_SYNC_ENABLED = "background_sync_enabled"
+        const val KEY_REMEMBER_CHAT_SCROLL_POSITION = "remember_chat_scroll_position"
     }
 }

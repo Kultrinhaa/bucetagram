@@ -125,6 +125,8 @@ fun BucetagramApp(
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
+    rememberChatScrollPosition: Boolean = true,
+    onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
     externalChatId: Long? = null,
     onExternalChatHandled: () -> Unit = {},
 ) {
@@ -240,6 +242,7 @@ fun BucetagramApp(
                 blurMenuBackground = blurMenuBackground,
                 hidePhoneNumbers = hidePhoneNumbers,
                 currentUserName = currentUser?.displayName.orEmpty(),
+                rememberScrollPosition = rememberChatScrollPosition,
                 onBack = {
                     openChatId = null
                     openedChat = null
@@ -457,6 +460,9 @@ fun BucetagramApp(
                                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                                 hidePhoneNumbers = hidePhoneNumbers,
                                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
+                                rememberChatScrollPosition = rememberChatScrollPosition,
+                                onRememberChatScrollPositionChange =
+                                    onRememberChatScrollPositionChange,
                                 modifier = Modifier.fillMaxSize(),
                                 onLogout = onLogout,
                             )

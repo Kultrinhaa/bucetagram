@@ -186,6 +186,7 @@
     <string name="settings_devices">Devices</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_data_storage">Data and Storage</string>
+    <string name="settings_chats">Chats</string>
     <string name="settings_privacy_security">Privacy and Security</string>
     <string name="settings_themes">Themes and Appearance</string>
     <string name="settings_language">Language</string>
@@ -318,6 +319,12 @@
     <string name="themes_custom_header">Custom header</string>
     <string name="themes_blur_menu">Blur background</string>
     <string name="themes_blur_menu_description">Blur the chat behind the message menu and keep the selected message in focus.</string>
+
+    <!-- Settings: chats -->
+    <string name="chats_settings_title">Chats</string>
+    <string name="chats_settings_description">Control how conversations behave when you open them.</string>
+    <string name="chats_remember_position">Remember scroll position</string>
+    <string name="chats_remember_position_description">Open a chat where you left off. Turn off to always start at the newest message.</string>
 
     <!-- Language -->
     <string name="language_title">Language</string>

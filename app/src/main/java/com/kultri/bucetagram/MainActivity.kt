@@ -48,6 +48,9 @@ class MainActivity : ComponentActivity() {
             var headerPosition by remember { mutableStateOf(preferences.headerPosition) }
             var blurMenuBackground by remember { mutableStateOf(preferences.blurMenuBackground) }
             var hidePhoneNumbers by remember { mutableStateOf(preferences.hidePhoneNumbers) }
+            var rememberChatScrollPosition by remember {
+                mutableStateOf(preferences.rememberChatScrollPosition)
+            }
             val darkTheme = when (themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
@@ -88,6 +91,11 @@ class MainActivity : ComponentActivity() {
                         onHidePhoneNumbersChange = { enabled ->
                             preferences.hidePhoneNumbers = enabled
                             hidePhoneNumbers = enabled
+                        },
+                        rememberChatScrollPosition = rememberChatScrollPosition,
+                        onRememberChatScrollPositionChange = { enabled ->
+                            preferences.rememberChatScrollPosition = enabled
+                            rememberChatScrollPosition = enabled
                         },
                     )
                 }

@@ -107,6 +107,7 @@ private enum class SettingsRoute {
     Devices,
     Notifications,
     DataStorage,
+    Chats,
     Privacy,
     Customization,
     CopyFormat,
@@ -131,6 +132,7 @@ private val settingsItems = listOf(
     SettingsItem(SettingsRoute.Devices, R.string.settings_devices, R.drawable.ic_devices),
     SettingsItem(SettingsRoute.Notifications, R.string.settings_notifications, R.drawable.ic_notifications),
     SettingsItem(SettingsRoute.DataStorage, R.string.settings_data_storage, R.drawable.ic_storage),
+    SettingsItem(SettingsRoute.Chats, R.string.settings_chats, R.drawable.ic_chat),
     SettingsItem(SettingsRoute.Privacy, R.string.settings_privacy_security, R.drawable.ic_lock),
     SettingsItem(SettingsRoute.Themes, R.string.settings_themes, R.drawable.ic_palette),
     SettingsItem(SettingsRoute.Language, R.string.settings_language, R.drawable.ic_language),
@@ -153,6 +155,8 @@ fun SettingsScreen(
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
+    rememberChatScrollPosition: Boolean = true,
+    onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     onLogout: () -> Unit = {},
 ) {
@@ -263,6 +267,12 @@ fun SettingsScreen(
                 onBack = { openRoute(SettingsRoute.Root) },
                 onRefresh = service::loadStorage,
                 onClearCache = service::clearCache,
+            )
+
+            SettingsRoute.Chats -> ChatsSettingsScreen(
+                rememberScrollPosition = rememberChatScrollPosition,
+                onRememberScrollPositionChange = onRememberChatScrollPositionChange,
+                onBack = { openRoute(SettingsRoute.Root) },
             )
 
             SettingsRoute.Privacy -> PrivacyScreen(
@@ -961,6 +971,53 @@ private fun DataStorageScreen(
             },
             onDismiss = { showClearConfirm = false },
         )
+    }
+}
+
+@Composable
+private fun ChatsSettingsScreen(
+    rememberScrollPosition: Boolean,
+    onRememberScrollPositionChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.chats_settings_title),
+            onBack = onBack,
+        )
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item {
+                Text(
+                    text = stringResource(R.string.chats_settings_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            }
+            item {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chats_remember_position))
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(R.string.chats_remember_position_description))
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = rememberScrollPosition,
+                            onCheckedChange = onRememberScrollPositionChange,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        onRememberScrollPositionChange(!rememberScrollPosition)
+                    },
+                )
+            }
+        }
     }
 }
 

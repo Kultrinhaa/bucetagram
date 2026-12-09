@@ -32,6 +32,8 @@ fun BucetagramRoot(
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
+    rememberChatScrollPosition: Boolean = true,
+    onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val service = remember(context) { TdlibService.get(context) }
@@ -88,6 +90,8 @@ fun BucetagramRoot(
                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                 hidePhoneNumbers = hidePhoneNumbers,
                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
+                rememberChatScrollPosition = rememberChatScrollPosition,
+                onRememberChatScrollPositionChange = onRememberChatScrollPositionChange,
                 externalChatId = pendingChatId,
                 onExternalChatHandled = { NotificationNavigation.pendingChatId.value = null },
             )

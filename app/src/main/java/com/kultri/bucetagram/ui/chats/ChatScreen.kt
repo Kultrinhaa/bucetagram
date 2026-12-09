@@ -182,6 +182,7 @@ fun ChatScreen(
     blurMenuBackground: Boolean,
     hidePhoneNumbers: Boolean = false,
     currentUserName: String = "",
+    rememberScrollPosition: Boolean = true,
     onBack: () -> Unit,
 ) {
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
@@ -465,6 +466,18 @@ fun ChatScreen(
     }
 
     var lastNewestId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    val restoredIndex = remember(chat.id) { listState.firstVisibleItemIndex }
+    var initialPositionHandled by remember(chat.id) { mutableStateOf(false) }
+    LaunchedEffect(chat.id, messages.isEmpty(), rememberScrollPosition) {
+        if (messages.isEmpty() || initialPositionHandled) {
+            return@LaunchedEffect
+        }
+        if (!rememberScrollPosition || restoredIndex == 0) {
+            // The list is reversed, so index 0 is the newest message.
+            listState.scrollToItem(0)
+        }
+        initialPositionHandled = true
+    }
     val isAtBottom by remember {
         derivedStateOf {
             val layoutInfo = listState.layoutInfo

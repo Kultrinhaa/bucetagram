@@ -2032,9 +2032,11 @@ private fun PrivacyScreen(
                     headlineContent = {
                         Text(text = stringResource(R.string.privacy_blocked_users))
                     },
-                    supportingContent = blockedUsers
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { Text(text = it.size.toString()) },
+                    supportingContent = if (blockedUsers.isNotEmpty()) {
+                        { Text(text = blockedUsers.size.toString()) }
+                    } else {
+                        null
+                    },
                     leadingContent = {
                         Icon(
                             painter = painterResource(R.drawable.ic_block),

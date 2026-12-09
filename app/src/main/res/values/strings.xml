@@ -322,9 +322,47 @@
 
     <!-- Settings: chats -->
     <string name="chats_settings_title">Chats</string>
-    <string name="chats_settings_description">Control how conversations behave when you open them.</string>
+    <string name="chats_settings_description">Control how conversations behave and organize them into folders.</string>
     <string name="chats_remember_position">Remember scroll position</string>
     <string name="chats_remember_position_description">Open a chat where you left off. Turn off to always start at the newest message.</string>
+    <string name="chats_folder_all">All chats</string>
+    <string name="chats_folder_untitled">Untitled folder</string>
+    <string name="chats_folder_section">Folders</string>
+    <string name="chats_folder_add">Add folder</string>
+    <string name="chats_folder_new">New folder</string>
+    <string name="chats_folder_edit">Edit folder</string>
+    <string name="chats_folder_name">Folder name</string>
+    <string name="chats_folder_name_required">Enter a folder name</string>
+    <string name="chats_folder_icon">Icon</string>
+    <string name="chats_folder_icon_hint">Emoji or icon name such as Travel, Groups or Work</string>
+    <string name="chats_folder_icon_invalid">Use one of the supported folder emoji or icon names</string>
+    <string name="chats_folder_include">Include</string>
+    <string name="chats_folder_exclude">Exclude</string>
+    <string name="chats_folder_pinned">Pinned chats</string>
+    <string name="chats_folder_contacts">Contacts</string>
+    <string name="chats_folder_non_contacts">Non-contacts</string>
+    <string name="chats_folder_groups">Groups</string>
+    <string name="chats_folder_channels">Channels</string>
+    <string name="chats_folder_bots">Bots</string>
+    <string name="chats_folder_exclude_muted">Exclude muted chats</string>
+    <string name="chats_folder_exclude_read">Exclude read chats</string>
+    <string name="chats_folder_exclude_archived">Exclude archived chats</string>
+    <string name="chats_folder_included_chats">Included chats</string>
+    <string name="chats_folder_excluded_chats">Excluded chats</string>
+    <string name="chats_folder_pinned_chats">Pinned chats</string>
+    <string name="chats_folder_none">None</string>
+    <string name="chats_folder_selected_count">%1$d selected</string>
+    <string name="chats_folder_search">Search chats</string>
+    <string name="chats_folder_no_results">No chats found</string>
+    <string name="chats_folder_delete">Delete folder</string>
+    <string name="chats_folder_delete_confirm">Delete \"%1$s\"? Chats will stay in your chat list.</string>
+    <string name="chats_folder_shareable">Shareable folder</string>
+    <string name="chats_folder_move_up">Move up</string>
+    <string name="chats_folder_move_down">Move down</string>
+    <string name="chats_folder_empty_title">No chats in this folder</string>
+    <string name="chats_folder_empty_description">Chats that match this folder will appear here.</string>
+    <string name="chats_folder_saved">Folder saved</string>
+    <string name="chats_folder_deleted">Folder deleted</string>
 
     <!-- Language -->
     <string name="language_title">Language</string>

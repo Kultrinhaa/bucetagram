@@ -2,6 +2,7 @@ package com.kultri.bucetagram.ui.chats
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.ui.components.EmptyState
 import java.io.File
@@ -101,6 +104,10 @@ fun ArchivedChatsScreen(
 fun ChatsScreen(
     chats: List<ChatSummary>,
     modifier: Modifier = Modifier,
+    folders: List<ChatFolderSummary> = emptyList(),
+    mainChatListPosition: Int = 0,
+    selectedFolderId: Int? = null,
+    onFolderSelected: (Int?) -> Unit = {},
     onChatClick: (ChatSummary) -> Unit = {},
     onChatPinToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
     onChatMarkRead: (ChatSummary) -> Unit = {},
@@ -109,36 +116,156 @@ fun ChatsScreen(
     onChatLeave: (ChatSummary) -> Unit = {},
     onChatDelete: (ChatSummary) -> Unit = {},
 ) {
-    if (chats.isEmpty()) {
-        EmptyState(
-            title = stringResource(R.string.chats_empty_title),
-            description = stringResource(R.string.chats_empty_description),
-            modifier = modifier,
-        )
-        return
-    }
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 8.dp,
-            top = 8.dp,
-            end = 8.dp,
-            bottom = 104.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        items(chats, key = { it.id }) { chat ->
-            ChatRow(
-                chat = chat,
-                modifier = Modifier.animateItem(),
-                onClick = { onChatClick(chat) },
-                onPinToggle = { onChatPinToggle(chat, it) },
-                onMarkRead = { onChatMarkRead(chat) },
-                onMarkUnread = { onChatMarkUnread(chat) },
-                onArchiveToggle = { onChatArchiveToggle(chat, it) },
-                onLeave = { onChatLeave(chat) },
-                onDelete = { onChatDelete(chat) },
+    Column(modifier = modifier.fillMaxSize()) {
+        if (folders.isNotEmpty()) {
+            FolderChipRow(
+                folders = folders,
+                mainChatListPosition = mainChatListPosition,
+                selectedFolderId = selectedFolderId,
+                onSelected = onFolderSelected,
             )
+        }
+        if (chats.isEmpty()) {
+            EmptyState(
+                title = stringResource(
+                    if (selectedFolderId != null) {
+                        R.string.chats_folder_empty_title
+                    } else {
+                        R.string.chats_empty_title
+                    },
+                ),
+                description = stringResource(
+                    if (selectedFolderId != null) {
+                        R.string.chats_folder_empty_description
+                    } else {
+                        R.string.chats_empty_description
+                    },
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = 8.dp,
+                top = 8.dp,
+                end = 8.dp,
+                bottom = 104.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items(chats, key = { it.id }) { chat ->
+                ChatRow(
+                    chat = chat,
+                    modifier = Modifier.animateItem(),
+                    onClick = { onChatClick(chat) },
+                    onPinToggle = { onChatPinToggle(chat, it) },
+                    onMarkRead = { onChatMarkRead(chat) },
+                    onMarkUnread = { onChatMarkUnread(chat) },
+                    onArchiveToggle = { onChatArchiveToggle(chat, it) },
+                    onLeave = { onChatLeave(chat) },
+                    onDelete = { onChatDelete(chat) },
+                )
+            }
+        }
+    }
+}
+
+private data class FolderChip(
+    val id: Int?,
+    val folder: ChatFolderSummary?,
+)
+
+@Composable
+private fun FolderChipRow(
+    folders: List<ChatFolderSummary>,
+    mainChatListPosition: Int,
+    selectedFolderId: Int?,
+    onSelected: (Int?) -> Unit,
+) {
+    val chips = remember(folders, mainChatListPosition) {
+        val mainPosition = mainChatListPosition.coerceIn(0, folders.size)
+        val result = mutableListOf<FolderChip>()
+        var folderIndex = 0
+        for (position in 0..folders.size) {
+            if (position == mainPosition) {
+                result.add(FolderChip(id = null, folder = null))
+            } else if (folderIndex < folders.size) {
+                val folder = folders[folderIndex]
+                result.add(FolderChip(id = folder.id, folder = folder))
+                folderIndex += 1
+            }
+        }
+        result
+    }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(chips, key = { it.id ?: -1 }) { chip ->
+            val selected = chip.id == selectedFolderId
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onSelected(chip.id) },
+                shape = RoundedCornerShape(50),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val folder = chip.folder
+                    val label = if (folder == null) {
+                        stringResource(R.string.chats_folder_all)
+                    } else if (folder.emoji.isNotBlank()) {
+                        "${folder.emoji} ${folder.title}"
+                    } else {
+                        folder.title
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (folder != null && folder.unreadCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                        ) {
+                            Text(
+                                text = folder.unreadCount.toString(),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

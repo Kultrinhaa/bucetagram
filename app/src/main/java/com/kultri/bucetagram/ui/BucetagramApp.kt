@@ -65,6 +65,7 @@ import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.HeaderPosition
@@ -104,6 +105,9 @@ fun BucetagramApp(
     chats: List<ChatSummary>,
     archivedChats: List<ChatSummary>,
     archivedLoading: Boolean,
+    chatFolders: List<ChatFolderSummary> = emptyList(),
+    mainChatListPosition: Int = 0,
+    folderChats: Map<Int, List<ChatSummary>> = emptyMap(),
     messages: Map<Long, List<ChatMessage>>,
     historyStates: Map<Long, MessageHistoryState>,
     onLoadMessages: (Long) -> Unit,
@@ -139,6 +143,18 @@ fun BucetagramApp(
     var sectionName by rememberSaveable { mutableStateOf(AppSection.Chats.name) }
     val section = AppSection.valueOf(sectionName)
     var exitArmed by remember { mutableStateOf(false) }
+    var selectedFolderId by remember { mutableStateOf<Int?>(null) }
+    val visibleChats = selectedFolderId?.let { folderChats[it].orEmpty() } ?: chats
+
+    LaunchedEffect(chatFolders) {
+        val selected = selectedFolderId ?: return@LaunchedEffect
+        if (chatFolders.none { it.id == selected }) {
+            selectedFolderId = null
+        }
+    }
+    LaunchedEffect(selectedFolderId) {
+        selectedFolderId?.let { service.loadFolderChats(it) }
+    }
 
     LaunchedEffect(exitArmed) {
         if (exitArmed) {
@@ -374,13 +390,19 @@ fun BucetagramApp(
                     ) { currentSection ->
                         when (currentSection) {
                             AppSection.Chats -> ChatsScreen(
-                                chats = chats,
+                                chats = visibleChats,
                                 modifier = Modifier.fillMaxSize(),
+                                folders = chatFolders,
+                                mainChatListPosition = mainChatListPosition,
+                                selectedFolderId = selectedFolderId,
+                                onFolderSelected = { selectedFolderId = it },
                                 onChatClick = { chat ->
                                     openedChat = null
                                     openChatId = chat.id
                                 },
-                                onChatPinToggle = service::setChatPinned,
+                                onChatPinToggle = { chat, pinned ->
+                                    service.setChatPinned(chat, pinned, selectedFolderId)
+                                },
                                 onChatMarkRead = service::markChatRead,
                                 onChatMarkUnread = service::markChatUnread,
                                 onChatArchiveToggle = service::setChatArchived,
@@ -414,7 +436,9 @@ fun BucetagramApp(
                                     openedChat = null
                                     openChatId = chat.id
                                 },
-                                onChatPinToggle = service::setChatPinned,
+                                onChatPinToggle = { chat, pinned ->
+                                    service.setChatPinned(chat, pinned)
+                                },
                                 onChatMarkRead = service::markChatRead,
                                 onChatMarkUnread = service::markChatUnread,
                                 onChatArchiveToggle = service::setChatArchived,

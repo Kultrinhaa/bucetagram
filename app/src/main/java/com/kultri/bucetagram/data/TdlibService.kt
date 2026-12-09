@@ -17,6 +17,7 @@ import com.kultri.bucetagram.Constants
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.ActiveSession
 import com.kultri.bucetagram.model.AuthState
+import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMediaKind
 import com.kultri.bucetagram.model.ChatMessage
@@ -162,6 +163,19 @@ class TdlibService private constructor(context: Context) {
 
     private val _archivedChats = MutableStateFlow<List<ChatSummary>>(emptyList())
     val archivedChats: StateFlow<List<ChatSummary>> = _archivedChats.asStateFlow()
+
+    private val _chatFolders = MutableStateFlow<List<ChatFolderSummary>>(emptyList())
+    val chatFolders: StateFlow<List<ChatFolderSummary>> = _chatFolders.asStateFlow()
+
+    private val _mainChatListPosition = MutableStateFlow(0)
+    val mainChatListPosition: StateFlow<Int> = _mainChatListPosition.asStateFlow()
+
+    private val _folderChats = MutableStateFlow<Map<Int, List<ChatSummary>>>(emptyMap())
+    val folderChats: StateFlow<Map<Int, List<ChatSummary>>> = _folderChats.asStateFlow()
+
+    private val folderUnreadCounts = mutableMapOf<Int, Int>()
+    private val loadedFolderChats = mutableSetOf<Int>()
+    private val loadingFolderChats = mutableSetOf<Int>()
 
     private val _archivedLoading = MutableStateFlow(false)
     val archivedLoading: StateFlow<Boolean> = _archivedLoading.asStateFlow()
@@ -406,7 +420,7 @@ class TdlibService private constructor(context: Context) {
 
     private fun applyChatPosition(chat: TdApi.Chat, position: TdApi.ChatPosition) {
         val positions = chat.positions?.toMutableList() ?: mutableListOf()
-        val index = positions.indexOfFirst { it.list.javaClass == position.list.javaClass }
+        val index = positions.indexOfFirst { sameChatList(it.list, position.list) }
         if (position.order == 0L) {
             if (index >= 0) {
                 positions.removeAt(index)
@@ -418,6 +432,16 @@ class TdlibService private constructor(context: Context) {
         }
         chat.positions = positions.toTypedArray()
         upsertChat(toChatSummary(chat))
+    }
+
+    private fun sameChatList(first: TdApi.ChatList?, second: TdApi.ChatList?): Boolean {
+        return when {
+            first is TdApi.ChatListMain && second is TdApi.ChatListMain -> true
+            first is TdApi.ChatListArchive && second is TdApi.ChatListArchive -> true
+            first is TdApi.ChatListFolder && second is TdApi.ChatListFolder ->
+                first.chatFolderId == second.chatFolderId
+            else -> false
+        }
     }
 
     private fun markMessagesRead(chatId: Long, lastReadMessageId: Long) {
@@ -442,6 +466,9 @@ class TdlibService private constructor(context: Context) {
         loadedChatDetails.remove(chatId)
         _chats.update { chats -> chats.filterNot { it.id == chatId } }
         _archivedChats.update { chats -> chats.filterNot { it.id == chatId } }
+        _folderChats.update { folders ->
+            folders.mapValues { (_, chats) -> chats.filterNot { it.id == chatId } }
+        }
         _messages.update { messages -> messages - chatId }
     }
 
@@ -509,10 +536,11 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
-    fun setChatPinned(chat: ChatSummary, pinned: Boolean) {
+    fun setChatPinned(chat: ChatSummary, pinned: Boolean, folderId: Int? = null) {
         scope.launch {
+            val chatList = folderId?.let { TdApi.ChatListFolder(it) } ?: TdApi.ChatListMain()
             send(
-                TdApi.ToggleChatIsPinned(TdApi.ChatListMain(), chat.id, pinned),
+                TdApi.ToggleChatIsPinned(chatList, chat.id, pinned),
             )
         }
     }
@@ -1365,6 +1393,26 @@ class TdlibService private constructor(context: Context) {
         when (update) {
             is TdApi.UpdateAuthorizationState -> handleAuthorization(update.authorizationState)
             is TdApi.UpdateConnectionState -> handleConnection(update.state)
+            is TdApi.UpdateChatFolders -> updateChatFolders(update)
+            is TdApi.UpdateUnreadChatCount -> updateUnreadChatCount(update)
+            is TdApi.UpdateChatAddedToList -> {
+                if (update.chatList is TdApi.ChatListFolder) {
+                    syncFolderChats(update.chatId)
+                }
+            }
+            is TdApi.UpdateChatRemovedFromList -> {
+                val list = update.chatList
+                if (list is TdApi.ChatListFolder) {
+                    _folderChats.update { current ->
+                        val chats = current[list.chatFolderId] ?: return@update current
+                        if (chats.none { it.id == update.chatId }) {
+                            current
+                        } else {
+                            current + (list.chatFolderId to chats.filterNot { it.id == update.chatId })
+                        }
+                    }
+                }
+            }
             is TdApi.UpdateNewChat -> updateChat(update.chat)
             is TdApi.UpdateChatLastMessage -> {
                 val chat = chatCache[update.chatId] ?: return
@@ -1547,6 +1595,7 @@ class TdlibService private constructor(context: Context) {
                 updateBackgroundSync(hasSession = true)
                 loadProfile()
                 loadChats()
+                _chatFolders.value.forEach { loadFolderChats(it.id) }
             }
             is TdApi.AuthorizationStateLoggingOut -> Unit
             is TdApi.AuthorizationStateClosing -> Unit
@@ -1716,6 +1765,130 @@ class TdlibService private constructor(context: Context) {
                 }
             }
         }
+    }
+
+    fun loadFolderChats(folderId: Int, force: Boolean = false) {
+        if (_authState.value != AuthState.Ready) {
+            return
+        }
+        if (!force && (folderId in loadedFolderChats || folderId in loadingFolderChats)) {
+            return
+        }
+        loadingFolderChats.add(folderId)
+        send(
+            TdApi.LoadChats(TdApi.ChatListFolder(folderId), 100),
+            onError = { loadFolderChatsFromCache(folderId) },
+        ) {
+            loadFolderChatsFromCache(folderId)
+        }
+    }
+
+    private fun loadFolderChatsFromCache(folderId: Int) {
+        send(
+            TdApi.GetChats(TdApi.ChatListFolder(folderId), 100),
+            onError = {
+                loadingFolderChats.remove(folderId)
+                loadedFolderChats.add(folderId)
+            },
+        ) { result ->
+            val chatIds = result.chatIds.orEmpty()
+            if (chatIds.isEmpty()) {
+                _folderChats.update { it + (folderId to emptyList()) }
+                loadingFolderChats.remove(folderId)
+                loadedFolderChats.add(folderId)
+                return@send
+            }
+            val summaries = mutableMapOf<Long, ChatSummary>()
+            var pending = chatIds.size
+            fun finish() {
+                pending -= 1
+                if (pending > 0) {
+                    return
+                }
+                val ordered = chatIds.toList().mapNotNull { summaries[it] }
+                _folderChats.update { it + (folderId to ordered) }
+                loadingFolderChats.remove(folderId)
+                loadedFolderChats.add(folderId)
+            }
+            chatIds.forEach { chatId ->
+                val cached = chatCache[chatId]
+                if (cached != null) {
+                    summaries[chatId] = toFolderChatSummary(cached, folderId)
+                        ?: toChatSummary(cached)
+                    finish()
+                } else {
+                    send(
+                        TdApi.GetChat(chatId),
+                        onError = { finish() },
+                    ) { chat ->
+                        updateChat(chat)
+                        summaries[chatId] = toFolderChatSummary(chat, folderId)
+                            ?: toChatSummary(chat)
+                        finish()
+                    }
+                }
+            }
+        }
+    }
+
+    fun loadChatFolder(folderId: Int, onResult: (TdApi.ChatFolder?) -> Unit) {
+        send(
+            TdApi.GetChatFolder(folderId),
+            onError = { mainHandler.post { onResult(null) } },
+        ) { folder ->
+            mainHandler.post { onResult(folder) }
+        }
+    }
+
+    fun saveChatFolder(folderId: Int?, folder: TdApi.ChatFolder) {
+        _settingsBusy.value = true
+        _settingsError.value = null
+        val onError: (TdApi.Error) -> Unit = { error ->
+            _settingsBusy.value = false
+            _settingsError.value = mapError(error)
+        }
+        val onSaved: () -> Unit = {
+            _settingsBusy.value = false
+            _settingsMessage.value = appContext.getString(R.string.chats_folder_saved)
+        }
+        if (folderId == null) {
+            send(TdApi.CreateChatFolder(folder), onError = onError) { onSaved() }
+        } else {
+            send(TdApi.EditChatFolder(folderId, folder), onError = onError) { onSaved() }
+        }
+    }
+
+    fun deleteChatFolder(folderId: Int) {
+        _settingsBusy.value = true
+        _settingsError.value = null
+        send(
+            TdApi.DeleteChatFolder(folderId, longArrayOf()),
+            onError = { error ->
+                _settingsBusy.value = false
+                _settingsError.value = mapError(error)
+            },
+        ) {
+            _settingsBusy.value = false
+            _settingsMessage.value = appContext.getString(R.string.chats_folder_deleted)
+            _chatFolders.update { folders -> folders.filterNot { it.id == folderId } }
+            _folderChats.update { it - folderId }
+            folderUnreadCounts.remove(folderId)
+            loadedFolderChats.remove(folderId)
+            loadingFolderChats.remove(folderId)
+        }
+    }
+
+    fun reorderChatFolders(orderedIds: List<Int>, mainPosition: Int) {
+        val byId = _chatFolders.value.associateBy { it.id }
+        val reordered = orderedIds.mapNotNull { byId[it] }
+        if (reordered.size == orderedIds.size) {
+            _chatFolders.value = reordered
+            _mainChatListPosition.value = mainPosition.coerceIn(0, reordered.size)
+        }
+        send(
+            TdApi.ReorderChatFolders(orderedIds.toIntArray(), mainPosition),
+            onError = { error -> _settingsError.value = mapError(error) },
+        )
     }
 
     fun loadContacts(force: Boolean = false) {
@@ -2138,7 +2311,93 @@ class TdlibService private constructor(context: Context) {
                     )
             }
         }
+        syncFolderChats(summary.id)
     }
+
+    private fun syncFolderChats(chatId: Long) {
+        val chat = chatCache[chatId] ?: return
+        val folders = _folderChats.value
+        if (folders.isEmpty()) {
+            return
+        }
+        _folderChats.update { current ->
+            var changed = false
+            val next = current.toMutableMap()
+            for (folderId in current.keys) {
+                val existing = current[folderId].orEmpty()
+                val summary = toFolderChatSummary(chat, folderId)
+                val updated = if (summary == null) {
+                    existing.filterNot { it.id == chatId }
+                } else {
+                    (existing.filterNot { it.id == chatId } + summary)
+                        .sortedWith(folderChatComparator)
+                }
+                if (updated != existing) {
+                    next[folderId] = updated
+                    changed = true
+                }
+            }
+            if (changed) next else current
+        }
+    }
+
+    private fun folderPosition(chat: TdApi.Chat, folderId: Int): TdApi.ChatPosition? {
+        return chat.positions?.firstOrNull {
+            (it.list as? TdApi.ChatListFolder)?.chatFolderId == folderId
+        }
+    }
+
+    private fun toFolderChatSummary(chat: TdApi.Chat, folderId: Int): ChatSummary? {
+        val position = folderPosition(chat, folderId) ?: return null
+        if (position.order == 0L) {
+            return null
+        }
+        return toChatSummary(chat).copy(
+            isPinned = position.isPinned,
+            order = position.order,
+        )
+    }
+
+    private fun updateChatFolders(update: TdApi.UpdateChatFolders) {
+        _mainChatListPosition.value = update.mainChatListPosition
+        val folders = update.chatFolders.orEmpty().map { info ->
+            ChatFolderSummary(
+                id = info.id,
+                title = info.name?.text?.text?.takeIf { it.isNotBlank() }
+                    ?: appContext.getString(R.string.chats_folder_untitled),
+                icon = info.icon?.name.orEmpty(),
+                colorId = info.colorId,
+                isShareable = info.isShareable,
+                unreadCount = folderUnreadCounts[info.id] ?: 0,
+            )
+        }
+        _chatFolders.value = folders
+        val ids = folders.mapTo(mutableSetOf()) { it.id }
+        _folderChats.update { current -> current.filterKeys { it in ids } }
+        loadedFolderChats.retainAll(ids)
+        loadingFolderChats.retainAll(ids)
+        folderUnreadCounts.keys.retainAll(ids)
+        folders.forEach { loadFolderChats(it.id) }
+    }
+
+    private fun updateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) {
+        val list = update.chatList as? TdApi.ChatListFolder ?: return
+        folderUnreadCounts[list.chatFolderId] = update.unreadCount
+        _chatFolders.update { folders ->
+            folders.map { folder ->
+                if (folder.id == list.chatFolderId) {
+                    folder.copy(unreadCount = update.unreadCount)
+                } else {
+                    folder
+                }
+            }
+        }
+    }
+
+    private val folderChatComparator = compareByDescending<ChatSummary> { it.isPinned }
+        .thenByDescending { it.order }
+        .thenByDescending { it.lastMessageDate }
+        .thenByDescending { it.id }
 
     private fun isSavedMessagesChat(chat: TdApi.Chat): Boolean {
         val type = chat.type as? TdApi.ChatTypePrivate ?: return false
@@ -2514,6 +2773,12 @@ class TdlibService private constructor(context: Context) {
         _profile.value = null
         _chats.value = emptyList()
         _archivedChats.value = emptyList()
+        _chatFolders.value = emptyList()
+        _mainChatListPosition.value = 0
+        _folderChats.value = emptyMap()
+        folderUnreadCounts.clear()
+        loadedFolderChats.clear()
+        loadingFolderChats.clear()
         _archivedLoading.value = false
         _globalSearch.value = GlobalSearchState()
         _contacts.value = ContactsState()

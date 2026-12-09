@@ -43,6 +43,9 @@ fun BucetagramRoot(
     val chats by service.chats.collectAsState()
     val archivedChats by service.archivedChats.collectAsState()
     val archivedLoading by service.archivedLoading.collectAsState()
+    val chatFolders by service.chatFolders.collectAsState()
+    val mainChatListPosition by service.mainChatListPosition.collectAsState()
+    val folderChats by service.folderChats.collectAsState()
     val messages by service.messages.collectAsState()
     val historyStates by service.historyStates.collectAsState()
     val connectionStatus by service.connectionStatus.collectAsState()
@@ -69,6 +72,9 @@ fun BucetagramRoot(
                 chats = chats,
                 archivedChats = archivedChats,
                 archivedLoading = archivedLoading,
+                chatFolders = chatFolders,
+                mainChatListPosition = mainChatListPosition,
+                folderChats = folderChats,
                 messages = messages,
                 historyStates = historyStates,
                 onLoadMessages = service::loadMessages,

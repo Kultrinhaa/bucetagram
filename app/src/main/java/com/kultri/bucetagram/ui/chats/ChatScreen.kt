@@ -129,9 +129,11 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -499,7 +501,7 @@ fun ChatScreen(
                 TdApi.InputTextQuote(
                     TdApi.FormattedText(
                         quoteText,
-                        target.quoteEntities.map { it.toTdApi() }.toTypedArray(),
+                        target.quoteEntities.mapNotNull { it.toTdApi() }.toTypedArray(),
                     ),
                     emptyArray(),
                     target.quotePosition,
@@ -1764,6 +1766,8 @@ private fun MessageBubble(
         ),
         label = "replyIconScale",
     )
+    val hasHiddenSpoilers = message.textEntities.any { it.style == ChatTextStyle.Spoiler }
+    var spoilersRevealed by remember(message.id) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -1817,11 +1821,13 @@ private fun MessageBubble(
                         )
                     }
                 }
-                .pointerInput(message.id, selectionMode) {
+                .pointerInput(message.id, selectionMode, hasHiddenSpoilers, spoilersRevealed) {
                     detectTapGestures(
                         onTap = {
                             if (selectionMode) {
                                 onToggleSelection()
+                            } else if (hasHiddenSpoilers && !spoilersRevealed) {
+                                spoilersRevealed = true
                             }
                         },
                         onLongPress = {
@@ -2008,7 +2014,12 @@ private fun MessageBubble(
                     is ChatMedia.Audio -> AudioMessage(media = media, contentColor = contentColor)
                     is ChatMedia.Document -> DocumentMessage(media = media, contentColor = contentColor)
                     null -> Text(
-                        text = formattedAnnotatedString(message.text, message.textEntities),
+                        text = formattedAnnotatedString(
+                            message.text,
+                            message.textEntities,
+                            revealSpoilers = spoilersRevealed,
+                            spoilerColor = contentColor.copy(alpha = 0.92f),
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                         color = contentColor,
                     )
@@ -3316,28 +3327,29 @@ private fun RecordingBar(
     }
 }
 
-private fun ChatTextEntity.toTdApi(): TdApi.TextEntity {
+private fun ChatTextEntity.toTdApi(): TdApi.TextEntity? {
     val type = when (style) {
         ChatTextStyle.Bold -> TdApi.TextEntityTypeBold()
         ChatTextStyle.Italic -> TdApi.TextEntityTypeItalic()
         ChatTextStyle.Underline -> TdApi.TextEntityTypeUnderline()
         ChatTextStyle.Strikethrough -> TdApi.TextEntityTypeStrikethrough()
         ChatTextStyle.Spoiler -> TdApi.TextEntityTypeSpoiler()
+        else -> return null
     }
     return TdApi.TextEntity(offset, length, type)
 }
 
-private fun ChatTextEntity.toSpanStyle(): SpanStyle = when (style) {
-    ChatTextStyle.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
-    ChatTextStyle.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
-    ChatTextStyle.Underline -> SpanStyle(textDecoration = TextDecoration.Underline)
-    ChatTextStyle.Strikethrough -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-    ChatTextStyle.Spoiler -> SpanStyle()
-}
+private const val LINK_COLOR = 0xFF4C9AFF
+private const val CODE_BACKGROUND = 0x22888888
+private const val QUOTE_BACKGROUND = 0x14888888
+private const val HIDDEN_SPOILER = 0xFF1B1B1B
 
 private fun formattedAnnotatedString(
     text: String,
     entities: List<ChatTextEntity>,
+    revealSpoilers: Boolean = true,
+    spoilerColor: Color = Color(HIDDEN_SPOILER),
+    linkColor: Color = Color(LINK_COLOR),
 ): AnnotatedString {
     if (entities.isEmpty()) {
         return AnnotatedString(text)
@@ -3347,8 +3359,139 @@ private fun formattedAnnotatedString(
         entities.forEach { entity ->
             val start = entity.offset.coerceIn(0, text.length)
             val end = (entity.offset + entity.length).coerceIn(start, text.length)
-            if (end > start) {
-                addStyle(entity.toSpanStyle(), start, end)
+            if (end <= start) {
+                return@forEach
+            }
+            when (entity.style) {
+                ChatTextStyle.Bold -> addStyle(
+                    SpanStyle(fontWeight = FontWeight.Bold),
+                    start,
+                    end,
+                )
+                ChatTextStyle.Italic -> addStyle(
+                    SpanStyle(fontStyle = FontStyle.Italic),
+                    start,
+                    end,
+                )
+                ChatTextStyle.Underline -> addStyle(
+                    SpanStyle(textDecoration = TextDecoration.Underline),
+                    start,
+                    end,
+                )
+                ChatTextStyle.Strikethrough -> addStyle(
+                    SpanStyle(textDecoration = TextDecoration.LineThrough),
+                    start,
+                    end,
+                )
+                ChatTextStyle.Spoiler -> if (!revealSpoilers) {
+                    addStyle(
+                        SpanStyle(background = spoilerColor, color = Color.Transparent),
+                        start,
+                        end,
+                    )
+                }
+                ChatTextStyle.Code,
+                ChatTextStyle.Pre,
+                ChatTextStyle.PreCode,
+                -> addStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        background = Color(CODE_BACKGROUND),
+                    ),
+                    start,
+                    end,
+                )
+                ChatTextStyle.BlockQuote,
+                ChatTextStyle.ExpandableBlockQuote,
+                -> addStyle(
+                    SpanStyle(
+                        fontStyle = FontStyle.Italic,
+                        background = Color(QUOTE_BACKGROUND),
+                    ),
+                    start,
+                    end,
+                )
+                ChatTextStyle.Url -> {
+                    addLink(LinkAnnotation.Url(text.substring(start, end)), start, end)
+                    addStyle(
+                        SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                        start,
+                        end,
+                    )
+                }
+                ChatTextStyle.TextUrl -> {
+                    val url = entity.url
+                    if (!url.isNullOrBlank()) {
+                        addLink(LinkAnnotation.Url(url), start, end)
+                        addStyle(
+                            SpanStyle(
+                                color = linkColor,
+                                textDecoration = TextDecoration.Underline,
+                            ),
+                            start,
+                            end,
+                        )
+                    }
+                }
+                ChatTextStyle.Mention -> {
+                    val username = text.substring(start, end).removePrefix("@")
+                    if (username.isNotBlank()) {
+                        addLink(LinkAnnotation.Url("https://t.me/$username"), start, end)
+                        addStyle(SpanStyle(color = linkColor), start, end)
+                    }
+                }
+                ChatTextStyle.MentionName -> addStyle(
+                    SpanStyle(color = linkColor, fontWeight = FontWeight.Medium),
+                    start,
+                    end,
+                )
+                ChatTextStyle.Hashtag,
+                ChatTextStyle.Cashtag,
+                ChatTextStyle.BotCommand,
+                -> addStyle(
+                    SpanStyle(color = linkColor, fontWeight = FontWeight.Medium),
+                    start,
+                    end,
+                )
+                ChatTextStyle.Email -> {
+                    addLink(
+                        LinkAnnotation.Url("mailto:${text.substring(start, end)}"),
+                        start,
+                        end,
+                    )
+                    addStyle(
+                        SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                        start,
+                        end,
+                    )
+                }
+                ChatTextStyle.Phone -> {
+                    addLink(
+                        LinkAnnotation.Url("tel:${text.substring(start, end)}"),
+                        start,
+                        end,
+                    )
+                    addStyle(
+                        SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                        start,
+                        end,
+                    )
+                }
+                ChatTextStyle.BankCard,
+                ChatTextStyle.TonAddress,
+                -> addStyle(
+                    SpanStyle(fontFamily = FontFamily.Monospace, color = linkColor),
+                    start,
+                    end,
+                )
+                ChatTextStyle.MediaTimestamp -> addStyle(
+                    SpanStyle(color = linkColor, fontWeight = FontWeight.Medium),
+                    start,
+                    end,
+                )
+                ChatTextStyle.DateTime,
+                ChatTextStyle.CustomEmoji,
+                -> Unit
             }
         }
     }
@@ -3457,7 +3600,9 @@ private fun QuoteSelectionDialog(
                         val quoteEnd = start + trailing
                         val text = message.text.substring(quoteStart, quoteEnd)
                         if (text.isNotEmpty()) {
-                            val entities = message.textEntities.mapNotNull { entity ->
+                            val entities = message.textEntities
+                                .filter { it.style.isQuotable }
+                                .mapNotNull { entity ->
                                 val from = maxOf(entity.offset, quoteStart)
                                 val to = minOf(entity.offset + entity.length, quoteEnd)
                                 if (to > from) {

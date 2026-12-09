@@ -3772,21 +3772,47 @@ class TdlibService private constructor(context: Context) {
     }
 
     private fun toChatTextEntity(entity: TdApi.TextEntity): ChatTextEntity? {
-        val style = when (entity.type) {
+        if (entity.length <= 0) {
+            return null
+        }
+        val type = entity.type
+        val style = when (type) {
             is TdApi.TextEntityTypeBold -> ChatTextStyle.Bold
             is TdApi.TextEntityTypeItalic -> ChatTextStyle.Italic
             is TdApi.TextEntityTypeUnderline -> ChatTextStyle.Underline
             is TdApi.TextEntityTypeStrikethrough -> ChatTextStyle.Strikethrough
             is TdApi.TextEntityTypeSpoiler -> ChatTextStyle.Spoiler
+            is TdApi.TextEntityTypeCode -> ChatTextStyle.Code
+            is TdApi.TextEntityTypePre -> ChatTextStyle.Pre
+            is TdApi.TextEntityTypePreCode -> ChatTextStyle.PreCode
+            is TdApi.TextEntityTypeBlockQuote -> ChatTextStyle.BlockQuote
+            is TdApi.TextEntityTypeExpandableBlockQuote -> ChatTextStyle.ExpandableBlockQuote
+            is TdApi.TextEntityTypeUrl -> ChatTextStyle.Url
+            is TdApi.TextEntityTypeTextUrl -> ChatTextStyle.TextUrl
+            is TdApi.TextEntityTypeMention -> ChatTextStyle.Mention
+            is TdApi.TextEntityTypeMentionName -> ChatTextStyle.MentionName
+            is TdApi.TextEntityTypeHashtag -> ChatTextStyle.Hashtag
+            is TdApi.TextEntityTypeCashtag -> ChatTextStyle.Cashtag
+            is TdApi.TextEntityTypeBotCommand -> ChatTextStyle.BotCommand
+            is TdApi.TextEntityTypeEmailAddress -> ChatTextStyle.Email
+            is TdApi.TextEntityTypePhoneNumber -> ChatTextStyle.Phone
+            is TdApi.TextEntityTypeBankCardNumber -> ChatTextStyle.BankCard
+            is TdApi.TextEntityTypeTonAddress -> ChatTextStyle.TonAddress
+            is TdApi.TextEntityTypeDateTime -> ChatTextStyle.DateTime
+            is TdApi.TextEntityTypeMediaTimestamp -> ChatTextStyle.MediaTimestamp
+            is TdApi.TextEntityTypeCustomEmoji -> ChatTextStyle.CustomEmoji
             else -> return null
-        }
-        if (entity.length <= 0) {
-            return null
         }
         return ChatTextEntity(
             offset = entity.offset,
             length = entity.length,
             style = style,
+            url = (type as? TdApi.TextEntityTypeTextUrl)?.url,
+            userId = (type as? TdApi.TextEntityTypeMentionName)?.userId ?: 0L,
+            language = (type as? TdApi.TextEntityTypePreCode)?.language,
+            unixTime = (type as? TdApi.TextEntityTypeDateTime)?.unixTime ?: 0,
+            mediaTimestamp = (type as? TdApi.TextEntityTypeMediaTimestamp)?.mediaTimestamp ?: 0,
+            customEmojiId = (type as? TdApi.TextEntityTypeCustomEmoji)?.customEmojiId ?: 0L,
         )
     }
 

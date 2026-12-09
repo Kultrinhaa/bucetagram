@@ -1404,6 +1404,10 @@ fun ChatScreen(
                 service.leaveChat(chat)
                 onBack()
             },
+            onDeleteChat = {
+                showProfile = false
+                onDeleteChat()
+            },
             onOpenUserChat = { userId ->
                 showProfile = false
                 onOpenUserChat(userId)

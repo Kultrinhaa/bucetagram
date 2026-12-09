@@ -85,6 +85,7 @@ fun ChatInfoScreen(
     onOpenPhoto: (String) -> Unit = {},
     onBack: () -> Unit,
     onLeaveChat: (() -> Unit)? = null,
+    onDeleteChat: (() -> Unit)? = null,
     onOpenUserChat: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -99,6 +100,7 @@ fun ChatInfoScreen(
     var showLeaveDialog by remember(chat.id) { mutableStateOf(false) }
     var showAddMembers by remember(chat.id) { mutableStateOf(false) }
     var selectedNewMembers by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
+    var showDeleteDialog by remember(chat.id) { mutableStateOf(false) }
     val contactsState by service.contacts.collectAsState()
     val profileKey = viewedUserId?.let { -it } ?: chat.id
     val isBlocked = blockedOverride ?: chat.isBlocked
@@ -223,6 +225,8 @@ fun ChatInfoScreen(
                         { onOpenUserChat(userId) }
                     },
                     onAddMembersClick = { showAddMembers = true },
+                    canDelete = viewedUserId == null && onDeleteChat != null,
+                    onDeleteClick = { showDeleteDialog = true },
                 )
             }
         }
@@ -470,6 +474,32 @@ fun ChatInfoScreen(
             },
         )
     }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text(text = stringResource(R.string.chat_blocked_delete_title)) },
+            text = { Text(text = stringResource(R.string.chat_blocked_delete_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        onDeleteChat?.invoke()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_blocked_delete_action),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -488,6 +518,8 @@ private fun ProfileContent(
     onLeaveClick: () -> Unit = {},
     onMessageClick: (() -> Unit)? = null,
     onAddMembersClick: () -> Unit = {},
+    canDelete: Boolean = false,
+    onDeleteClick: () -> Unit = {},
 ) {
     val photoMessages = remember(mediaMessages) {
         mediaMessages.filter { it.media is ChatMedia.Photo }.take(40)
@@ -630,6 +662,29 @@ private fun ProfileContent(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                     modifier = Modifier.clickable(onClick = onBlockClick),
+                )
+            }
+        }
+        if (canDelete && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "delete_chat") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(R.string.chat_list_delete),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_delete),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = onDeleteClick),
                 )
             }
         }

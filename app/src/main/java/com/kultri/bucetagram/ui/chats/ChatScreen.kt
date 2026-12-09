@@ -68,6 +68,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -1201,31 +1202,33 @@ fun ChatScreen(
                 showForwardPicker = false
                 forwardMessageIds = null
             },
-            onSelect = { destination ->
+            onSelectMany = { targets ->
                 showForwardPicker = false
                 forwardMessageIds = null
                 val idsToForward = ids
-                if (idsToForward != null && idsToForward.isNotEmpty()) {
-                    service.forwardMessages(
-                        fromChatId = chat.id,
-                        messageIds = idsToForward,
-                        toChatId = destination.id,
-                        onResult = {
-                            selectedMessageIds = selectedMessageIds - idsToForward.toSet()
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.chat_forwarded),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        },
-                        onError = {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.chat_forward_failed),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        },
-                    )
+                if (!idsToForward.isNullOrEmpty() && targets.isNotEmpty()) {
+                    targets.forEach { destination ->
+                        service.forwardMessages(
+                            fromChatId = chat.id,
+                            messageIds = idsToForward,
+                            toChatId = destination.id,
+                            onResult = {
+                                selectedMessageIds = selectedMessageIds - idsToForward.toSet()
+                            },
+                            onError = {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.chat_forward_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
+                    }
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.chat_forwarded),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             },
         )
@@ -1236,7 +1239,9 @@ fun ChatScreen(
             destinations = forwardDestinations.filter { it.id != chat.id },
             title = stringResource(R.string.chat_reply_another_chat_title),
             onDismiss = { replyInAnotherChatSource = null },
-            onSelect = { destination ->
+            multiSelect = false,
+            onSelectMany = { targets ->
+                val destination = targets.firstOrNull() ?: return@ForwardPickerDialog
                 replyInAnotherChatSource = null
                 onReplyInAnotherChat(
                     destination,
@@ -1890,9 +1895,11 @@ private fun ForwardPickerDialog(
     destinations: List<ChatSummary>,
     title: String,
     onDismiss: () -> Unit,
-    onSelect: (ChatSummary) -> Unit,
+    multiSelect: Boolean = true,
+    onSelectMany: (List<ChatSummary>) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val filtered = remember(query, destinations) {
         val value = query.trim()
         if (value.isEmpty()) {
@@ -1933,6 +1940,19 @@ private fun ForwardPickerDialog(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
+                    if (multiSelect) {
+                        TextButton(
+                            enabled = selectedIds.isNotEmpty(),
+                            onClick = {
+                                val chosen = destinations.filter { it.id in selectedIds }
+                                if (chosen.isNotEmpty()) {
+                                    onSelectMany(chosen)
+                                }
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.action_send))
+                        }
+                    }
                 }
                 OutlinedTextField(
                     value = query,
@@ -1974,7 +1994,17 @@ private fun ForwardPickerDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSelect(destination) }
+                                    .clickable {
+                                        if (multiSelect) {
+                                            selectedIds = if (destination.id in selectedIds) {
+                                                selectedIds - destination.id
+                                            } else {
+                                                selectedIds + destination.id
+                                            }
+                                        } else {
+                                            onSelectMany(listOf(destination))
+                                        }
+                                    }
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -2006,6 +2036,12 @@ private fun ForwardPickerDialog(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
+                                }
+                                if (multiSelect) {
+                                    Checkbox(
+                                        checked = destination.id in selectedIds,
+                                        onCheckedChange = null,
+                                    )
                                 }
                             }
                         }

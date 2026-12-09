@@ -3080,6 +3080,55 @@ private fun MessageComposer(
     onCancelReply: () -> Unit,
 ) {
     var attachMenuExpanded by remember { mutableStateOf(false) }
+    var formatBarVisible by remember { mutableStateOf(false) }
+    var fieldValue by remember { mutableStateOf(TextFieldValue(draft)) }
+    LaunchedEffect(draft) {
+        if (fieldValue.text != draft) {
+            fieldValue = TextFieldValue(draft, selection = TextRange(draft.length))
+        }
+    }
+    fun applyMarkup(marker: String) {
+        val text = fieldValue.text
+        val selection = fieldValue.selection
+        val start = selection.min.coerceIn(0, text.length)
+        val end = selection.max.coerceIn(start, text.length)
+        val newText = buildString {
+            append(text, 0, start)
+            append(marker)
+            append(text, start, end)
+            append(marker)
+            append(text, end, text.length)
+        }
+        val newSelection = if (start == end) {
+            TextRange(start + marker.length)
+        } else {
+            TextRange(start + marker.length, end + marker.length)
+        }
+        fieldValue = TextFieldValue(newText, selection = newSelection)
+        onDraftChange(newText)
+    }
+    fun applyQuoteMarkup() {
+        val text = fieldValue.text
+        if (text.isBlank()) {
+            return
+        }
+        val selection = fieldValue.selection
+        val start = selection.min.coerceIn(0, text.length)
+        val end = selection.max.coerceIn(start, text.length)
+        val lineStart = if (start == 0) {
+            0
+        } else {
+            text.lastIndexOf('\n', start - 1) + 1
+        }
+        val lineEnd = text.indexOf('\n', end).let { if (it < 0) text.length else it }
+        val block = text.substring(lineStart, lineEnd)
+        val quoted = block.split('\n').joinToString("\n") { line ->
+            if (line.trimStart().startsWith(">")) line else "> $line"
+        }
+        val newText = text.substring(0, lineStart) + quoted + text.substring(lineEnd)
+        fieldValue = TextFieldValue(newText, selection = TextRange(newText.length))
+        onDraftChange(newText)
+    }
     var lastReplyTarget by remember { mutableStateOf(replyTarget) }
     LaunchedEffect(replyTarget) {
         if (replyTarget != null) {
@@ -3156,12 +3205,33 @@ private fun MessageComposer(
                     onSend = onSendRecording,
                 )
             } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
+                Column {
+                    AnimatedVisibility(visible = formatBarVisible) {
+                        ComposerFormatBar(
+                            onStyle = { marker -> applyMarkup(marker) },
+                            onQuote = { applyQuoteMarkup() },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                    IconButton(
+                        onClick = { formatBarVisible = !formatBarVisible },
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_text_format),
+                            contentDescription = stringResource(R.string.chat_format_tools),
+                            tint = if (formatBarVisible) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                     Box(modifier = Modifier.padding(bottom = 4.dp)) {
                         IconButton(onClick = { attachMenuExpanded = true }) {
                             Icon(
@@ -3241,8 +3311,11 @@ private fun MessageComposer(
                         }
                     }
                     TextField(
-                        value = draft,
-                        onValueChange = onDraftChange,
+                        value = fieldValue,
+                        onValueChange = { newValue ->
+                            fieldValue = newValue
+                            onDraftChange(newValue.text)
+                        },
                         modifier = Modifier.weight(1f),
                         placeholder = { Text(text = stringResource(R.string.chat_input_hint)) },
                         shape = RoundedCornerShape(28.dp),
@@ -3276,9 +3349,65 @@ private fun MessageComposer(
                             )
                         }
                     }
+                    }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ComposerFormatBar(
+    onStyle: (String) -> Unit,
+    onQuote: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        FormatAction(R.drawable.ic_format_bold, R.string.chat_format_bold) {
+            onStyle("**")
+        }
+        FormatAction(R.drawable.ic_format_italic, R.string.chat_format_italic) {
+            onStyle("*")
+        }
+        FormatAction(R.drawable.ic_format_underline, R.string.chat_format_underline) {
+            onStyle("__")
+        }
+        FormatAction(R.drawable.ic_format_strike, R.string.chat_format_strike) {
+            onStyle("~~")
+        }
+        FormatAction(R.drawable.ic_format_code, R.string.chat_format_code) {
+            onStyle("`")
+        }
+        FormatAction(R.drawable.ic_format_spoiler, R.string.chat_format_spoiler) {
+            onStyle("||")
+        }
+        FormatAction(R.drawable.ic_format_quote, R.string.chat_format_quote) {
+            onQuote()
+        }
+    }
+}
+
+@Composable
+private fun FormatAction(
+    iconRes: Int,
+    labelRes: Int,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(36.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = stringResource(labelRes),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

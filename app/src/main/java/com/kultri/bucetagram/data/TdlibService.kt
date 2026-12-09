@@ -587,7 +587,7 @@ class TdlibService private constructor(context: Context) {
                     messageId,
                     null,
                     TdApi.InputMessageText(
-                        TdApi.FormattedText(trimmed, emptyArray()),
+                        MessageMarkup.parse(trimmed),
                         null,
                         true,
                     ),
@@ -1235,7 +1235,7 @@ class TdlibService private constructor(context: Context) {
         val formattedCaption = caption
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?.let { TdApi.FormattedText(it, emptyArray()) }
+            ?.let(MessageMarkup::parse)
         return when {
             media.mimeType == "image/gif" -> TdApi.InputMessageAnimation(
                 TdApi.InputAnimation(
@@ -1361,7 +1361,7 @@ class TdlibService private constructor(context: Context) {
         scope.launch {
             _authError.value = null
             val content = TdApi.InputMessageText(
-                TdApi.FormattedText(trimmed, emptyArray()),
+                MessageMarkup.parse(trimmed),
                 null,
                 true,
             )

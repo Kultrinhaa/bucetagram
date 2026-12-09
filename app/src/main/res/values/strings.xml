@@ -110,6 +110,15 @@
 
     <!-- Chat screen -->
     <string name="chat_input_hint">Message</string>
+    <string name="chat_format_tools">Formatting</string>
+    <string name="chat_format_bold">Bold</string>
+    <string name="chat_format_italic">Italic</string>
+    <string name="chat_format_underline">Underline</string>
+    <string name="chat_format_strike">Strikethrough</string>
+    <string name="chat_format_code">Code</string>
+    <string name="chat_format_quote">Quote</string>
+    <string name="chat_format_spoiler">Spoiler</string>
+    <string name="chat_format_hint">Select text, then tap a style</string>
     <string name="chat_action_attach">Attach</string>
     <string name="chat_attach_file">File</string>
     <string name="chat_attach_contact">Contact</string>

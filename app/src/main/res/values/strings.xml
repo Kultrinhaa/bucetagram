@@ -96,6 +96,17 @@
     <!-- Chat screen -->
     <string name="chat_input_hint">Message</string>
     <string name="chat_action_attach">Attach</string>
+    <string name="chat_attach_file">File</string>
+    <string name="chat_attach_contact">Contact</string>
+    <string name="chat_attach_poll">Poll</string>
+    <string name="chat_contact_title">Share contact</string>
+    <string name="chat_contact_empty">No contacts with a phone number</string>
+    <string name="chat_poll_title">Create poll</string>
+    <string name="chat_poll_question_hint">Question</string>
+    <string name="chat_poll_option_hint">Option %1$d</string>
+    <string name="chat_poll_add_option">Add option</string>
+    <string name="chat_poll_multiple">Allow multiple answers</string>
+    <string name="chat_poll_create">Create</string>
     <string name="chat_action_reply">Reply</string>
     <string name="chat_action_copy">Copy</string>
     <string name="chat_action_delete">Delete</string>

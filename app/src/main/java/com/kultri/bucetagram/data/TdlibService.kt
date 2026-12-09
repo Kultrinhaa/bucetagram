@@ -700,6 +700,95 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun sendContact(
+        chatId: Long,
+        userId: Long,
+        replyToMessageId: Long?,
+        onError: (String) -> Unit = {},
+    ) {
+        cancelTyping(chatId)
+        scope.launch {
+            send(
+                TdApi.GetUser(userId),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { user ->
+                val replyTo = replyToMessageId?.let {
+                    TdApi.InputMessageReplyToMessage(it, null, 0, null)
+                }
+                val contact = TdApi.Contact(
+                    user.phoneNumber,
+                    user.firstName,
+                    user.lastName,
+                    "",
+                    user.id,
+                )
+                send(
+                    TdApi.SendMessage(
+                        chatId,
+                        null,
+                        replyTo,
+                        null,
+                        null,
+                        TdApi.InputMessageContact(contact),
+                    ),
+                    onError = { error -> mainHandler.post { onError(mapError(error)) } },
+                ) { message ->
+                    if (loadedMessageChats.contains(chatId)) {
+                        upsertMessage(message)
+                    }
+                }
+            }
+        }
+    }
+
+    fun sendPoll(
+        chatId: Long,
+        question: String,
+        options: List<String>,
+        allowsMultipleAnswers: Boolean,
+        replyToMessageId: Long?,
+        onError: (String) -> Unit = {},
+    ) {
+        val cleanQuestion = question.trim()
+        val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanQuestion.isEmpty() || cleanOptions.size < 2) {
+            return
+        }
+        cancelTyping(chatId)
+        scope.launch {
+            val replyTo = replyToMessageId?.let {
+                TdApi.InputMessageReplyToMessage(it, null, 0, null)
+            }
+            val content = TdApi.InputMessagePoll(
+                TdApi.FormattedText(cleanQuestion, emptyArray()),
+                cleanOptions.map {
+                    TdApi.InputPollOption(TdApi.FormattedText(it, emptyArray()), null)
+                }.toTypedArray(),
+                null,
+                null,
+                true,
+                allowsMultipleAnswers,
+                true,
+                false,
+                emptyArray(),
+                false,
+                false,
+                TdApi.InputPollTypeRegular(false),
+                0,
+                0,
+                false,
+            )
+            send(
+                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { message ->
+                if (loadedMessageChats.contains(chatId)) {
+                    upsertMessage(message)
+                }
+            }
+        }
+    }
+
     private fun prepareMedia(uri: Uri): PreparedMedia? {
         val resolver = appContext.contentResolver
         val mimeType = (resolver.getType(uri) ?: mimeTypeFor(uri))

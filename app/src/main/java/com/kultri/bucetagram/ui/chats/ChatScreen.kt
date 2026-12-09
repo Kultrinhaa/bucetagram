@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -75,6 +76,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -135,6 +137,7 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
@@ -188,7 +191,10 @@ fun ChatScreen(
     val typingStates by service.typingStates.collectAsState()
     val chats by service.chats.collectAsState()
     val archivedChats by service.archivedChats.collectAsState()
+    val contactsState by service.contacts.collectAsState()
     var showProfile by remember(chat.id) { mutableStateOf(false) }
+    var showContactPicker by remember(chat.id) { mutableStateOf(false) }
+    var showPollDialog by remember(chat.id) { mutableStateOf(false) }
     val backSwipeModifier = rememberBackSwipeModifier(
         onBack = {
             if (selectedMessageIds.isNotEmpty()) {
@@ -257,6 +263,11 @@ fun ChatScreen(
 
     LaunchedEffect(chat.id) {
         onLoad()
+    }
+    LaunchedEffect(showContactPicker) {
+        if (showContactPicker) {
+            service.loadContacts()
+        }
     }
 
     val sendMessage: () -> Unit = {
@@ -409,7 +420,9 @@ fun ChatScreen(
                             draft = newDraft
                         },
                         onSend = sendMessage,
-                        onAttachClick = { attachLauncher.launch(arrayOf("*/*")) },
+                        onAttachFile = { attachLauncher.launch(arrayOf("*/*")) },
+                        onShareContact = { showContactPicker = true },
+                        onCreatePoll = { showPollDialog = true },
                         onCancelReply = { replyingTo = null },
                     )
                 }
@@ -537,6 +550,40 @@ fun ChatScreen(
                         },
                     )
                 }
+            },
+        )
+    }
+
+    if (showContactPicker) {
+        ShareContactDialog(
+            contacts = contactsState.contacts,
+            isLoading = contactsState.isLoading,
+            onDismiss = { showContactPicker = false },
+            onSelect = { contact ->
+                showContactPicker = false
+                service.sendContact(chat.id, contact.userId, replyingTo?.id) { error ->
+                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                }
+                replyingTo = null
+            },
+        )
+    }
+
+    if (showPollDialog) {
+        CreatePollDialog(
+            onDismiss = { showPollDialog = false },
+            onCreate = { question, options, allowsMultiple ->
+                showPollDialog = false
+                service.sendPoll(
+                    chatId = chat.id,
+                    question = question,
+                    options = options,
+                    allowsMultipleAnswers = allowsMultiple,
+                    replyToMessageId = replyingTo?.id,
+                ) { error ->
+                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                }
+                replyingTo = null
             },
         )
     }
@@ -2142,9 +2189,12 @@ private fun MessageComposer(
     replySender: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
-    onAttachClick: () -> Unit,
+    onAttachFile: () -> Unit,
+    onShareContact: () -> Unit,
+    onCreatePoll: () -> Unit,
     onCancelReply: () -> Unit,
 ) {
+    var attachMenuExpanded by remember { mutableStateOf(false) }
     var lastReply by remember { mutableStateOf(replyingTo) }
     var lastReplySender by remember { mutableStateOf(replySender) }
     LaunchedEffect(replyingTo) {
@@ -2224,14 +2274,57 @@ private fun MessageComposer(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                IconButton(
-                    onClick = onAttachClick,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_attach_file),
-                        contentDescription = stringResource(R.string.chat_action_attach),
-                    )
+                Box(modifier = Modifier.padding(bottom = 4.dp)) {
+                    IconButton(onClick = { attachMenuExpanded = true }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_attach_file),
+                            contentDescription = stringResource(R.string.chat_action_attach),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = attachMenuExpanded,
+                        onDismissRequest = { attachMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_attach_file)) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_insert_drive_file),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                attachMenuExpanded = false
+                                onAttachFile()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_attach_contact)) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_person),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                attachMenuExpanded = false
+                                onShareContact()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_attach_poll)) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_poll),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                attachMenuExpanded = false
+                                onCreatePoll()
+                            },
+                        )
+                    }
                 }
                 TextField(
                     value = draft,
@@ -2291,6 +2384,186 @@ private fun EditMessageDialog(
                 enabled = text.trim().isNotEmpty(),
             ) {
                 Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ShareContactDialog(
+    contacts: List<GlobalContactResult>,
+    isLoading: Boolean,
+    onDismiss: () -> Unit,
+    onSelect: (GlobalContactResult) -> Unit,
+) {
+    val shareableContacts = remember(contacts) {
+        contacts
+            .filter { !it.phoneNumber.isNullOrBlank() }
+            .sortedBy { it.displayName.lowercase() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.chat_contact_title)) },
+        text = {
+            when {
+                shareableContacts.isEmpty() && isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LoadingIndicator()
+                    }
+                }
+                shareableContacts.isEmpty() -> {
+                    Text(text = stringResource(R.string.chat_contact_empty))
+                }
+                else -> {
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(shareableContacts, key = { it.userId }) { contact ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onSelect(contact) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(40.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = contact.initial,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = contact.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = contact.phoneNumber.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun CreatePollDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, List<String>, Boolean) -> Unit,
+) {
+    var question by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf(listOf("", "")) }
+    var allowMultiple by remember { mutableStateOf(false) }
+    val canCreate = question.trim().isNotEmpty() &&
+        options.count { it.trim().isNotEmpty() } >= 2
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.chat_poll_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.chat_poll_question_hint)) },
+                    singleLine = true,
+                )
+                options.forEachIndexed { index, option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = option,
+                            onValueChange = { newValue ->
+                                options = options.toMutableList().also { it[index] = newValue }
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = {
+                                Text(
+                                    text = stringResource(
+                                        R.string.chat_poll_option_hint,
+                                        index + 1,
+                                    ),
+                                )
+                            },
+                            singleLine = true,
+                        )
+                        if (options.size > 2) {
+                            IconButton(
+                                onClick = {
+                                    options = options.filterIndexed { optionIndex, _ ->
+                                        optionIndex != index
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close),
+                                    contentDescription = stringResource(R.string.cd_close),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (options.size < 10) {
+                    TextButton(onClick = { options = options + "" }) {
+                        Text(text = stringResource(R.string.chat_poll_add_option))
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.chat_poll_multiple),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Switch(
+                        checked = allowMultiple,
+                        onCheckedChange = { allowMultiple = it },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onCreate(
+                        question.trim(),
+                        options.map { it.trim() }.filter { it.isNotEmpty() },
+                        allowMultiple,
+                    )
+                },
+                enabled = canCreate,
+            ) {
+                Text(text = stringResource(R.string.chat_poll_create))
             }
         },
         dismissButton = {

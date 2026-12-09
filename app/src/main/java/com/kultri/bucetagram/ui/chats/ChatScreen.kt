@@ -196,6 +196,7 @@ fun ChatScreen(
     onBack: () -> Unit,
 ) {
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
+    val messagesById = remember(messages) { messages.associateBy { it.id } }
     var forwardMessageIds by remember(chat.id) { mutableStateOf<LongArray?>(null) }
     var showForwardPicker by remember(chat.id) { mutableStateOf(false) }
     var searchOpen by rememberSaveable(chat.id) { mutableStateOf(false) }
@@ -727,6 +728,7 @@ fun ChatScreen(
                             MessageBubble(
                                 chat = chat,
                                 message = message,
+                                replyTarget = message.replyToMessageId?.let { messagesById[it] },
                                 modifier = Modifier.animateItem(),
                                 selectionMode = selectedMessageIds.isNotEmpty(),
                                 selected = message.id in selectedMessageIds,
@@ -1544,6 +1546,7 @@ private fun rememberBackSwipeModifier(
 private fun MessageBubble(
     chat: ChatSummary,
     message: ChatMessage,
+    replyTarget: ChatMessage? = null,
     modifier: Modifier = Modifier,
     selectionMode: Boolean,
     selected: Boolean,
@@ -1716,25 +1719,40 @@ private fun MessageBubble(
                 },
             ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                if (message.replyToText != null) {
-                    val replyTarget = message.replyToMessageId
+                val jumpMessageId = message.replyToMessageId
+                val replyQuoteSender = message.replyToSender
+                    ?: replyTarget?.let { target ->
+                        if (target.outgoing) {
+                            stringResource(R.string.chats_you)
+                        } else {
+                            target.senderName
+                        }
+                    }
+                val replyQuoteText = message.replyToText
+                    ?: replyTarget?.text?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.chat_reply_message)
+                val hasReplyBlock = jumpMessageId != null ||
+                    message.replyToText != null ||
+                    replyQuoteSender != null ||
+                    message.replyToMediaKind != null
+                if (hasReplyBlock) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(
-                                enabled = replyTarget != null,
+                                enabled = jumpMessageId != null,
                                 onClickLabel = stringResource(R.string.chat_jump_to_message),
                             ) {
-                                replyTarget?.let(onJumpToMessage)
+                                jumpMessageId?.let(onJumpToMessage)
                             },
                         shape = RoundedCornerShape(14.dp),
                         color = contentColor.copy(alpha = 0.10f),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                            if (message.replyToSender != null) {
+                            if (replyQuoteSender != null) {
                                 Text(
-                                    text = message.replyToSender,
+                                    text = replyQuoteSender,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
@@ -1742,7 +1760,7 @@ private fun MessageBubble(
                                 )
                             }
                             Text(
-                                text = message.replyToText,
+                                text = replyQuoteText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = contentColor.copy(alpha = 0.8f),
                                 maxLines = 1,

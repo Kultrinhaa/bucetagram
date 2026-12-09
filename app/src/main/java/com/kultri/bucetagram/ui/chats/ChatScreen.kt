@@ -465,6 +465,7 @@ fun ChatScreen(
     }
 
     var lastNewestId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    var initialPositioned by remember(chat.id) { mutableStateOf(false) }
     val isAtBottom by remember {
         derivedStateOf {
             val layoutInfo = listState.layoutInfo
@@ -476,7 +477,10 @@ fun ChatScreen(
         val newest = messages.lastOrNull()?.id ?: return@LaunchedEffect
         val previousNewest = lastNewestId
         if (previousNewest == null) {
+            // Jump straight to the newest message before pagination can prepend
+            // older items and leave the viewport in the middle of the history.
             listState.scrollToItem(messages.size)
+            initialPositioned = true
         } else if (newest > previousNewest && isAtBottom) {
             listState.animateScrollToItem(messages.size)
         }
@@ -494,8 +498,19 @@ fun ChatScreen(
             autoLoadAllowed = true
         }
     }
-    LaunchedEffect(shouldLoadOlder, historyState.isLoading, historyState.hasMore) {
-        if (shouldLoadOlder && autoLoadAllowed && !historyState.isLoading && historyState.hasMore) {
+    LaunchedEffect(
+        shouldLoadOlder,
+        historyState.isLoading,
+        historyState.hasMore,
+        initialPositioned,
+    ) {
+        if (
+            initialPositioned &&
+            shouldLoadOlder &&
+            autoLoadAllowed &&
+            !historyState.isLoading &&
+            historyState.hasMore
+        ) {
             autoLoadAllowed = false
             onLoadOlder()
         }

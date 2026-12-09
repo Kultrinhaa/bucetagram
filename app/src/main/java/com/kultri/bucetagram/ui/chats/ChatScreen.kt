@@ -1398,6 +1398,11 @@ fun ChatScreen(
             mediaMessages = messages,
             onOpenPhoto = ::openPhotoViewer,
             onBack = { showProfile = false },
+            onLeaveChat = {
+                showProfile = false
+                service.leaveChat(chat)
+                onBack()
+            },
             modifier = Modifier.fillMaxSize(),
         )
     }

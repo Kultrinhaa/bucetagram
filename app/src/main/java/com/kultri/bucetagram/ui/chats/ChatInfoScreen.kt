@@ -82,6 +82,7 @@ fun ChatInfoScreen(
     mediaMessages: List<ChatMessage> = emptyList(),
     onOpenPhoto: (String) -> Unit = {},
     onBack: () -> Unit,
+    onLeaveChat: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val profiles by service.chatProfiles.collectAsState()
@@ -92,6 +93,7 @@ fun ChatInfoScreen(
     var showInviteDialog by remember(chat.id) { mutableStateOf(false) }
     var inviteLink by remember(chat.id) { mutableStateOf<String?>(null) }
     var inviteLoading by remember(chat.id) { mutableStateOf(false) }
+    var showLeaveDialog by remember(chat.id) { mutableStateOf(false) }
     val profileKey = viewedUserId?.let { -it } ?: chat.id
     val isBlocked = blockedOverride ?: chat.isBlocked
 
@@ -204,6 +206,8 @@ fun ChatInfoScreen(
                     mediaMessages = mediaMessages,
                     onOpenPhoto = onOpenPhoto,
                     onShowInviteLink = ::openInviteLink,
+                    canLeave = viewedUserId == null && onLeaveChat != null,
+                    onLeaveClick = { showLeaveDialog = true },
                 )
             }
         }
@@ -335,6 +339,32 @@ fun ChatInfoScreen(
             },
         )
     }
+
+    if (showLeaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showLeaveDialog = false },
+            title = { Text(text = stringResource(R.string.chat_leave_confirm_title)) },
+            text = { Text(text = stringResource(R.string.chat_leave_confirm_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLeaveDialog = false
+                        onLeaveChat?.invoke()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_leave_action),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveDialog = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -349,6 +379,8 @@ private fun ProfileContent(
     mediaMessages: List<ChatMessage> = emptyList(),
     onOpenPhoto: (String) -> Unit = {},
     onShowInviteLink: () -> Unit = {},
+    canLeave: Boolean = false,
+    onLeaveClick: () -> Unit = {},
 ) {
     val photoMessages = remember(mediaMessages) {
         mediaMessages.filter { it.media is ChatMedia.Photo }.take(40)
@@ -487,6 +519,35 @@ private fun ProfileContent(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                     modifier = Modifier.clickable(onClick = onShowInviteLink),
+                )
+            }
+        }
+        if (canLeave && (profile.isGroup || profile.isChannel)) {
+            item(key = "leave") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(
+                                if (profile.isChannel) {
+                                    R.string.chat_leave_channel
+                                } else {
+                                    R.string.chat_leave_group
+                                },
+                            ),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_logout),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = onLeaveClick),
                 )
             }
         }

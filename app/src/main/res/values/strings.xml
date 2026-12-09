@@ -599,6 +599,11 @@
     <string name="chat_invite_link_unavailable">Could not get the invite link</string>
     <string name="chat_invite_link_copied">Invite link copied</string>
     <string name="chat_invite_link_share">Share link</string>
+    <string name="chat_leave_group">Leave group</string>
+    <string name="chat_leave_channel">Leave channel</string>
+    <string name="chat_leave_confirm_title">Leave chat?</string>
+    <string name="chat_leave_confirm_text">You will stop receiving messages from this chat.</string>
+    <string name="chat_leave_action">Leave</string>
 
     <!-- Navigation and back handling -->
     <string name="back_press_to_exit">Press back again to exit</string>

@@ -276,6 +276,11 @@ fun BucetagramApp(
                 hidePhoneNumbers = hidePhoneNumbers,
                 currentUserName = currentUser?.displayName.orEmpty(),
                 rememberScrollPosition = rememberChatScrollPosition,
+                onDeleteChat = {
+                    service.deleteChat(chat)
+                    openChatId = null
+                    openedChat = null
+                },
                 onBack = {
                     openChatId = null
                     openedChat = null

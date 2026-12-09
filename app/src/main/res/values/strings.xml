@@ -182,6 +182,11 @@
     <string name="chat_block_failed">Could not update block status</string>
     <string name="chat_block_success">User blocked</string>
     <string name="chat_unblock_success">User unblocked</string>
+    <string name="chat_blocked_bar_unblock">Unblock</string>
+    <string name="chat_blocked_bar_delete">Delete chat</string>
+    <string name="chat_blocked_delete_title">Delete chat?</string>
+    <string name="chat_blocked_delete_text">This will delete the chat history for you. The other person will not be notified.</string>
+    <string name="chat_blocked_delete_action">Delete</string>
     <string name="chat_reply_to">Reply to %1$s</string>
     <string name="chat_load_older">Load older messages</string>
     <string name="chat_history_start">Beginning of conversation</string>

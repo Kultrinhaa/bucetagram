@@ -68,6 +68,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -75,6 +76,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -182,6 +184,7 @@ fun ChatScreen(
     hidePhoneNumbers: Boolean = false,
     currentUserName: String = "",
     rememberScrollPosition: Boolean = true,
+    onDeleteChat: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
@@ -200,6 +203,7 @@ fun ChatScreen(
     val archivedChats by service.archivedChats.collectAsState()
     val contactsState by service.contacts.collectAsState()
     var showProfile by remember(chat.id) { mutableStateOf(false) }
+    var showDeleteChatDialog by remember(chat.id) { mutableStateOf(false) }
     var showContactPicker by remember(chat.id) { mutableStateOf(false) }
     var showPollDialog by remember(chat.id) { mutableStateOf(false) }
     var voiceRecorder by remember(chat.id) { mutableStateOf<VoiceNoteRecorder?>(null) }
@@ -561,31 +565,54 @@ fun ChatScreen(
             },
             bottomBar = {
                 if (selectedMessageIds.isEmpty()) {
-                    MessageComposer(
-                        modifier = Modifier,
-                        draft = draft,
-                        replyingTo = replyingTo,
-                        replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
-                        onDraftChange = { newDraft ->
-                            if (newDraft.isNotBlank()) {
-                                service.sendTyping(chat.id)
-                            } else if (draft.isNotBlank()) {
-                                service.cancelTyping(chat.id)
-                            }
-                            draft = newDraft
-                        },
-                        onSend = sendMessage,
-                        onAttachFile = { attachLauncher.launch(arrayOf("*/*")) },
-                        onShareContact = { showContactPicker = true },
-                        onCreatePoll = { showPollDialog = true },
-                        onShareLocation = { requestLocation() },
-                        isRecording = voiceRecorder != null,
-                        recordingDurationSeconds = recordingSeconds,
-                        onStartRecording = { requestVoiceRecording() },
-                        onCancelRecording = { cancelVoiceRecording() },
-                        onSendRecording = { sendVoiceRecording() },
-                        onCancelReply = { replyingTo = null },
-                    )
+                    if (chat.isBlocked && !chat.isGroup) {
+                        BlockedChatBar(
+                            modifier = Modifier,
+                            onUnblock = {
+                                service.setChatBlocked(
+                                    chatId = chat.id,
+                                    blocked = false,
+                                    onError = { message ->
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    },
+                                    onSuccess = {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.chat_unblock_success),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                )
+                            },
+                            onDeleteChat = { showDeleteChatDialog = true },
+                        )
+                    } else {
+                        MessageComposer(
+                            modifier = Modifier,
+                            draft = draft,
+                            replyingTo = replyingTo,
+                            replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
+                            onDraftChange = { newDraft ->
+                                if (newDraft.isNotBlank()) {
+                                    service.sendTyping(chat.id)
+                                } else if (draft.isNotBlank()) {
+                                    service.cancelTyping(chat.id)
+                                }
+                                draft = newDraft
+                            },
+                            onSend = sendMessage,
+                            onAttachFile = { attachLauncher.launch(arrayOf("*/*")) },
+                            onShareContact = { showContactPicker = true },
+                            onCreatePoll = { showPollDialog = true },
+                            onShareLocation = { requestLocation() },
+                            isRecording = voiceRecorder != null,
+                            recordingDurationSeconds = recordingSeconds,
+                            onStartRecording = { requestVoiceRecording() },
+                            onCancelRecording = { cancelVoiceRecording() },
+                            onSendRecording = { sendVoiceRecording() },
+                            onCancelReply = { replyingTo = null },
+                        )
+                    }
                 }
             },
         ) { innerPadding ->
@@ -711,6 +738,32 @@ fun ChatScreen(
                             ).show()
                         },
                     )
+                }
+            },
+        )
+    }
+
+    if (showDeleteChatDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteChatDialog = false },
+            title = { Text(text = stringResource(R.string.chat_blocked_delete_title)) },
+            text = { Text(text = stringResource(R.string.chat_blocked_delete_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteChatDialog = false
+                        onDeleteChat()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_blocked_delete_action),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteChatDialog = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -2341,6 +2394,58 @@ private fun formatFileSize(bytes: Long): String {
 private fun formatDuration(seconds: Int): String {
     val safeSeconds = seconds.coerceAtLeast(0)
     return "%d:%02d".format(safeSeconds / 60, safeSeconds % 60)
+}
+
+@Composable
+private fun BlockedChatBar(
+    onUnblock: () -> Unit,
+    onDeleteChat: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilledTonalButton(
+                onClick = onUnblock,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lock),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = stringResource(R.string.chat_blocked_bar_unblock))
+            }
+            OutlinedButton(
+                onClick = onDeleteChat,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.chat_blocked_bar_delete),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
 }
 
 @Composable

@@ -289,6 +289,8 @@ fun ChatScreen(
         mutableStateOf<List<String>>(quickReactions)
     }
     var reactionsLoading by remember(chat.id) { mutableStateOf(false) }
+    var pinnedMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
+    var messageInfo by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     var replyInAnotherChatSource by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     fun startReply(message: ChatMessage) {
         replyTarget = ReplyTarget(
@@ -492,6 +494,9 @@ fun ChatScreen(
     LaunchedEffect(chat.id) {
         onLoad()
     }
+    LaunchedEffect(chat.id, messages.firstOrNull { it.isPinned }?.id) {
+        service.loadPinnedMessage(chat.id) { pinned -> pinnedMessage = pinned }
+    }
     LaunchedEffect(showContactPicker) {
         if (showContactPicker) {
             service.loadContacts()
@@ -515,6 +520,17 @@ fun ChatScreen(
             onSend(text, target, quote)
             draft = ""
             clearReply()
+        }
+    }
+
+    fun copyMessageLink(message: ChatMessage) {
+        service.getMessageLink(message) { link ->
+            if (link.isNullOrBlank()) {
+                Toast.makeText(context, R.string.chat_link_failed, Toast.LENGTH_SHORT).show()
+            } else {
+                clipboard.setText(AnnotatedString(link))
+                Toast.makeText(context, R.string.chat_link_copied, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -795,8 +811,19 @@ fun ChatScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                    pinnedMessage?.let { pinned ->
+                        PinnedMessageBar(
+                            message = pinned,
+                            onJump = { jumpToMessage(pinned.id) },
+                            onClose = {
+                                service.setMessagePinned(pinned, false)
+                                pinnedMessage = null
+                            },
+                        )
+                    }
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f),
                         state = listState,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -829,6 +856,8 @@ fun ChatScreen(
                                 onQuote = { quotingMessage = it },
                                 onReplyInAnotherChat = { requestReplyInAnotherChat(it) },
                                 onCopy = { copyMessages(listOf(it)) },
+                                onCopyLink = { copyMessageLink(it) },
+                                onShowInfo = { messageInfo = it },
                                 onForward = { openForwardPicker(listOf(message.id)) },
                                 onSelect = { selectedMessageIds = selectedMessageIds + message.id },
                                 onEdit = { editingMessage = it },
@@ -869,6 +898,7 @@ fun ChatScreen(
                                 modifier = Modifier,
                             )
                         }
+                    }
                     }
                     AnimatedVisibility(
                         visible = !isAtBottom && messages.isNotEmpty() && menuMessageId == null,
@@ -1047,6 +1077,13 @@ fun ChatScreen(
         )
     }
 
+    messageInfo?.let { info ->
+        MessageInfoDialog(
+            message = info,
+            onDismiss = { messageInfo = null },
+        )
+    }
+
     quotingMessage?.let { message ->
         QuoteSelectionDialog(
             message = message,
@@ -1096,6 +1133,65 @@ fun ChatScreen(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PinnedMessageBar(
+    message: ChatMessage,
+    onJump: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .clickable(onClick = onJump)
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.chat_pinned_message),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = formattedAnnotatedString(message.text, message.textEntities),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.chat_action_unpin),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ChatTopBar(
     chat: ChatSummary,
@@ -1752,6 +1848,8 @@ private fun MessageBubble(
     onQuote: (ChatMessage) -> Unit,
     onReplyInAnotherChat: (ChatMessage) -> Unit,
     onCopy: (ChatMessage) -> Unit,
+    onCopyLink: (ChatMessage) -> Unit,
+    onShowInfo: (ChatMessage) -> Unit,
     onForward: () -> Unit,
     onSelect: () -> Unit,
     onEdit: (ChatMessage) -> Unit,
@@ -2329,6 +2427,44 @@ private fun MessageBubble(
                     onClick = {
                         onMenuExpandedChange(false)
                         onCopy(message)
+                    },
+                )
+                if (message.sendState == MessageSendState.Sent) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_copy_link),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_link),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onCopyLink(message)
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_action_info),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_info),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        onMenuExpandedChange(false)
+                        onShowInfo(message)
                     },
                 )
                 if (
@@ -3865,6 +4001,89 @@ private fun ReactionPickerDialog(
             }
         },
     )
+}
+
+@Composable
+private fun MessageInfoDialog(
+    message: ChatMessage,
+    onDismiss: () -> Unit,
+) {
+    val dateText = remember(message.dateSeconds) {
+        if (message.dateSeconds > 0) {
+            java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.MEDIUM,
+                java.text.DateFormat.SHORT,
+            ).format(java.util.Date(message.dateSeconds * 1000L))
+        } else {
+            message.time
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.chat_info_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoRow(
+                    labelRes = R.string.chat_info_sender,
+                    value = message.senderName ?: stringResource(R.string.chats_you),
+                )
+                InfoRow(labelRes = R.string.chat_info_date, value = dateText)
+                InfoRow(labelRes = R.string.chat_info_id, value = message.id.toString())
+                InfoRow(
+                    labelRes = R.string.chat_info_status,
+                    value = message.sendState.name,
+                )
+                InfoRow(
+                    labelRes = R.string.chat_info_read,
+                    value = stringResource(
+                        if (message.read) R.string.chat_info_yes else R.string.chat_info_no,
+                    ),
+                )
+                if (message.isPinned) {
+                    InfoRow(
+                        labelRes = R.string.chat_info_pinned,
+                        value = stringResource(R.string.chat_info_yes),
+                    )
+                }
+                if (message.reactions.isNotEmpty()) {
+                    InfoRow(
+                        labelRes = R.string.chat_info_reactions,
+                        value = message.reactions.joinToString(" ") { it.emoji },
+                    )
+                }
+                message.replyToMessageId?.let { replyId ->
+                    InfoRow(
+                        labelRes = R.string.chat_info_reply,
+                        value = replyId.toString(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun InfoRow(labelRes: Int, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 }
 
 @Composable

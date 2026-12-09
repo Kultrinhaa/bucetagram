@@ -596,6 +596,29 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun loadPinnedMessage(chatId: Long, onResult: (ChatMessage?) -> Unit) {
+        scope.launch {
+            send(
+                TdApi.GetChatPinnedMessage(chatId),
+                onError = { mainHandler.post { onResult(null) } },
+            ) { message ->
+                val pinned = if (message.id == 0L) null else toChatMessage(message)
+                mainHandler.post { onResult(pinned) }
+            }
+        }
+    }
+
+    fun getMessageLink(message: ChatMessage, onResult: (String?) -> Unit) {
+        scope.launch {
+            send(
+                TdApi.GetMessageLink(message.chatId, message.id, 0, 0, "", false, false),
+                onError = { mainHandler.post { onResult(null) } },
+            ) { link ->
+                mainHandler.post { onResult(link.link) }
+            }
+        }
+    }
+
     fun setMessagePinned(message: ChatMessage, pinned: Boolean) {
         scope.launch {
             if (pinned) {

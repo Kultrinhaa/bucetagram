@@ -527,7 +527,7 @@ private fun ProfileContent(
     val messageAction = onMessageClick
     LazyColumn(modifier = modifier) {
         item(key = "header") {
-            ProfileHeader(profile = profile)
+            ProfileHeader(profile = profile, onPhotoClick = onOpenPhoto)
         }
         item(key = "info") {
             Column {
@@ -800,15 +800,24 @@ private fun ProfileContent(
 }
 
 @Composable
-private fun ProfileHeader(profile: ChatProfile) {
+private fun ProfileHeader(profile: ChatProfile, onPhotoClick: (String) -> Unit = {}) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val headerPhotoPath = profile.photoPath
         Surface(
-            modifier = Modifier.size(104.dp),
+            modifier = Modifier
+                .size(104.dp)
+                .then(
+                    if (headerPhotoPath != null) {
+                        Modifier.clickable { onPhotoClick(headerPhotoPath) }
+                    } else {
+                        Modifier
+                    },
+                ),
             shape = CircleShape,
             color = if (profile.isGroup) {
                 MaterialTheme.colorScheme.secondaryContainer

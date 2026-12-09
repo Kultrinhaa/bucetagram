@@ -145,6 +145,7 @@
     <string name="chat_share_failed">Could not share media</string>
     <string name="chat_action_attach">Attach</string>
     <string name="chat_attach_file">File</string>
+    <string name="chat_attach_gallery">Gallery</string>
     <string name="chat_attach_contact">Contact</string>
     <string name="chat_attach_poll">Poll</string>
     <string name="chat_attach_location">Location</string>

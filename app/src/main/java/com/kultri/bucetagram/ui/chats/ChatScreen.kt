@@ -10,6 +10,7 @@ import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -370,6 +371,15 @@ fun ChatScreen(
     }
     val attachLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onAttach(uris, draft.trim().takeIf { it.isNotBlank() }, replyTarget)
+            draft = ""
+            clearReply()
+        }
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(10),
     ) { uris ->
         if (uris.isNotEmpty()) {
             onAttach(uris, draft.trim().takeIf { it.isNotBlank() }, replyTarget)
@@ -985,6 +995,17 @@ fun ChatScreen(
                             onSend = sendMessage,
                             onSchedule = { showScheduleDialog = true },
                             onAttachFile = { attachLauncher.launch(arrayOf("*/*")) },
+                            onAttachGallery = {
+                                runCatching {
+                                    galleryLauncher.launch(
+                                        PickVisualMediaRequest(
+                                            ActivityResultContracts.PickVisualMedia.ImageAndVideo,
+                                        ),
+                                    )
+                                }.onFailure {
+                                    attachLauncher.launch(arrayOf("image/*", "video/*"))
+                                }
+                            },
                             onShareContact = { showContactPicker = true },
                             onCreatePoll = { showPollDialog = true },
                             onShareLocation = { requestLocation() },
@@ -4107,6 +4128,7 @@ private fun MessageComposer(
     onSend: () -> Unit,
     onSchedule: () -> Unit,
     onAttachFile: () -> Unit,
+    onAttachGallery: () -> Unit,
     onShareContact: () -> Unit,
     onCreatePoll: () -> Unit,
     onShareLocation: () -> Unit,
@@ -4281,6 +4303,19 @@ private fun MessageComposer(
                             expanded = attachMenuExpanded,
                             onDismissRequest = { attachMenuExpanded = false },
                         ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_attach_gallery)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_image),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    attachMenuExpanded = false
+                                    onAttachGallery()
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.chat_attach_file)) },
                                 leadingIcon = {

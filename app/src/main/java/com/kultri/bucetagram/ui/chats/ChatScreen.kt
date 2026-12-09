@@ -135,7 +135,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -1245,8 +1248,8 @@ private fun ChatSearchResultRow(
 ) {
     val sender = if (message.outgoing) youLabel else message.senderName ?: chat.title
     val highlightColor = MaterialTheme.colorScheme.primary
-    val snippet = remember(message.text, query, highlightColor) {
-        highlightSearchQuery(message.text, query, highlightColor)
+    val snippet = remember(message.text, query, highlightColor, message.textEntities) {
+        highlightSearchQuery(message.text, query, highlightColor, message.textEntities)
     }
     Surface(
         modifier = Modifier
@@ -1286,7 +1289,7 @@ private fun ChatSearchResultRow(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = quoteAnnotatedString(
+                        text = formattedAnnotatedString(
                             message.replyToQuoteText.orEmpty(),
                             message.replyToQuoteEntities,
                         ),
@@ -1312,25 +1315,28 @@ private fun highlightSearchQuery(
     text: String,
     query: String,
     highlightColor: Color,
+    entities: List<ChatTextEntity> = emptyList(),
 ): AnnotatedString {
+    val base = formattedAnnotatedString(text, entities)
     if (query.isBlank() || text.isBlank()) {
-        return AnnotatedString(text)
+        return base
     }
     val lowerText = text.lowercase(Locale.getDefault())
     val lowerQuery = query.lowercase(Locale.getDefault())
     return buildAnnotatedString {
+        append(base)
         var cursor = 0
         while (cursor < text.length) {
             val matchIndex = lowerText.indexOf(lowerQuery, cursor)
             if (matchIndex < 0) {
-                append(text.substring(cursor))
                 break
             }
-            append(text.substring(cursor, matchIndex))
             val matchEnd = (matchIndex + query.length).coerceAtMost(text.length)
-            withStyle(SpanStyle(color = highlightColor, fontWeight = FontWeight.SemiBold)) {
-                append(text.substring(matchIndex, matchEnd))
-            }
+            addStyle(
+                SpanStyle(color = highlightColor, fontWeight = FontWeight.SemiBold),
+                matchIndex,
+                matchEnd,
+            )
             cursor = matchEnd
         }
     }
@@ -1893,11 +1899,11 @@ private fun MessageBubble(
                     ?: replyTarget?.text?.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.chat_reply_message)
                 val replyPreview = when {
-                    messageQuoteText != null -> quoteAnnotatedString(
+                    messageQuoteText != null -> formattedAnnotatedString(
                         messageQuoteText,
                         message.replyToQuoteEntities,
                     )
-                    externalQuoteText != null -> quoteAnnotatedString(
+                    externalQuoteText != null -> formattedAnnotatedString(
                         externalQuoteText,
                         externalReplyPreview.quoteEntities,
                     )
@@ -2002,7 +2008,7 @@ private fun MessageBubble(
                     is ChatMedia.Audio -> AudioMessage(media = media, contentColor = contentColor)
                     is ChatMedia.Document -> DocumentMessage(media = media, contentColor = contentColor)
                     null -> Text(
-                        text = message.text,
+                        text = formattedAnnotatedString(message.text, message.textEntities),
                         style = MaterialTheme.typography.bodyLarge,
                         color = contentColor,
                     )
@@ -3097,7 +3103,7 @@ private fun MessageComposer(
                             val previewQuote = visibleReply.quoteText?.takeIf { it.isNotBlank() }
                             Text(
                                 text = previewQuote
-                                    ?.let { quoteAnnotatedString(it, visibleReply.quoteEntities) }
+                                    ?.let { formattedAnnotatedString(it, visibleReply.quoteEntities) }
                                     ?: AnnotatedString(visibleReply.text),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3312,7 +3318,7 @@ private fun ChatTextEntity.toSpanStyle(): SpanStyle = when (style) {
     ChatTextStyle.Spoiler -> SpanStyle()
 }
 
-private fun quoteAnnotatedString(
+private fun formattedAnnotatedString(
     text: String,
     entities: List<ChatTextEntity>,
 ): AnnotatedString {
@@ -3376,6 +3382,14 @@ private fun QuoteSelectionDialog(
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
+    val entityTransformation = remember(message.text, message.textEntities) {
+        VisualTransformation { text ->
+            TransformedText(
+                formattedAnnotatedString(text.text, message.textEntities),
+                OffsetMapping.Identity,
+            )
+        }
+    }
     val selection = value.selection
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -3408,6 +3422,7 @@ private fun QuoteSelectionDialog(
                         .focusRequester(focusRequester),
                     readOnly = true,
                     textStyle = MaterialTheme.typography.bodyLarge,
+                    visualTransformation = entityTransformation,
                 )
             }
         },

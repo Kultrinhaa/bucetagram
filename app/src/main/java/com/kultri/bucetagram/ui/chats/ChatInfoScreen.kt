@@ -87,6 +87,7 @@ fun ChatInfoScreen(
     onBack: () -> Unit,
     onLeaveChat: (() -> Unit)? = null,
     onDeleteChat: (() -> Unit)? = null,
+    onShareContact: ((Long) -> Unit)? = null,
     onOpenUserChat: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -224,6 +225,9 @@ fun ChatInfoScreen(
                     onLeaveClick = { showLeaveDialog = true },
                     onMessageClick = viewedUserId?.let { userId ->
                         { onOpenUserChat(userId) }
+                    },
+                    onShareContactClick = viewedUserId?.let { userId ->
+                        { onShareContact?.invoke(userId) }
                     },
                     onAddMembersClick = { showAddMembers = true },
                     canDelete = viewedUserId == null && onDeleteChat != null,
@@ -519,6 +523,7 @@ private fun ProfileContent(
     onLeaveClick: () -> Unit = {},
     onMessageClick: (() -> Unit)? = null,
     onAddMembersClick: () -> Unit = {},
+    onShareContactClick: (() -> Unit)? = null,
     canDelete: Boolean = false,
     onDeleteClick: () -> Unit = {},
 ) {
@@ -639,6 +644,26 @@ private fun ProfileContent(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                     modifier = Modifier.clickable(onClick = messageAction),
+                )
+            }
+        }
+        val shareAction = onShareContactClick
+        if (shareAction != null && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "share_contact") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_share_contact))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_share),
+                            contentDescription = null,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = shareAction),
                 )
             }
         }

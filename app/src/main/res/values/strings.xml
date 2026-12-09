@@ -600,6 +600,8 @@
     <string name="chat_profile_members_hidden">Member list is not available</string>
     <string name="chat_profile_member_unknown">Unknown user</string>
     <string name="chat_profile_send_message">Send message</string>
+    <string name="chat_profile_share_contact">Share contact</string>
+    <string name="chat_contact_shared">Contact shared</string>
     <string name="chat_profile_invite_link">Invite link</string>
     <string name="chat_profile_add_member">Add member</string>
     <string name="chat_add_members_title">Add members</string>

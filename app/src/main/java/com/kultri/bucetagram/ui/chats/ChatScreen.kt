@@ -1441,6 +1441,21 @@ fun ChatScreen(
                 showProfile = false
                 onOpenUserChat(userId)
             },
+            onShareContact = { userId ->
+                service.sendContact(
+                    chatId = chat.id,
+                    userId = userId,
+                    reply = null,
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+                Toast.makeText(
+                    context,
+                    R.string.chat_contact_shared,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
             modifier = Modifier.fillMaxSize(),
         )
     }

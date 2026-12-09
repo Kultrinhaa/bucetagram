@@ -580,6 +580,54 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun loadDraft(chatId: Long, onResult: (String) -> Unit) {
+        scope.launch {
+            send(
+                TdApi.GetChat(chatId),
+                onError = { mainHandler.post { onResult("") } },
+            ) { chat ->
+                val draft = chat.draftMessage
+                val content = draft?.content as? TdApi.DraftMessageContentText
+                mainHandler.post { onResult(content?.text?.text.orEmpty()) }
+            }
+        }
+    }
+
+    fun loadScheduledMessages(chatId: Long, onResult: (List<ChatMessage>) -> Unit) {
+        scope.launch {
+            send(
+                TdApi.GetChatScheduledMessages(chatId),
+                onError = { mainHandler.post { onResult(emptyList()) } },
+            ) { result ->
+                val scheduled = result.messages.orEmpty().map(::toChatMessage)
+                mainHandler.post { onResult(scheduled) }
+            }
+        }
+    }
+
+    fun saveDraft(chatId: Long, text: String) {
+        scope.launch {
+            val draft = if (text.isBlank()) {
+                null
+            } else {
+                TdApi.DraftMessage(
+                    null,
+                    0,
+                    TdApi.DraftMessageContentText(
+                        TdApi.FormattedText(text, emptyArray()),
+                        null,
+                    ),
+                    0L,
+                    null,
+                )
+            }
+            send(
+                TdApi.SetChatDraftMessage(chatId, null, draft),
+                onError = {},
+            )
+        }
+    }
+
     fun editMessage(chatId: Long, messageId: Long, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
@@ -1463,6 +1511,43 @@ class TdlibService private constructor(context: Context) {
                 if (loadedMessageChats.contains(chatId)) {
                     upsertMessage(message)
                 }
+            }
+        }
+    }
+
+    fun scheduleMessage(
+        chatId: Long,
+        text: String,
+        reply: ReplyTarget?,
+        quote: TdApi.InputTextQuote?,
+        sendAt: Int,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || sendAt <= 0) {
+            return
+        }
+        cancelTyping(chatId)
+        scope.launch {
+            val content = TdApi.InputMessageText(
+                MessageMarkup.parse(trimmed),
+                null,
+                true,
+            )
+            val replyTo = inputReplyTo(reply, quote)
+            send(
+                TdApi.SendMessage(
+                    chatId,
+                    null,
+                    replyTo,
+                    null,
+                    TdApi.MessageSchedulingStateSendAtDate(sendAt, 0),
+                    content,
+                ),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) {
+                mainHandler.post { onResult() }
             }
         }
     }
@@ -2949,6 +3034,7 @@ class TdlibService private constructor(context: Context) {
             lastMessageRead = lastMessage?.let {
                 it.isOutgoing && it.id <= chat.lastReadOutboxMessageId
             } == true,
+            hasScheduledMessages = chat.hasScheduledMessages,
         )
     }
 

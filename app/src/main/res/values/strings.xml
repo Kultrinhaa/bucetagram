@@ -175,6 +175,17 @@
     <string name="chat_bot_button_copied">Copied</string>
     <string name="chat_bot_button_failed">Could not open button</string>
     <string name="chat_bot_button_unavailable">This button is not supported yet</string>
+    <string name="chat_schedule_title">Schedule message</string>
+    <string name="chat_schedule_in_hour">In 1 hour</string>
+    <string name="chat_schedule_in_three_hours">In 3 hours</string>
+    <string name="chat_schedule_tomorrow">Tomorrow at 9:00</string>
+    <string name="chat_schedule_next_week">Next week at 9:00</string>
+    <string name="chat_schedule_hint">Long-press the send button to schedule a message.</string>
+    <string name="chat_scheduled">Message scheduled</string>
+    <string name="chat_schedule_failed">Could not schedule message</string>
+    <string name="chat_scheduled_title">Scheduled messages</string>
+    <string name="chat_scheduled_empty">No scheduled messages</string>
+    <string name="chat_action_scheduled">Scheduled messages</string>
     <string name="chat_action_reply">Reply</string>
     <string name="chat_action_reply_another_chat">Reply in another chat</string>
     <string name="chat_action_quote">Quote</string>

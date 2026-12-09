@@ -24,6 +24,7 @@ data class ChatSummary(
     val lastMessageId: Long = 0L,
     val lastMessageOutgoing: Boolean = false,
     val lastMessageRead: Boolean = false,
+    val hasScheduledMessages: Boolean = false,
 ) {
     val initial: String
         get() = title.trim().take(1).uppercase().ifBlank { "?" }

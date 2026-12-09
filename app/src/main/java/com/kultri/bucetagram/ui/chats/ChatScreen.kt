@@ -99,6 +99,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -155,6 +156,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -477,6 +479,10 @@ fun ChatScreen(
         val newest = messages.lastOrNull()?.id ?: return@LaunchedEffect
         val previousNewest = lastNewestId
         if (previousNewest == null) {
+            // Wait until the list has been measured with these messages, otherwise
+            // the first scroll targets the previous (possibly empty) item count.
+            snapshotFlow { listState.layoutInfo.totalItemsCount }
+                .first { it >= messages.size + 1 }
             // Jump straight to the newest message before pagination can prepend
             // older items and leave the viewport in the middle of the history.
             listState.scrollToItem(messages.size)

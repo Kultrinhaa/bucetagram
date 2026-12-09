@@ -97,6 +97,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -158,6 +159,7 @@ import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
+import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.ui.components.EmptyState
@@ -187,8 +189,8 @@ fun ChatScreen(
     historyState: MessageHistoryState,
     onLoad: () -> Unit,
     onLoadOlder: () -> Unit,
-    onSend: (String, Long?, TdApi.InputTextQuote?) -> Unit,
-    onAttach: (Uri, String?, Long?) -> Unit,
+    onSend: (String, ReplyTarget?, TdApi.InputTextQuote?) -> Unit,
+    onAttach: (Uri, String?, ReplyTarget?) -> Unit,
     onEdit: (ChatMessage, String) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
@@ -197,6 +199,9 @@ fun ChatScreen(
     hidePhoneNumbers: Boolean = false,
     currentUserName: String = "",
     rememberScrollPosition: Boolean = true,
+    externalReply: ReplyTarget? = null,
+    onExternalReplyConsumed: () -> Unit = {},
+    onReplyInAnotherChat: (ChatSummary, ReplyTarget) -> Unit = { _, _ -> },
     onDeleteChat: () -> Unit = {},
     onBack: () -> Unit,
 ) {
@@ -226,6 +231,9 @@ fun ChatScreen(
         }
     }
     val context = LocalContext.current
+    val youLabel = stringResource(R.string.chats_you)
+    fun senderLabel(message: ChatMessage): String =
+        if (message.outgoing) youLabel else message.senderName ?: chat.title
     val typingStates by service.typingStates.collectAsState()
     val chats by service.chats.collectAsState()
     val archivedChats by service.archivedChats.collectAsState()
@@ -259,23 +267,47 @@ fun ChatScreen(
         }
     }
     var draft by rememberSaveable(chat.id) { mutableStateOf("") }
-    var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
+    var replyTarget by remember(chat.id) { mutableStateOf<ReplyTarget?>(null) }
+    val externalReplyPreviews = remember(chat.id) {
+        mutableStateMapOf<Pair<Long, Long>, ReplyTarget>()
+    }
     var quotingMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
-    var replyQuoteText by remember(chat.id) { mutableStateOf<String?>(null) }
-    var replyQuotePosition by remember(chat.id) { mutableIntStateOf(0) }
+    var replyInAnotherChatSource by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     fun startReply(message: ChatMessage) {
-        replyingTo = message
-        replyQuoteText = null
+        replyTarget = ReplyTarget(
+            chatId = null,
+            messageId = message.id,
+            senderName = senderLabel(message),
+            text = message.text,
+        )
     }
     fun clearReply() {
-        replyingTo = null
-        replyQuoteText = null
+        replyTarget = null
+    }
+    LaunchedEffect(externalReply) {
+        val target = externalReply ?: return@LaunchedEffect
+        target.chatId?.let { externalReplyPreviews[it to target.messageId] = target }
+        replyTarget = target
+        onExternalReplyConsumed()
+    }
+    fun requestReplyInAnotherChat(message: ChatMessage) {
+        service.canReplyInAnotherChat(chat.id, message.id) { allowed ->
+            if (allowed) {
+                replyInAnotherChatSource = message
+            } else {
+                Toast.makeText(
+                    context,
+                    R.string.chat_reply_another_chat_unavailable,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
     }
     val attachLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            onAttach(uri, draft.trim().takeIf { it.isNotBlank() }, replyingTo?.id)
+            onAttach(uri, draft.trim().takeIf { it.isNotBlank() }, replyTarget)
             draft = ""
             clearReply()
         }
@@ -344,7 +376,7 @@ fun ChatScreen(
             chatId = chat.id,
             file = note.file,
             durationSeconds = note.durationSeconds,
-            replyToMessageId = replyingTo?.id,
+            reply = replyTarget,
         ) { error ->
             Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
         }
@@ -360,7 +392,7 @@ fun ChatScreen(
                     latitude = location.latitude,
                     longitude = location.longitude,
                     horizontalAccuracy = location.accuracyMeters,
-                    replyToMessageId = replyingTo?.id,
+                    reply = replyTarget,
                 ) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
@@ -439,10 +471,6 @@ fun ChatScreen(
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val preferences = remember(context) { AppPreferences(context) }
-    val youLabel = stringResource(R.string.chats_you)
-
-    fun senderLabel(message: ChatMessage): String =
-        if (message.outgoing) youLabel else message.senderName ?: chat.title
 
     LaunchedEffect(chat.id) {
         onLoad()
@@ -456,14 +484,15 @@ fun ChatScreen(
     val sendMessage: () -> Unit = {
         val text = draft.trim()
         if (text.isNotEmpty()) {
-            val quote = replyQuoteText?.takeIf { it.isNotBlank() }?.let { quoteText ->
+            val target = replyTarget
+            val quote = target?.quoteText?.takeIf { it.isNotBlank() }?.let { quoteText ->
                 TdApi.InputTextQuote(
                     TdApi.FormattedText(quoteText, emptyArray()),
                     emptyArray(),
-                    replyQuotePosition,
+                    target.quotePosition,
                 )
             }
-            onSend(text, replyingTo?.id, quote)
+            onSend(text, target, quote)
             draft = ""
             clearReply()
         }
@@ -697,9 +726,7 @@ fun ChatScreen(
                         MessageComposer(
                             modifier = Modifier,
                             draft = draft,
-                            replyingTo = replyingTo,
-                            replySender = replyingTo?.let { senderLabel(it) }.orEmpty(),
-                            replyQuoteText = replyQuoteText,
+                            replyTarget = replyTarget,
                             onDraftChange = { newDraft ->
                                 if (newDraft.isNotBlank()) {
                                     service.sendTyping(chat.id)
@@ -753,7 +780,17 @@ fun ChatScreen(
                             MessageBubble(
                                 chat = chat,
                                 message = message,
-                                replyTarget = message.replyToMessageId?.let { messagesById[it] },
+                                replyTarget = message.replyToMessageId
+                                    ?.takeIf {
+                                        message.replyToChatId == null ||
+                                            message.replyToChatId == chat.id
+                                    }
+                                    ?.let { messagesById[it] },
+                                externalReplyPreview = message.replyToChatId
+                                    ?.takeIf { it != chat.id }
+                                    ?.let {
+                                        externalReplyPreviews[it to (message.replyToMessageId ?: 0L)]
+                                    },
                                 modifier = Modifier.animateItem(),
                                 selectionMode = selectedMessageIds.isNotEmpty(),
                                 selected = message.id in selectedMessageIds,
@@ -763,6 +800,7 @@ fun ChatScreen(
                                 onReplySwipe = { startReply(it) },
                                 onReply = { startReply(it) },
                                 onQuote = { quotingMessage = it },
+                                onReplyInAnotherChat = { requestReplyInAnotherChat(it) },
                                 onCopy = { copyMessages(listOf(it)) },
                                 onForward = { openForwardPicker(listOf(message.id)) },
                                 onSelect = { selectedMessageIds = selectedMessageIds + message.id },
@@ -834,6 +872,7 @@ fun ChatScreen(
         val ids = forwardMessageIds
         ForwardPickerDialog(
             destinations = forwardDestinations,
+            title = stringResource(R.string.chat_forward_title),
             onDismiss = {
                 showForwardPicker = false
                 forwardMessageIds = null
@@ -864,6 +903,26 @@ fun ChatScreen(
                         },
                     )
                 }
+            },
+        )
+    }
+
+    replyInAnotherChatSource?.let { source ->
+        ForwardPickerDialog(
+            destinations = forwardDestinations.filter { it.id != chat.id },
+            title = stringResource(R.string.chat_reply_another_chat_title),
+            onDismiss = { replyInAnotherChatSource = null },
+            onSelect = { destination ->
+                replyInAnotherChatSource = null
+                onReplyInAnotherChat(
+                    destination,
+                    ReplyTarget(
+                        chatId = chat.id,
+                        messageId = source.id,
+                        senderName = senderLabel(source),
+                        text = source.text,
+                    ),
+                )
             },
         )
     }
@@ -901,7 +960,7 @@ fun ChatScreen(
             onDismiss = { showContactPicker = false },
             onSelect = { contact ->
                 showContactPicker = false
-                service.sendContact(chat.id, contact.userId, replyingTo?.id) { error ->
+                service.sendContact(chat.id, contact.userId, replyTarget) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
                 clearReply()
@@ -919,7 +978,7 @@ fun ChatScreen(
                     question = question,
                     options = options,
                     allowsMultipleAnswers = allowsMultiple,
-                    replyToMessageId = replyingTo?.id,
+                    reply = replyTarget,
                 ) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
@@ -933,9 +992,14 @@ fun ChatScreen(
             message = message,
             onDismiss = { quotingMessage = null },
             onQuote = { text, position ->
-                replyingTo = message
-                replyQuoteText = text
-                replyQuotePosition = position
+                replyTarget = ReplyTarget(
+                    chatId = null,
+                    messageId = message.id,
+                    senderName = senderLabel(message),
+                    text = message.text,
+                    quoteText = text,
+                    quotePosition = position,
+                )
                 quotingMessage = null
             },
         )
@@ -1326,6 +1390,7 @@ private fun SelectionCheck(selected: Boolean) {
 @Composable
 private fun ForwardPickerDialog(
     destinations: List<ChatSummary>,
+    title: String,
     onDismiss: () -> Unit,
     onSelect: (ChatSummary) -> Unit,
 ) {
@@ -1366,7 +1431,7 @@ private fun ForwardPickerDialog(
                         )
                     }
                     Text(
-                        text = stringResource(R.string.chat_forward_title),
+                        text = title,
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
@@ -1586,6 +1651,7 @@ private fun MessageBubble(
     chat: ChatSummary,
     message: ChatMessage,
     replyTarget: ChatMessage? = null,
+    externalReplyPreview: ReplyTarget? = null,
     modifier: Modifier = Modifier,
     selectionMode: Boolean,
     selected: Boolean,
@@ -1595,6 +1661,7 @@ private fun MessageBubble(
     onReplySwipe: (ChatMessage) -> Unit,
     onReply: (ChatMessage) -> Unit,
     onQuote: (ChatMessage) -> Unit,
+    onReplyInAnotherChat: (ChatMessage) -> Unit,
     onCopy: (ChatMessage) -> Unit,
     onForward: () -> Unit,
     onSelect: () -> Unit,
@@ -1759,8 +1826,11 @@ private fun MessageBubble(
                 },
             ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                val jumpMessageId = message.replyToMessageId
+                val jumpMessageId = message.replyToMessageId?.takeIf {
+                    message.replyToChatId == null || message.replyToChatId == message.chatId
+                }
                 val replyQuoteSender = message.replyToSender
+                    ?: externalReplyPreview?.senderName
                     ?: replyTarget?.let { target ->
                         if (target.outgoing) {
                             stringResource(R.string.chats_you)
@@ -1770,12 +1840,15 @@ private fun MessageBubble(
                     }
                 val replyPreviewText = message.replyToQuoteText?.takeIf { it.isNotBlank() }
                     ?: message.replyToText
+                    ?: externalReplyPreview?.quoteText?.takeIf { it.isNotBlank() }
+                    ?: externalReplyPreview?.text?.takeIf { it.isNotBlank() }
                     ?: replyTarget?.text?.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.chat_reply_message)
                 val hasReplyBlock = jumpMessageId != null ||
                     message.replyToText != null ||
                     message.replyToQuoteText != null ||
                     replyQuoteSender != null ||
+                    externalReplyPreview != null ||
                     message.replyToMediaKind != null
                 if (hasReplyBlock) {
                     Surface(
@@ -2075,6 +2148,26 @@ private fun MessageBubble(
                         onClick = {
                             onMenuExpandedChange(false)
                             onQuote(message)
+                        },
+                    )
+                }
+                if (message.sendState == MessageSendState.Sent) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_reply_another_chat),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_reply),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onReplyInAnotherChat(message)
                         },
                     )
                 }
@@ -2868,9 +2961,7 @@ private fun BlockedChatBar(
 private fun MessageComposer(
     modifier: Modifier = Modifier,
     draft: String,
-    replyingTo: ChatMessage?,
-    replySender: String,
-    replyQuoteText: String?,
+    replyTarget: ReplyTarget?,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onAttachFile: () -> Unit,
@@ -2885,27 +2976,13 @@ private fun MessageComposer(
     onCancelReply: () -> Unit,
 ) {
     var attachMenuExpanded by remember { mutableStateOf(false) }
-    var lastReply by remember { mutableStateOf(replyingTo) }
-    var lastReplySender by remember { mutableStateOf(replySender) }
-    var lastReplyQuote by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(replyingTo) {
-        if (replyingTo != null) {
-            lastReply = replyingTo
+    var lastReplyTarget by remember { mutableStateOf(replyTarget) }
+    LaunchedEffect(replyTarget) {
+        if (replyTarget != null) {
+            lastReplyTarget = replyTarget
         }
     }
-    LaunchedEffect(replySender) {
-        if (replySender.isNotBlank()) {
-            lastReplySender = replySender
-        }
-    }
-    LaunchedEffect(replyQuoteText) {
-        if (replyQuoteText != null) {
-            lastReplyQuote = replyQuoteText
-        }
-    }
-    val visibleReply = replyingTo ?: lastReply
-    val visibleReplySender = if (replyingTo != null) replySender else lastReplySender
-    val visibleReplyQuote = if (replyingTo != null) replyQuoteText else lastReplyQuote
+    val visibleReply = replyTarget ?: lastReplyTarget
     val sendScale by animateFloatAsState(
         targetValue = if (draft.isNotBlank()) 1f else 0.82f,
         animationSpec = spring(
@@ -2924,7 +3001,7 @@ private fun MessageComposer(
             modifier = Modifier.fillMaxWidth(),
         ) {
             AnimatedVisibility(
-                visible = replyingTo != null,
+                visible = replyTarget != null,
                 enter = expandVertically(
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 ) + fadeIn(animationSpec = tween(durationMillis = 120)),
@@ -2941,14 +3018,15 @@ private fun MessageComposer(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.chat_reply_to, visibleReplySender),
+                                text = stringResource(R.string.chat_reply_to, visibleReply.senderName),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = visibleReplyQuote ?: visibleReply.text,
+                                text = visibleReply.quoteText?.takeIf { it.isNotBlank() }
+                                    ?: visibleReply.text,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

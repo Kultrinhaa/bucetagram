@@ -72,6 +72,7 @@ import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.MessageHistoryState
+import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
 import com.kultri.bucetagram.ui.chats.ChatScreen
@@ -116,8 +117,8 @@ fun BucetagramApp(
     historyStates: Map<Long, MessageHistoryState>,
     onLoadMessages: (Long) -> Unit,
     onLoadOlderMessages: (Long) -> Unit,
-    onSendMessage: (Long, String, Long?, TdApi.InputTextQuote?) -> Unit,
-    onSendMedia: (Long, Uri, String?, Long?) -> Unit,
+    onSendMessage: (Long, String, ReplyTarget?, TdApi.InputTextQuote?) -> Unit,
+    onSendMedia: (Long, Uri, String?, ReplyTarget?) -> Unit,
     onDeleteMessage: (ChatMessage) -> Unit,
     onLogout: () -> Unit,
     service: TdlibService,
@@ -142,6 +143,7 @@ fun BucetagramApp(
 ) {
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openedChat by remember { mutableStateOf<ChatSummary?>(null) }
+    var pendingExternalReply by remember { mutableStateOf<Pair<Long, ReplyTarget>?>(null) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -261,11 +263,11 @@ fun BucetagramApp(
                 historyState = historyStates[chat.id] ?: MessageHistoryState(),
                 onLoad = { onLoadMessages(chat.id) },
                 onLoadOlder = { onLoadOlderMessages(chat.id) },
-                onSend = { text, replyToMessageId, quote ->
-                    onSendMessage(chat.id, text, replyToMessageId, quote)
+                onSend = { text, reply, quote ->
+                    onSendMessage(chat.id, text, reply, quote)
                 },
-                onAttach = { uri, caption, replyToMessageId ->
-                    onSendMedia(chat.id, uri, caption, replyToMessageId)
+                onAttach = { uri, caption, reply ->
+                    onSendMedia(chat.id, uri, caption, reply)
                 },
                 onEdit = { message, text ->
                     service.editMessage(message.chatId, message.id, text)
@@ -277,6 +279,13 @@ fun BucetagramApp(
                 hidePhoneNumbers = hidePhoneNumbers,
                 currentUserName = currentUser?.displayName.orEmpty(),
                 rememberScrollPosition = rememberChatScrollPosition,
+                externalReply = pendingExternalReply?.takeIf { it.first == chat.id }?.second,
+                onExternalReplyConsumed = { pendingExternalReply = null },
+                onReplyInAnotherChat = { destination, target ->
+                    pendingExternalReply = destination.id to target
+                    openChatId = destination.id
+                    openedChat = destination
+                },
                 onDeleteChat = {
                     service.deleteChat(chat)
                     openChatId = null

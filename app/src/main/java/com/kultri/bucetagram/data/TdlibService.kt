@@ -34,6 +34,7 @@ import com.kultri.bucetagram.model.InviteLinkPreview
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
+import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.AppVisibility
@@ -936,11 +937,43 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun canReplyInAnotherChat(
+        chatId: Long,
+        messageId: Long,
+        onResult: (Boolean) -> Unit,
+    ) {
+        scope.launch {
+            send(
+                TdApi.GetMessageProperties(chatId, messageId),
+                onError = { mainHandler.post { onResult(false) } },
+            ) { properties ->
+                mainHandler.post { onResult(properties.canBeRepliedInAnotherChat) }
+            }
+        }
+    }
+
+    private fun inputReplyTo(
+        reply: ReplyTarget?,
+        quote: TdApi.InputTextQuote? = null,
+    ): TdApi.InputMessageReplyTo? = reply?.let { target ->
+        if (target.chatId != null) {
+            TdApi.InputMessageReplyToExternalMessage(
+                target.chatId,
+                target.messageId,
+                quote,
+                0,
+                null,
+            )
+        } else {
+            TdApi.InputMessageReplyToMessage(target.messageId, quote, 0, null)
+        }
+    }
+
     fun sendMedia(
         chatId: Long,
         uri: Uri,
         caption: String?,
-        replyToMessageId: Long?,
+        reply: ReplyTarget?,
     ) {
         cancelTyping(chatId)
         scope.launch {
@@ -950,9 +983,7 @@ class TdlibService private constructor(context: Context) {
                 return@launch
             }
             val content = buildInputMessageContent(prepared, caption)
-            val replyTo = replyToMessageId?.let {
-                TdApi.InputMessageReplyToMessage(it, null, 0, null)
-            }
+            val replyTo = inputReplyTo(reply)
             send(
                 TdApi.SendMessage(chatId, null, replyTo, null, null, content),
                 onError = { error -> _settingsError.value = mapError(error) },
@@ -967,7 +998,7 @@ class TdlibService private constructor(context: Context) {
     fun sendContact(
         chatId: Long,
         userId: Long,
-        replyToMessageId: Long?,
+        reply: ReplyTarget?,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -976,9 +1007,7 @@ class TdlibService private constructor(context: Context) {
                 TdApi.GetUser(userId),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { user ->
-                val replyTo = replyToMessageId?.let {
-                    TdApi.InputMessageReplyToMessage(it, null, 0, null)
-                }
+                val replyTo = inputReplyTo(reply)
                 val contact = TdApi.Contact(
                     user.phoneNumber,
                     user.firstName,
@@ -1010,7 +1039,7 @@ class TdlibService private constructor(context: Context) {
         question: String,
         options: List<String>,
         allowsMultipleAnswers: Boolean,
-        replyToMessageId: Long?,
+        reply: ReplyTarget?,
         onError: (String) -> Unit = {},
     ) {
         val cleanQuestion = question.trim()
@@ -1020,9 +1049,7 @@ class TdlibService private constructor(context: Context) {
         }
         cancelTyping(chatId)
         scope.launch {
-            val replyTo = replyToMessageId?.let {
-                TdApi.InputMessageReplyToMessage(it, null, 0, null)
-            }
+            val replyTo = inputReplyTo(reply)
             val content = TdApi.InputMessagePoll(
                 TdApi.FormattedText(cleanQuestion, emptyArray()),
                 cleanOptions.map {
@@ -1058,14 +1085,12 @@ class TdlibService private constructor(context: Context) {
         latitude: Double,
         longitude: Double,
         horizontalAccuracy: Double,
-        replyToMessageId: Long?,
+        reply: ReplyTarget?,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
         scope.launch {
-            val replyTo = replyToMessageId?.let {
-                TdApi.InputMessageReplyToMessage(it, null, 0, null)
-            }
+            val replyTo = inputReplyTo(reply)
             val content = TdApi.InputMessageLocation(
                 TdApi.Location(latitude, longitude, horizontalAccuracy),
             )
@@ -1084,14 +1109,12 @@ class TdlibService private constructor(context: Context) {
         chatId: Long,
         file: File,
         durationSeconds: Int,
-        replyToMessageId: Long?,
+        reply: ReplyTarget?,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
         scope.launch {
-            val replyTo = replyToMessageId?.let {
-                TdApi.InputMessageReplyToMessage(it, null, 0, null)
-            }
+            val replyTo = inputReplyTo(reply)
             val content = TdApi.InputMessageVoiceNote(
                 TdApi.InputVoiceNote(
                     TdApi.InputFileLocal(file.absolutePath),
@@ -1318,7 +1341,7 @@ class TdlibService private constructor(context: Context) {
     fun sendMessage(
         chatId: Long,
         text: String,
-        replyToMessageId: Long?,
+        reply: ReplyTarget?,
         quote: TdApi.InputTextQuote? = null,
     ) {
         val trimmed = text.trim()
@@ -1333,9 +1356,7 @@ class TdlibService private constructor(context: Context) {
                 null,
                 true,
             )
-            val replyTo = replyToMessageId?.let {
-                TdApi.InputMessageReplyToMessage(it, quote, 0, null)
-            }
+            val replyTo = inputReplyTo(reply, quote)
             send(
                 TdApi.SendMessage(chatId, null, replyTo, null, null, content),
             ) { message ->
@@ -2802,6 +2823,7 @@ class TdlibService private constructor(context: Context) {
             replyToText = replyText?.takeIf { it.isNotBlank() },
             replyToMediaKind = reply?.content?.let { mediaKindFor(it) },
             replyToMessageId = reply?.messageId,
+            replyToChatId = reply?.chatId,
             replyToQuoteText = reply?.quote?.text?.text?.takeIf { it.isNotBlank() },
             media = mediaFor(message.content),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },

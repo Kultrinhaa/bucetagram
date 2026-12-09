@@ -130,6 +130,7 @@
     <string name="chat_poll_multiple">Allow multiple answers</string>
     <string name="chat_poll_create">Create</string>
     <string name="chat_action_reply">Reply</string>
+    <string name="chat_action_reply_another_chat">Reply in another chat</string>
     <string name="chat_action_quote">Quote</string>
     <string name="chat_action_copy">Copy</string>
     <string name="chat_action_delete">Delete</string>
@@ -140,6 +141,8 @@
     <string name="chat_action_select">Select</string>
     <string name="chat_selected_count">%1$d selected</string>
     <string name="chat_forward_title">Forward to</string>
+    <string name="chat_reply_another_chat_title">Reply in</string>
+    <string name="chat_reply_another_chat_unavailable">This message can\'t be replied to in another chat</string>
     <string name="chat_forward_search_hint">Search chats</string>
     <string name="chat_forward_empty">No chats found</string>
     <string name="chat_forwarded">Forwarded</string>

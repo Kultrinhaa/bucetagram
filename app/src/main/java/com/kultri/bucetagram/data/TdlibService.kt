@@ -1010,6 +1010,31 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun loadInviteLink(chatId: Long, onResult: (String?) -> Unit) {
+        send(
+            TdApi.GetChat(chatId),
+            onError = { mainHandler.post { onResult(null) } },
+        ) { chat ->
+            when (val type = chat.type) {
+                is TdApi.ChatTypeBasicGroup -> send(
+                    TdApi.GetBasicGroupFullInfo(type.basicGroupId),
+                    onError = { mainHandler.post { onResult(null) } },
+                ) { info ->
+                    val link = info.inviteLink?.inviteLink?.takeIf { it.isNotBlank() }
+                    mainHandler.post { onResult(link) }
+                }
+                is TdApi.ChatTypeSupergroup -> send(
+                    TdApi.GetSupergroupFullInfo(type.supergroupId),
+                    onError = { mainHandler.post { onResult(null) } },
+                ) { info ->
+                    val link = info.inviteLink?.inviteLink?.takeIf { it.isNotBlank() }
+                    mainHandler.post { onResult(link) }
+                }
+                else -> mainHandler.post { onResult(null) }
+            }
+        }
+    }
+
     fun checkInviteLink(
         inviteLink: String,
         onResult: (InviteLinkPreview) -> Unit,

@@ -593,6 +593,11 @@
     <string name="chat_profile_members">Members</string>
     <string name="chat_profile_members_hidden">Member list is not available</string>
     <string name="chat_profile_member_unknown">Unknown user</string>
+    <string name="chat_profile_invite_link">Invite link</string>
+    <string name="chat_invite_link_title">Invite link</string>
+    <string name="chat_invite_link_unavailable">Could not get the invite link</string>
+    <string name="chat_invite_link_copied">Invite link copied</string>
+    <string name="chat_invite_link_share">Share link</string>
 
     <!-- Navigation and back handling -->
     <string name="back_press_to_exit">Press back again to exit</string>

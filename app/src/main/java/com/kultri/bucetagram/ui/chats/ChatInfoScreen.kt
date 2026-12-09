@@ -1,5 +1,9 @@
 package com.kultri.bucetagram.ui.chats
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -85,6 +89,9 @@ fun ChatInfoScreen(
     var viewedUserId by remember(chat.id) { mutableStateOf<Long?>(null) }
     var showBlockDialog by remember(chat.id) { mutableStateOf(false) }
     var blockedOverride by remember(chat.id) { mutableStateOf<Boolean?>(null) }
+    var showInviteDialog by remember(chat.id) { mutableStateOf(false) }
+    var inviteLink by remember(chat.id) { mutableStateOf<String?>(null) }
+    var inviteLoading by remember(chat.id) { mutableStateOf(false) }
     val profileKey = viewedUserId?.let { -it } ?: chat.id
     val isBlocked = blockedOverride ?: chat.isBlocked
 
@@ -104,6 +111,23 @@ fun ChatInfoScreen(
             viewedUserId = null
         } else {
             onBack()
+        }
+    }
+    fun openInviteLink() {
+        showInviteDialog = true
+        if (inviteLink == null && !inviteLoading) {
+            inviteLoading = true
+            service.loadInviteLink(chat.id) { link ->
+                inviteLink = link
+                inviteLoading = false
+                if (link == null) {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_invite_link_unavailable,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
         }
     }
     BackHandler { goBack() }
@@ -179,6 +203,7 @@ fun ChatInfoScreen(
                     },
                     mediaMessages = mediaMessages,
                     onOpenPhoto = onOpenPhoto,
+                    onShowInviteLink = ::openInviteLink,
                 )
             }
         }
@@ -245,6 +270,71 @@ fun ChatInfoScreen(
             },
         )
     }
+
+    if (showInviteDialog) {
+        AlertDialog(
+            onDismissRequest = { showInviteDialog = false },
+            title = { Text(text = stringResource(R.string.chat_invite_link_title)) },
+            text = {
+                when {
+                    inviteLoading -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                    inviteLink == null -> Text(
+                        text = stringResource(R.string.chat_invite_link_unavailable),
+                    )
+                    else -> Text(
+                        text = inviteLink.orEmpty(),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            },
+            confirmButton = {
+                val link = inviteLink
+                if (link != null) {
+                    TextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(
+                                Context.CLIPBOARD_SERVICE,
+                            ) as? ClipboardManager
+                            clipboard?.setPrimaryClip(
+                                ClipData.newPlainText(link, link),
+                            )
+                            Toast.makeText(
+                                context,
+                                R.string.chat_invite_link_copied,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            showInviteDialog = false
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.chat_action_copy))
+                    }
+                }
+            },
+            dismissButton = {
+                if (inviteLink != null) {
+                    TextButton(
+                        onClick = {
+                            val link = inviteLink.orEmpty()
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, link)
+                            }
+                            context.startActivity(Intent.createChooser(intent, null))
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.chat_action_share))
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -258,6 +348,7 @@ private fun ProfileContent(
     onMemberClick: (ChatProfileMember) -> Unit,
     mediaMessages: List<ChatMessage> = emptyList(),
     onOpenPhoto: (String) -> Unit = {},
+    onShowInviteLink: () -> Unit = {},
 ) {
     val photoMessages = remember(mediaMessages) {
         mediaMessages.filter { it.media is ChatMedia.Photo }.take(40)
@@ -374,6 +465,28 @@ private fun ProfileContent(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                     modifier = Modifier.clickable(onClick = onBlockClick),
+                )
+            }
+        }
+        if (profile.isGroup || profile.isChannel) {
+            item(key = "invite_link") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_invite_link))
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(R.string.chat_invite_link_share))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_link),
+                            contentDescription = null,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = onShowInviteLink),
                 )
             }
         }

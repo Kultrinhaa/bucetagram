@@ -21,6 +21,8 @@ import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMediaKind
 import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatTextEntity
+import com.kultri.bucetagram.model.ChatTextStyle
 import com.kultri.bucetagram.model.ChatProfile
 import com.kultri.bucetagram.model.ChatProfileMember
 import com.kultri.bucetagram.model.ChatSummary
@@ -2832,6 +2834,11 @@ class TdlibService private constructor(context: Context) {
             replyToMessageId = reply?.messageId,
             replyToChatId = reply?.chatId,
             replyToQuoteText = reply?.quote?.text?.text?.takeIf { it.isNotBlank() },
+            textEntities = (message.content as? TdApi.MessageText)
+                ?.text
+                ?.entities
+                ?.mapNotNull(::toChatTextEntity)
+                .orEmpty(),
             media = mediaFor(message.content),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
@@ -3725,6 +3732,25 @@ class TdlibService private constructor(context: Context) {
             }
             else -> null
         }
+    }
+
+    private fun toChatTextEntity(entity: TdApi.TextEntity): ChatTextEntity? {
+        val style = when (entity.type) {
+            is TdApi.TextEntityTypeBold -> ChatTextStyle.Bold
+            is TdApi.TextEntityTypeItalic -> ChatTextStyle.Italic
+            is TdApi.TextEntityTypeUnderline -> ChatTextStyle.Underline
+            is TdApi.TextEntityTypeStrikethrough -> ChatTextStyle.Strikethrough
+            is TdApi.TextEntityTypeSpoiler -> ChatTextStyle.Spoiler
+            else -> return null
+        }
+        if (entity.length <= 0) {
+            return null
+        }
+        return ChatTextEntity(
+            offset = entity.offset,
+            length = entity.length,
+            style = style,
+        )
     }
 
     private fun messagePreview(content: TdApi.MessageContent?): String {

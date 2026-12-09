@@ -155,6 +155,8 @@ import com.kultri.bucetagram.data.VoiceNoteRecorder
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.model.ChatTextEntity
+import com.kultri.bucetagram.model.ChatTextStyle
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
@@ -490,7 +492,10 @@ fun ChatScreen(
             val target = replyTarget
             val quote = target?.quoteText?.takeIf { it.isNotBlank() }?.let { quoteText ->
                 TdApi.InputTextQuote(
-                    TdApi.FormattedText(quoteText, emptyArray()),
+                    TdApi.FormattedText(
+                        quoteText,
+                        target.quoteEntities.map { it.toTdApi() }.toTypedArray(),
+                    ),
                     emptyArray(),
                     target.quotePosition,
                 )
@@ -1001,7 +1006,7 @@ fun ChatScreen(
         QuoteSelectionDialog(
             message = message,
             onDismiss = { quotingMessage = null },
-            onQuote = { text, position ->
+            onQuote = { text, position, entities ->
                 replyTarget = ReplyTarget(
                     chatId = null,
                     messageId = message.id,
@@ -1009,6 +1014,7 @@ fun ChatScreen(
                     text = message.text,
                     quoteText = text,
                     quotePosition = position,
+                    quoteEntities = entities,
                 )
                 quotingMessage = null
             },
@@ -3267,6 +3273,17 @@ private fun RecordingBar(
     }
 }
 
+private fun ChatTextEntity.toTdApi(): TdApi.TextEntity {
+    val type = when (style) {
+        ChatTextStyle.Bold -> TdApi.TextEntityTypeBold()
+        ChatTextStyle.Italic -> TdApi.TextEntityTypeItalic()
+        ChatTextStyle.Underline -> TdApi.TextEntityTypeUnderline()
+        ChatTextStyle.Strikethrough -> TdApi.TextEntityTypeStrikethrough()
+        ChatTextStyle.Spoiler -> TdApi.TextEntityTypeSpoiler()
+    }
+    return TdApi.TextEntity(offset, length, type)
+}
+
 private fun wordRangeAt(text: String, offset: Int): TextRange? {
     if (text.isBlank()) {
         return null
@@ -3298,7 +3315,7 @@ private fun wordRangeAt(text: String, offset: Int): TextRange? {
 private fun QuoteSelectionDialog(
     message: ChatMessage,
     onDismiss: () -> Unit,
-    onQuote: (String, Int) -> Unit,
+    onQuote: (String, Int, List<ChatTextEntity>) -> Unit,
 ) {
     var value by remember(message.id) {
         mutableStateOf(
@@ -3357,9 +3374,23 @@ private fun QuoteSelectionDialog(
                     val leading = raw.indexOfFirst { !it.isWhitespace() }
                     if (leading >= 0) {
                         val trailing = raw.indexOfLast { !it.isWhitespace() } + 1
-                        val text = raw.substring(leading, trailing)
+                        val quoteStart = start + leading
+                        val quoteEnd = start + trailing
+                        val text = message.text.substring(quoteStart, quoteEnd)
                         if (text.isNotEmpty()) {
-                            onQuote(text, start + leading)
+                            val entities = message.textEntities.mapNotNull { entity ->
+                                val from = maxOf(entity.offset, quoteStart)
+                                val to = minOf(entity.offset + entity.length, quoteEnd)
+                                if (to > from) {
+                                    entity.copy(
+                                        offset = from - quoteStart,
+                                        length = to - from,
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+                            onQuote(text, quoteStart, entities)
                         }
                     }
                 },

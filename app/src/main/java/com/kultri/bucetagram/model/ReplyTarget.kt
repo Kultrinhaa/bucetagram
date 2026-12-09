@@ -13,4 +13,5 @@ data class ReplyTarget(
     val text: String,
     val quoteText: String? = null,
     val quotePosition: Int = 0,
+    val quoteEntities: List<ChatTextEntity> = emptyList(),
 )

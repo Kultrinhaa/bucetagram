@@ -3112,6 +3112,33 @@ private fun RecordingBar(
     }
 }
 
+private fun wordRangeAt(text: String, offset: Int): TextRange? {
+    if (text.isBlank()) {
+        return null
+    }
+    var position = offset.coerceIn(0, text.length - 1)
+    if (text[position].isWhitespace()) {
+        val backward = (position downTo 0).firstOrNull { !text[it].isWhitespace() }
+        val forward = (position until text.length).firstOrNull { !text[it].isWhitespace() }
+        position = when {
+            backward == null && forward == null -> return null
+            backward == null -> forward!!
+            forward == null -> backward!!
+            position - backward <= forward - position -> backward
+            else -> forward
+        }
+    }
+    var start = position
+    while (start > 0 && !text[start - 1].isWhitespace()) {
+        start--
+    }
+    var end = position + 1
+    while (end < text.length && !text[end].isWhitespace()) {
+        end++
+    }
+    return TextRange(start, end)
+}
+
 @Composable
 private fun QuoteSelectionDialog(
     message: ChatMessage,
@@ -3144,7 +3171,18 @@ private fun QuoteSelectionDialog(
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
                     value = value,
-                    onValueChange = { value = it },
+                    onValueChange = { newValue ->
+                        value = if (newValue.selection.collapsed) {
+                            val range = wordRangeAt(newValue.text, newValue.selection.start)
+                            if (range != null) {
+                                newValue.copy(selection = range)
+                            } else {
+                                newValue
+                            }
+                        } else {
+                            newValue
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp)

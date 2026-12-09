@@ -163,7 +163,7 @@
     <string name="chat_jump_to_message">Jump to message</string>
     <string name="chat_reply_message">Message</string>
     <string name="chat_quote_title">Quote message</string>
-    <string name="chat_quote_description">Select the part you want to quote. Drag the handles to adjust.</string>
+    <string name="chat_quote_description">Tap a word to select it, or drag the handles to adjust.</string>
     <string name="chat_quote_action">Quote</string>
     <string name="chat_list_mark_read">Mark as read</string>
     <string name="chat_list_mark_unread">Mark as unread</string>

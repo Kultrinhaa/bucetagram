@@ -10,6 +10,17 @@ enum class ChatMediaKind {
     Document,
 }
 
+val ChatMedia.captionText: String?
+    get() = when (this) {
+        is ChatMedia.Photo -> caption
+        is ChatMedia.Voice -> caption
+        is ChatMedia.Video -> caption
+        is ChatMedia.Animation -> caption
+        is ChatMedia.Audio -> caption
+        is ChatMedia.Document -> caption
+        is ChatMedia.Sticker -> null
+    }
+
 val ChatMedia.kind: ChatMediaKind
     get() = when (this) {
         is ChatMedia.Photo -> ChatMediaKind.Photo

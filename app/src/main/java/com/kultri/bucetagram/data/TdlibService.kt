@@ -628,6 +628,20 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun editMessageCaption(message: ChatMessage, caption: String) {
+        scope.launch {
+            send(
+                TdApi.EditMessageCaption(
+                    message.chatId,
+                    message.id,
+                    null,
+                    MessageMarkup.parse(caption.trim()),
+                    false,
+                ),
+            )
+        }
+    }
+
     fun editMessage(chatId: Long, messageId: Long, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {

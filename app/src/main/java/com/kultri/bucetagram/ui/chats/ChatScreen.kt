@@ -167,6 +167,7 @@ import com.kultri.bucetagram.model.BotButton
 import com.kultri.bucetagram.model.BotButtonKind
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.captionText
 import com.kultri.bucetagram.model.ChatPoll
 import com.kultri.bucetagram.model.ChatPollOption
 import com.kultri.bucetagram.model.ChatSummary
@@ -1313,11 +1314,18 @@ fun ChatScreen(
     }
 
     editingMessage?.let { message ->
+        val media = message.media
         EditMessageDialog(
             message = message,
+            initialText = media?.captionText ?: message.text,
+            allowEmpty = media != null,
             onDismiss = { editingMessage = null },
             onSave = { text ->
-                onEdit(message, text)
+                if (media != null) {
+                    service.editMessageCaption(message, text)
+                } else {
+                    onEdit(message, text)
+                }
                 editingMessage = null
             },
         )
@@ -2780,8 +2788,7 @@ private fun MessageBubble(
                 if (
                     message.outgoing &&
                     message.sendState == MessageSendState.Sent &&
-                    message.media == null &&
-                    message.text.isNotBlank()
+                    (message.media != null || message.text.isNotBlank())
                 ) {
                     DropdownMenuItem(
                         text = {
@@ -4877,10 +4884,12 @@ private fun InfoRow(labelRes: Int, value: String) {
 @Composable
 private fun EditMessageDialog(
     message: ChatMessage,
+    initialText: String,
+    allowEmpty: Boolean,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
-    var text by remember(message.id) { mutableStateOf(message.text) }
+    var text by remember(message.id) { mutableStateOf(initialText) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.chat_action_edit)) },
@@ -4896,7 +4905,7 @@ private fun EditMessageDialog(
         confirmButton = {
             TextButton(
                 onClick = { onSave(text) },
-                enabled = text.trim().isNotEmpty(),
+                enabled = allowEmpty || text.trim().isNotEmpty(),
             ) {
                 Text(text = stringResource(R.string.action_save))
             }

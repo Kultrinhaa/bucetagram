@@ -717,7 +717,19 @@ fun ChatScreen(
                 Toast.makeText(context, R.string.chat_bot_button_copied, Toast.LENGTH_SHORT)
                     .show()
             }
-            BotButtonKind.User, BotButtonKind.Unsupported -> {
+            BotButtonKind.User -> {
+                val userId = button.userId
+                if (userId != null) {
+                    onOpenUserChat(userId)
+                } else {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_bot_button_unavailable,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            BotButtonKind.Unsupported -> {
                 Toast.makeText(
                     context,
                     R.string.chat_bot_button_unavailable,

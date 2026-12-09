@@ -62,6 +62,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 private const val MESSAGE_PAGE_SIZE = 50
+private const val MESSAGE_SEARCH_LIMIT = 100
 
 private data class PreparedMedia(
     val file: File,
@@ -131,6 +132,8 @@ class TdlibService private constructor(context: Context) {
     private val loadedChatDetails = mutableSetOf<Long>()
     private val loadingProfiles = mutableSetOf<Long>()
     private var searchJob: Job? = null
+    @Volatile
+    private var chatSearchRequestId = 0L
     private val connectivityManager =
         appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -416,6 +419,84 @@ class TdlibService private constructor(context: Context) {
                         hasMore = newMessages.isNotEmpty(),
                     )
                 }
+            }
+        }
+    }
+
+    fun searchChatMessages(
+        chatId: Long,
+        query: String,
+        onResult: (List<ChatMessage>) -> Unit,
+    ) {
+        val trimmed = query.trim()
+        val requestId = ++chatSearchRequestId
+        if (trimmed.isEmpty()) {
+            mainHandler.post { onResult(emptyList()) }
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.SearchChatMessages(
+                    chatId,
+                    null,
+                    trimmed,
+                    null,
+                    0L,
+                    0,
+                    MESSAGE_SEARCH_LIMIT,
+                    TdApi.SearchMessagesFilterEmpty(),
+                ),
+                onError = {
+                    mainHandler.post {
+                        if (requestId == chatSearchRequestId) {
+                            onResult(emptyList())
+                        }
+                    }
+                },
+            ) { result ->
+                val found = result.messages.map(::toChatMessage)
+                found.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
+                mainHandler.post {
+                    if (requestId == chatSearchRequestId) {
+                        onResult(found)
+                    }
+                }
+            }
+        }
+    }
+
+    fun loadMessagesAround(
+        chatId: Long,
+        messageId: Long,
+        onLoaded: (Boolean) -> Unit = {},
+    ) {
+        scope.launch {
+            send(
+                TdApi.GetChatHistory(
+                    chatId,
+                    messageId,
+                    -MESSAGE_PAGE_SIZE / 2,
+                    MESSAGE_PAGE_SIZE,
+                    false,
+                ),
+                onError = {
+                    mainHandler.post { onLoaded(false) }
+                },
+            ) { result ->
+                val around = result.messages.map(::toChatMessage)
+                if (around.isNotEmpty()) {
+                    _messages.update { allMessages ->
+                        val existing = allMessages[chatId].orEmpty()
+                        allMessages + (
+                            chatId to (existing + around)
+                                .distinctBy { it.id }
+                                .sortedBy { it.id }
+                        )
+                    }
+                    around.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
+                    updateHistoryState(chatId) { it.copy(hasMore = true) }
+                }
+                mainHandler.post { onLoaded(around.isNotEmpty()) }
             }
         }
     }

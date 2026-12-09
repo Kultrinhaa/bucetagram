@@ -107,6 +107,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -120,11 +122,16 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -149,6 +156,7 @@ import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
+import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -190,11 +198,25 @@ fun ChatScreen(
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
     var forwardMessageIds by remember(chat.id) { mutableStateOf<LongArray?>(null) }
     var showForwardPicker by remember(chat.id) { mutableStateOf(false) }
+    var searchOpen by rememberSaveable(chat.id) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(chat.id) { mutableStateOf("") }
+    var searchResults by remember(chat.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var searchLoading by remember(chat.id) { mutableStateOf(false) }
+    var searchCompleted by remember(chat.id) { mutableStateOf(false) }
+    var pendingJumpMessageId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    var highlightedMessageId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    fun closeSearch() {
+        searchOpen = false
+        searchQuery = ""
+        searchResults = emptyList()
+        searchLoading = false
+        searchCompleted = false
+    }
     BackHandler {
-        if (selectedMessageIds.isNotEmpty()) {
-            selectedMessageIds = emptySet()
-        } else {
-            onBack()
+        when {
+            searchOpen -> closeSearch()
+            selectedMessageIds.isNotEmpty() -> selectedMessageIds = emptySet()
+            else -> onBack()
         }
     }
     val context = LocalContext.current
@@ -497,6 +519,50 @@ fun ChatScreen(
         }
         lastNewestId = newest
     }
+    LaunchedEffect(searchOpen, searchQuery) {
+        if (!searchOpen || searchQuery.isBlank()) {
+            // Invalidate any in-flight search so stale results are ignored.
+            service.searchChatMessages(chat.id, "") {}
+            searchResults = emptyList()
+            searchLoading = false
+            searchCompleted = false
+            return@LaunchedEffect
+        }
+        searchLoading = true
+        searchCompleted = false
+        val query = searchQuery.trim()
+        delay(250)
+        service.searchChatMessages(chat.id, query) { results ->
+            if (searchQuery.trim() == query) {
+                searchResults = results
+                searchLoading = false
+                searchCompleted = true
+            }
+        }
+    }
+    LaunchedEffect(pendingJumpMessageId, messages) {
+        val target = pendingJumpMessageId ?: return@LaunchedEffect
+        val index = messages.asReversed().indexOfFirst { it.id == target }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            pendingJumpMessageId = null
+            highlightedMessageId = target
+        }
+    }
+    LaunchedEffect(highlightedMessageId) {
+        val target = highlightedMessageId ?: return@LaunchedEffect
+        delay(1500)
+        if (highlightedMessageId == target) {
+            highlightedMessageId = null
+        }
+    }
+    fun openSearchResult(message: ChatMessage) {
+        closeSearch()
+        pendingJumpMessageId = message.id
+        if (messages.none { it.id == message.id }) {
+            service.loadMessagesAround(chat.id, message.id)
+        }
+    }
 
     val shouldLoadOlder by remember(messages) {
         derivedStateOf {
@@ -530,7 +596,14 @@ fun ChatScreen(
                 ),
             containerColor = MaterialTheme.colorScheme.surface,
             topBar = {
-                if (selectedMessageIds.isNotEmpty()) {
+                if (searchOpen) {
+                    ChatSearchTopBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        onClose = { closeSearch() },
+                        modifier = Modifier,
+                    )
+                } else if (selectedMessageIds.isNotEmpty()) {
                     SelectionTopBar(
                         count = selectedMessageIds.size,
                         canForward = messages.any {
@@ -559,12 +632,13 @@ fun ChatScreen(
                         typingText = typingStates[chat.id],
                         onBack = onBack,
                         onOpenProfile = { showProfile = true },
+                        onSearch = { searchOpen = true },
                         modifier = Modifier,
                     )
                 }
             },
             bottomBar = {
-                if (selectedMessageIds.isEmpty()) {
+                if (selectedMessageIds.isEmpty() && !searchOpen) {
                     if (chat.isBlocked && !chat.isGroup) {
                         BlockedChatBar(
                             modifier = Modifier,
@@ -622,74 +696,88 @@ fun ChatScreen(
                     .padding(innerPadding)
                     .then(backSwipeModifier),
             ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    state = listState,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    reverseLayout = true,
-                ) {
-                    items(messages.asReversed(), key = { it.id }) { message ->
-                        MessageBubble(
-                            chat = chat,
-                            message = message,
-                            modifier = Modifier.animateItem(),
-                            selectionMode = selectedMessageIds.isNotEmpty(),
-                            selected = message.id in selectedMessageIds,
-                            onToggleSelection = { toggleSelection(message.id) },
-                            onReplySwipe = { replyingTo = it },
-                            onReply = { replyingTo = it },
-                            onCopy = { copyMessages(listOf(it)) },
-                            onForward = { openForwardPicker(listOf(message.id)) },
-                            onSelect = { selectedMessageIds = selectedMessageIds + message.id },
-                            onEdit = { editingMessage = it },
-                            onPinToggle = onPinToggle,
-                            onDelete = onDelete,
-                            onRetry = onRetryMessage,
-                            onToggleReaction = { target, reaction ->
-                                service.toggleMessageReaction(target, reaction)
-                            },
-                            menuExpanded = menuMessageId == message.id,
-                            onMenuExpandedChange = { expanded ->
-                                menuMessageBounds = null
-                                menuMessageId = if (expanded) message.id else null
-                            },
-                            onBubblePositioned = if (menuMessageId == message.id) {
-                                { bounds -> menuMessageBounds = bounds }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                    item(key = "history_header") {
-                        HistoryHeader(
-                            hasMessages = messages.isNotEmpty(),
-                            historyState = historyState,
-                            onLoadOlder = onLoadOlder,
-                            modifier = Modifier,
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = !isAtBottom && messages.isNotEmpty() && menuMessageId == null,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp),
-                    enter = fadeIn(animationSpec = tween(120)),
-                    exit = fadeOut(animationSpec = tween(120)),
-                ) {
-                    FilledIconButton(
-                        onClick = {
-                            coroutineScope.launch {
-                                listState.animateScrollToItem(0)
-                            }
-                        },
+                if (searchOpen && searchQuery.isNotBlank()) {
+                    ChatSearchResults(
+                        chat = chat,
+                        query = searchQuery,
+                        results = searchResults,
+                        loading = searchLoading,
+                        completed = searchCompleted,
+                        youLabel = youLabel,
+                        onResultClick = ::openSearchResult,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = listState,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        reverseLayout = true,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_forward),
-                            contentDescription = stringResource(R.string.chat_scroll_to_bottom),
-                            modifier = Modifier.rotate(90f),
-                        )
+                        items(messages.asReversed(), key = { it.id }) { message ->
+                            MessageBubble(
+                                chat = chat,
+                                message = message,
+                                modifier = Modifier.animateItem(),
+                                selectionMode = selectedMessageIds.isNotEmpty(),
+                                selected = message.id in selectedMessageIds,
+                                highlighted = message.id == highlightedMessageId,
+                                onToggleSelection = { toggleSelection(message.id) },
+                                onReplySwipe = { replyingTo = it },
+                                onReply = { replyingTo = it },
+                                onCopy = { copyMessages(listOf(it)) },
+                                onForward = { openForwardPicker(listOf(message.id)) },
+                                onSelect = { selectedMessageIds = selectedMessageIds + message.id },
+                                onEdit = { editingMessage = it },
+                                onPinToggle = onPinToggle,
+                                onDelete = onDelete,
+                                onRetry = onRetryMessage,
+                                onToggleReaction = { target, reaction ->
+                                    service.toggleMessageReaction(target, reaction)
+                                },
+                                menuExpanded = menuMessageId == message.id,
+                                onMenuExpandedChange = { expanded ->
+                                    menuMessageBounds = null
+                                    menuMessageId = if (expanded) message.id else null
+                                },
+                                onBubblePositioned = if (menuMessageId == message.id) {
+                                    { bounds -> menuMessageBounds = bounds }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                        item(key = "history_header") {
+                            HistoryHeader(
+                                hasMessages = messages.isNotEmpty(),
+                                historyState = historyState,
+                                onLoadOlder = onLoadOlder,
+                                modifier = Modifier,
+                            )
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = !isAtBottom && messages.isNotEmpty() && menuMessageId == null,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                        enter = fadeIn(animationSpec = tween(120)),
+                        exit = fadeOut(animationSpec = tween(120)),
+                    ) {
+                        FilledIconButton(
+                            onClick = {
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem(0)
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_forward),
+                                contentDescription = stringResource(R.string.chat_scroll_to_bottom),
+                                modifier = Modifier.rotate(90f),
+                            )
+                        }
                     }
                 }
             }
@@ -839,6 +927,7 @@ private fun ChatTopBar(
     typingText: String?,
     onBack: () -> Unit,
     onOpenProfile: () -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     TopAppBar(
@@ -890,7 +979,205 @@ private fun ChatTopBar(
                 }
             }
         },
+        actions = {
+            IconButton(onClick = onSearch) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = stringResource(R.string.chat_search_action),
+                )
+            }
+        },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatSearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
+    TopAppBar(
+        modifier = modifier,
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = stringResource(R.string.cd_back),
+                )
+            }
+        },
+        title = {
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                placeholder = { Text(text = stringResource(R.string.chat_search_hint)) },
+                singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.cd_close),
+                            )
+                        }
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
+            )
+        },
+    )
+}
+
+@Composable
+private fun ChatSearchResults(
+    chat: ChatSummary,
+    query: String,
+    results: List<ChatMessage>,
+    loading: Boolean,
+    completed: Boolean,
+    youLabel: String,
+    onResultClick: (ChatMessage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        loading && results.isEmpty() -> Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            LoadingIndicator(modifier = Modifier.size(40.dp))
+        }
+        completed && results.isEmpty() -> EmptyState(
+            title = stringResource(R.string.chat_search_no_results),
+            description = stringResource(R.string.chat_search_no_results_description),
+            modifier = modifier,
+        )
+        else -> LazyColumn(
+            modifier = modifier,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (results.isNotEmpty()) {
+                item(key = "search_count") {
+                    Text(
+                        text = stringResource(R.string.chat_search_results_count, results.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            items(results, key = { it.id }) { message ->
+                ChatSearchResultRow(
+                    chat = chat,
+                    message = message,
+                    query = query,
+                    youLabel = youLabel,
+                    onClick = { onResultClick(message) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatSearchResultRow(
+    chat: ChatSummary,
+    message: ChatMessage,
+    query: String,
+    youLabel: String,
+    onClick: () -> Unit,
+) {
+    val sender = if (message.outgoing) youLabel else message.senderName ?: chat.title
+    val highlightColor = MaterialTheme.colorScheme.primary
+    val snippet = remember(message.text, query, highlightColor) {
+        highlightSearchQuery(message.text, query, highlightColor)
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = sender,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = message.time,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = snippet,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun highlightSearchQuery(
+    text: String,
+    query: String,
+    highlightColor: Color,
+): AnnotatedString {
+    if (query.isBlank() || text.isBlank()) {
+        return AnnotatedString(text)
+    }
+    val lowerText = text.lowercase(Locale.getDefault())
+    val lowerQuery = query.lowercase(Locale.getDefault())
+    return buildAnnotatedString {
+        var cursor = 0
+        while (cursor < text.length) {
+            val matchIndex = lowerText.indexOf(lowerQuery, cursor)
+            if (matchIndex < 0) {
+                append(text.substring(cursor))
+                break
+            }
+            append(text.substring(cursor, matchIndex))
+            val matchEnd = (matchIndex + query.length).coerceAtMost(text.length)
+            withStyle(SpanStyle(color = highlightColor, fontWeight = FontWeight.SemiBold)) {
+                append(text.substring(matchIndex, matchEnd))
+            }
+            cursor = matchEnd
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1251,6 +1538,7 @@ private fun MessageBubble(
     modifier: Modifier = Modifier,
     selectionMode: Boolean,
     selected: Boolean,
+    highlighted: Boolean = false,
     onToggleSelection: () -> Unit,
     onReplySwipe: (ChatMessage) -> Unit,
     onReply: (ChatMessage) -> Unit,
@@ -1411,10 +1699,10 @@ private fun MessageBubble(
                     bottomEnd = if (outgoing) 6.dp else 24.dp,
                 ),
                 color = containerColor,
-                border = if (selected) {
-                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                } else {
-                    null
+                border = when {
+                    selected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                    highlighted -> BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary)
+                    else -> null
                 },
             ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

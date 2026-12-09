@@ -293,6 +293,7 @@ fun ChatScreen(
     val archivedChats by service.archivedChats.collectAsState()
     val contactsState by service.contacts.collectAsState()
     var showProfile by remember(chat.id) { mutableStateOf(false) }
+    var profileInitialUserId by remember(chat.id) { mutableStateOf<Long?>(null) }
     var showDeleteChatDialog by remember(chat.id) { mutableStateOf(false) }
     var showContactPicker by remember(chat.id) { mutableStateOf(false) }
     var showPollDialog by remember(chat.id) { mutableStateOf(false) }
@@ -952,7 +953,10 @@ fun ChatScreen(
                         chat = chat,
                         typingText = typingStates[chat.id],
                         onBack = onBack,
-                        onOpenProfile = { showProfile = true },
+                        onOpenProfile = {
+                            profileInitialUserId = null
+                            showProfile = true
+                        },
                         onSearch = { searchOpen = true },
                         onOpenScheduled = if (chat.hasScheduledMessages) {
                             {
@@ -1135,6 +1139,10 @@ fun ChatScreen(
                                     pressBotButton(target, button)
                                 },
                                 onOpenPhoto = ::openPhotoViewer,
+                                onOpenSender = { userId ->
+                                    profileInitialUserId = userId
+                                    showProfile = true
+                                },
                                 menuExpanded = menuMessageId == message.id,
                                 onMenuExpandedChange = { expanded ->
                                     menuMessageBounds = null
@@ -1206,7 +1214,7 @@ fun ChatScreen(
                 showForwardPicker = false
                 forwardMessageIds = null
                 val idsToForward = ids
-                if (!idsToForward.isNullOrEmpty() && targets.isNotEmpty()) {
+                if (idsToForward != null && idsToForward.isNotEmpty() && targets.isNotEmpty()) {
                     targets.forEach { destination ->
                         service.forwardMessages(
                             fromChatId = chat.id,
@@ -1415,7 +1423,11 @@ fun ChatScreen(
             hidePhoneNumbers = hidePhoneNumbers,
             mediaMessages = messages,
             onOpenPhoto = ::openPhotoViewer,
-            onBack = { showProfile = false },
+            initialViewedUserId = profileInitialUserId,
+            onBack = {
+                showProfile = false
+                profileInitialUserId = null
+            },
             onLeaveChat = {
                 showProfile = false
                 service.leaveChat(chat)
@@ -2214,6 +2226,7 @@ private fun MessageBubble(
     onVotePoll: (ChatMessage, List<Int>) -> Unit,
     onBotButton: (ChatMessage, BotButton) -> Unit,
     onOpenPhoto: (String) -> Unit,
+    onOpenSender: (Long) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onBubblePositioned: ((Rect) -> Unit)? = null,
@@ -2338,7 +2351,12 @@ private fun MessageBubble(
             verticalAlignment = Alignment.Bottom,
         ) {
             if (!outgoing && chat.isGroup) {
-                SenderAvatar(message = message)
+                SenderAvatar(
+                    message = message,
+                    onClick = message.senderId?.let { senderId ->
+                        { onOpenSender(senderId) }
+                    },
+                )
                 Spacer(modifier = Modifier.width(6.dp))
             }
             if (selectionMode && outgoing) {
@@ -2495,6 +2513,11 @@ private fun MessageBubble(
                         text = message.senderName,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable(
+                            enabled = message.senderId != null,
+                        ) {
+                            message.senderId?.let(onOpenSender)
+                        },
                     )
                 }
 
@@ -3017,9 +3040,11 @@ private fun ReactionChip(
 }
 
 @Composable
-private fun SenderAvatar(message: ChatMessage) {
+private fun SenderAvatar(message: ChatMessage, onClick: (() -> Unit)? = null) {
     Surface(
-        modifier = Modifier.size(28.dp),
+        modifier = Modifier
+            .size(28.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {

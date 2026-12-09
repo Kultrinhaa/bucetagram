@@ -82,6 +82,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -3358,11 +3359,26 @@ private fun VoiceMessage(
 ) {
     var player by remember(media.path) { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember(media.path) { mutableStateOf(false) }
+    var positionMs by remember(media.path) { mutableIntStateOf(0) }
+    var durationMs by remember(media.path) {
+        mutableIntStateOf((media.duration * 1000).coerceAtLeast(0))
+    }
     val currentPlayer by rememberUpdatedState(player)
 
     DisposableEffect(media.path) {
         onDispose {
             currentPlayer?.release()
+        }
+    }
+
+    LaunchedEffect(playing, player) {
+        val active = player ?: return@LaunchedEffect
+        while (playing && active === player) {
+            positionMs = active.currentPosition
+            if (active.duration > 0) {
+                durationMs = active.duration
+            }
+            delay(250)
         }
     }
 
@@ -3377,10 +3393,12 @@ private fun VoiceMessage(
                 created.start()
                 created.setOnCompletionListener {
                     playing = false
+                    positionMs = 0
                     it.seekTo(0)
                 }
                 player = created
                 playing = true
+                durationMs = created.duration.coerceAtLeast(durationMs)
             } catch (_: Exception) {
                 created.release()
                 player = null
@@ -3395,32 +3413,47 @@ private fun VoiceMessage(
         }
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        IconButton(
-            onClick = { togglePlayback() },
-            enabled = media.path != null,
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(
-                painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = null,
-                tint = contentColor,
-            )
+            IconButton(
+                onClick = { togglePlayback() },
+                enabled = media.path != null,
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                    ),
+                    contentDescription = null,
+                    tint = contentColor,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${formatDuration((positionMs / 1000).toInt())} / " +
+                        formatDuration((durationMs / 1000).toInt()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentColor,
+                )
+                Text(
+                    text = stringResource(R.string.preview_voice),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.7f),
+                )
+            }
         }
-        Column {
-            Text(
-                text = formatDuration(media.duration),
-                style = MaterialTheme.typography.bodyLarge,
-                color = contentColor,
-            )
-            Text(
-                text = stringResource(R.string.preview_voice),
-                style = MaterialTheme.typography.labelSmall,
-                color = contentColor.copy(alpha = 0.7f),
-            )
-        }
+        Slider(
+            value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+            onValueChange = { value ->
+                positionMs = value.toInt()
+                player?.seekTo(positionMs)
+            },
+            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+            enabled = player != null,
+            modifier = Modifier.height(24.dp),
+        )
     }
     val caption = media.caption
     if (!caption.isNullOrBlank()) {
@@ -3574,11 +3607,26 @@ private fun AudioMessage(
 ) {
     var player by remember(media.path) { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember(media.path) { mutableStateOf(false) }
+    var positionMs by remember(media.path) { mutableIntStateOf(0) }
+    var durationMs by remember(media.path) {
+        mutableIntStateOf((media.duration * 1000).coerceAtLeast(0))
+    }
     val currentPlayer by rememberUpdatedState(player)
 
     DisposableEffect(media.path) {
         onDispose {
             currentPlayer?.release()
+        }
+    }
+
+    LaunchedEffect(playing, player) {
+        val active = player ?: return@LaunchedEffect
+        while (playing && active === player) {
+            positionMs = active.currentPosition
+            if (active.duration > 0) {
+                durationMs = active.duration
+            }
+            delay(250)
         }
     }
 
@@ -3593,10 +3641,12 @@ private fun AudioMessage(
                 created.start()
                 created.setOnCompletionListener {
                     playing = false
+                    positionMs = 0
                     it.seekTo(0)
                 }
                 player = created
                 playing = true
+                durationMs = created.duration.coerceAtLeast(durationMs)
             } catch (_: Exception) {
                 created.release()
                 player = null
@@ -3611,40 +3661,54 @@ private fun AudioMessage(
         }
     }
 
-    Row(
-        modifier = Modifier.widthIn(max = 260.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        IconButton(
-            onClick = { togglePlayback() },
-            enabled = media.path != null,
+    Column(modifier = Modifier.widthIn(max = 260.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(
-                painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = null,
-                tint = contentColor,
-            )
+            IconButton(
+                onClick = { togglePlayback() },
+                enabled = media.path != null,
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                    ),
+                    contentDescription = null,
+                    tint = contentColor,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = media.title
+                        ?: media.fileName
+                        ?: stringResource(R.string.preview_audio),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = listOfNotNull(
+                        media.performer?.takeIf { it.isNotBlank() },
+                        "${formatDuration((positionMs / 1000).toInt())} / " +
+                            formatDuration((durationMs / 1000).toInt()),
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.7f),
+                )
+            }
         }
-        Column {
-            Text(
-                text = media.title
-                    ?: media.fileName
-                    ?: stringResource(R.string.preview_audio),
-                style = MaterialTheme.typography.bodyLarge,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = listOfNotNull(
-                    media.performer?.takeIf { it.isNotBlank() },
-                    formatDuration(media.duration),
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = contentColor.copy(alpha = 0.7f),
-            )
-        }
+        Slider(
+            value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+            onValueChange = { value ->
+                positionMs = value.toInt()
+                player?.seekTo(positionMs)
+            },
+            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+            enabled = player != null,
+            modifier = Modifier.height(24.dp),
+        )
     }
     MediaCaption(
         caption = media.caption,

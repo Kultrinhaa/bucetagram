@@ -231,16 +231,20 @@ fun ChatScreen(
     val messagesById = remember(messages) { messages.associateBy { it.id } }
     val albumPhotos = remember(messages) {
         messages
-            .filter { it.albumId != 0L && it.media is ChatMedia.Photo }
+            .filter { it.albumId != 0L }
             .groupBy { it.albumId }
+            .filterValues { album -> album.all { it.media is ChatMedia.Photo } }
+            .filterValues { it.size > 1 }
             .mapValues { (_, album) ->
                 album.mapNotNull { (it.media as? ChatMedia.Photo) }
             }
     }
-    val visibleMessages = remember(messages) {
+    val visibleMessages = remember(messages, albumPhotos) {
         val seenAlbums = mutableSetOf<Long>()
         messages.filter { message ->
-            message.albumId == 0L || seenAlbums.add(message.albumId)
+            message.albumId == 0L ||
+                message.albumId !in albumPhotos ||
+                seenAlbums.add(message.albumId)
         }
     }
     fun visibleIndexFor(messageId: Long): Int {

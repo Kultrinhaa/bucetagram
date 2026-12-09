@@ -76,6 +76,7 @@ import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
 import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
+import com.kultri.bucetagram.ui.chats.NewChatFlow
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.help.HelpScreen
@@ -148,6 +149,7 @@ fun BucetagramApp(
     val section = AppSection.valueOf(sectionName)
     var exitArmed by remember { mutableStateOf(false) }
     var selectedFolderId by remember { mutableStateOf<Int?>(null) }
+    var showNewChat by rememberSaveable { mutableStateOf(false) }
     var settingsFolderId by rememberSaveable { mutableStateOf<Int?>(null) }
     var settingsFolderAddChats by rememberSaveable { mutableStateOf(false) }
     val visibleFolders = remember(chatFolders, hiddenFolderIds) {
@@ -362,7 +364,7 @@ fun BucetagramApp(
                     floatingActionButton = {
                         if (section == AppSection.Chats) {
                             ExtendedFloatingActionButton(
-                                onClick = { sectionName = AppSection.Contacts.name },
+                                onClick = { showNewChat = true },
                                 shape = RoundedCornerShape(20.dp),
                                 icon = {
                                     Icon(
@@ -371,7 +373,7 @@ fun BucetagramApp(
                                     )
                                 },
                                 text = {
-                                    Text(text = stringResource(R.string.nav_new_message))
+                                    Text(text = stringResource(R.string.new_chat_fab))
                                 },
                             )
                         }
@@ -574,6 +576,21 @@ fun BucetagramApp(
             }
         }
     }
+
+    NewChatFlow(
+        service = service,
+        visible = showNewChat,
+        onDismiss = { showNewChat = false },
+        onOpenContacts = {
+            showNewChat = false
+            sectionName = AppSection.Contacts.name
+        },
+        onOpenChat = { chat ->
+            showNewChat = false
+            openedChat = chat
+            openChatId = chat.id
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

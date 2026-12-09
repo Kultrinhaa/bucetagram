@@ -30,6 +30,7 @@ import com.kultri.bucetagram.model.GlobalChatResult
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.GlobalMessageResult
 import com.kultri.bucetagram.model.GlobalSearchState
+import com.kultri.bucetagram.model.InviteLinkPreview
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
@@ -692,6 +693,90 @@ class TdlibService private constructor(context: Context) {
             ) { chat ->
                 updateChat(chat)
                 mainHandler.post { onResult(toChatSummary(chat)) }
+            }
+        }
+    }
+
+    fun createBasicGroup(
+        title: String,
+        memberIds: LongArray,
+        onSuccess: (ChatSummary) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        send(
+            TdApi.CreateNewBasicGroupChat(memberIds, title, 0),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { created ->
+            send(
+                TdApi.GetChat(created.chatId),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { chat ->
+                updateChat(chat)
+                mainHandler.post { onSuccess(toChatSummary(chat)) }
+            }
+        }
+    }
+
+    fun createChannel(
+        title: String,
+        description: String,
+        onSuccess: (ChatSummary) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        send(
+            TdApi.CreateNewSupergroupChat(title, false, true, description, null, 0, false),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { chat ->
+            updateChat(chat)
+            mainHandler.post { onSuccess(toChatSummary(chat)) }
+        }
+    }
+
+    fun checkInviteLink(
+        inviteLink: String,
+        onResult: (InviteLinkPreview) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        send(
+            TdApi.CheckChatInviteLink(inviteLink.trim()),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { info ->
+            val preview = InviteLinkPreview(
+                title = info.title,
+                description = info.description?.takeIf { it.isNotBlank() },
+                memberCount = info.memberCount,
+                isChannel = info.type is TdApi.InviteLinkChatTypeChannel,
+                isPublic = info.isPublic,
+                requiresApproval = info.createsJoinRequest,
+            )
+            mainHandler.post { onResult(preview) }
+        }
+    }
+
+    fun joinChatByInviteLink(
+        inviteLink: String,
+        onSuccess: (ChatSummary) -> Unit,
+        onRequestSent: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        send(
+            TdApi.JoinChatByInviteLink(inviteLink.trim()),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { result ->
+            when (result) {
+                is TdApi.ChatJoinResultSuccess -> {
+                    send(
+                        TdApi.GetChat(result.chatId),
+                        onError = { error -> mainHandler.post { onError(mapError(error)) } },
+                    ) { chat ->
+                        updateChat(chat)
+                        mainHandler.post { onSuccess(toChatSummary(chat)) }
+                    }
+                }
+                is TdApi.ChatJoinResultRequestSent -> mainHandler.post(onRequestSent)
+                else -> mainHandler.post {
+                    onError(appContext.getString(R.string.join_link_declined))
+                }
             }
         }
     }

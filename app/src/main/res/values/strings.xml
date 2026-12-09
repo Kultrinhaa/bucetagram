@@ -393,6 +393,41 @@
     <string name="chats_folder_saved">Folder saved</string>
     <string name="chats_folder_deleted">Folder deleted</string>
 
+    <!-- New chat flow -->
+    <string name="new_chat_fab">New chat</string>
+    <string name="new_chat_title">Start a chat</string>
+    <string name="new_chat_subtitle">Send a message, create a group or channel, or join by invite link.</string>
+    <string name="new_chat_message">New message</string>
+    <string name="new_chat_group">New group</string>
+    <string name="new_chat_channel">New channel</string>
+    <string name="new_chat_join_link">Join by link</string>
+    <string name="new_group_title">New group</string>
+    <string name="new_group_name_label">Group name</string>
+    <string name="new_group_name_hint">e.g. Weekend plans</string>
+    <string name="new_group_members">Members (%1$d)</string>
+    <string name="new_group_members_search">Search contacts</string>
+    <string name="new_group_select_members">Select at least one member</string>
+    <string name="new_group_no_contacts">No contacts found</string>
+    <string name="new_group_create">Create group</string>
+    <string name="new_channel_title">New channel</string>
+    <string name="new_channel_name_label">Channel name</string>
+    <string name="new_channel_name_hint">e.g. Daily news</string>
+    <string name="new_channel_description_label">Description (optional)</string>
+    <string name="new_channel_description_hint">What is this channel about?</string>
+    <string name="new_channel_create">Create channel</string>
+    <string name="join_link_title">Join by link</string>
+    <string name="join_link_label">Invite link</string>
+    <string name="join_link_hint">https://t.me/+…</string>
+    <string name="join_link_check">Check link</string>
+    <string name="join_link_join">Join</string>
+    <string name="join_link_invalid">Enter a valid invite link</string>
+    <string name="join_link_members">%1$d members</string>
+    <string name="join_link_public">Public</string>
+    <string name="join_link_private">Private</string>
+    <string name="join_link_approval">An admin must approve your request.</string>
+    <string name="join_link_request_sent">Join request sent</string>
+    <string name="join_link_declined">Could not join this chat</string>
+
     <!-- Language -->
     <string name="language_title">Language</string>
     <string name="language_current">Current language: %1$s</string>

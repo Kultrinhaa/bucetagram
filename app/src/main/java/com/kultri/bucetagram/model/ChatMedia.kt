@@ -24,6 +24,8 @@ val ChatMedia.kind: ChatMediaKind
 sealed interface ChatMedia {
     val fileId: Int
     val path: String?
+    val captionEntities: List<ChatTextEntity>
+        get() = emptyList()
 
     data class Photo(
         override val fileId: Int,
@@ -31,6 +33,7 @@ sealed interface ChatMedia {
         val width: Int,
         val height: Int,
         val caption: String? = null,
+        override val captionEntities: List<ChatTextEntity> = emptyList(),
     ) : ChatMedia
 
     data class Sticker(
@@ -45,6 +48,7 @@ sealed interface ChatMedia {
         override val path: String?,
         val duration: Int,
         val caption: String? = null,
+        override val captionEntities: List<ChatTextEntity> = emptyList(),
     ) : ChatMedia
 
     data class Video(
@@ -57,6 +61,7 @@ sealed interface ChatMedia {
         val duration: Int,
         val fileName: String? = null,
         val caption: String? = null,
+        override val captionEntities: List<ChatTextEntity> = emptyList(),
     ) : ChatMedia
 
     data class Animation(
@@ -68,6 +73,7 @@ sealed interface ChatMedia {
         val height: Int,
         val fileName: String? = null,
         val caption: String? = null,
+        override val captionEntities: List<ChatTextEntity> = emptyList(),
     ) : ChatMedia
 
     data class Audio(
@@ -78,6 +84,7 @@ sealed interface ChatMedia {
         val performer: String? = null,
         val fileName: String? = null,
         val caption: String? = null,
+        override val captionEntities: List<ChatTextEntity> = emptyList(),
     ) : ChatMedia
 
     data class Document(
@@ -87,5 +94,6 @@ sealed interface ChatMedia {
         val mimeType: String? = null,
         val size: Long = 0L,
         val caption: String? = null,
+        override val captionEntities: List<ChatTextEntity> = emptyList(),
     ) : ChatMedia
 }

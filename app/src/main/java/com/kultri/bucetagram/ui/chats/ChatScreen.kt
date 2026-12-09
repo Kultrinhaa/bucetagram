@@ -2473,7 +2473,7 @@ private fun PhotoMessage(
     if (!caption.isNullOrBlank()) {
         Spacer(modifier = Modifier.size(4.dp))
         Text(
-            text = caption,
+            text = formattedAnnotatedString(caption, media.captionEntities),
             style = MaterialTheme.typography.bodyLarge,
             color = contentColor,
         )
@@ -2636,7 +2636,7 @@ private fun VoiceMessage(
     if (!caption.isNullOrBlank()) {
         Spacer(modifier = Modifier.size(4.dp))
         Text(
-            text = caption,
+            text = formattedAnnotatedString(caption, media.captionEntities),
             style = MaterialTheme.typography.bodyLarge,
             color = contentColor,
         )
@@ -2736,7 +2736,11 @@ private fun VideoMessage(
                 }
             }
         }
-        MediaCaption(caption = media.caption, contentColor = contentColor)
+        MediaCaption(
+            caption = media.caption,
+            contentColor = contentColor,
+            entities = media.captionEntities,
+        )
     }
 }
 
@@ -2766,7 +2770,11 @@ private fun AnimationMessage(
             MediaLoading(contentColor)
         }
     }
-    MediaCaption(caption = media.caption, contentColor = contentColor)
+    MediaCaption(
+        caption = media.caption,
+        contentColor = contentColor,
+        entities = media.captionEntities,
+    )
 }
 
 @Composable
@@ -2848,7 +2856,11 @@ private fun AudioMessage(
             )
         }
     }
-    MediaCaption(caption = media.caption, contentColor = contentColor)
+    MediaCaption(
+        caption = media.caption,
+        contentColor = contentColor,
+        entities = media.captionEntities,
+    )
 }
 
 @Composable
@@ -2924,7 +2936,11 @@ private fun DocumentMessage(
             )
         }
     }
-    MediaCaption(caption = media.caption, contentColor = contentColor)
+    MediaCaption(
+        caption = media.caption,
+        contentColor = contentColor,
+        entities = media.captionEntities,
+    )
 }
 
 @Composable
@@ -2947,11 +2963,12 @@ private fun MediaLoading(contentColor: Color) {
 private fun MediaCaption(
     caption: String?,
     contentColor: Color,
+    entities: List<ChatTextEntity> = emptyList(),
 ) {
     if (!caption.isNullOrBlank()) {
         Spacer(modifier = Modifier.size(4.dp))
         Text(
-            text = caption,
+            text = formattedAnnotatedString(caption, entities),
             style = MaterialTheme.typography.bodyLarge,
             color = contentColor,
         )

@@ -3664,6 +3664,9 @@ class TdlibService private constructor(context: Context) {
                     width = size.width,
                     height = size.height,
                     caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                    captionEntities = content.caption?.entities
+                        ?.mapNotNull(::toChatTextEntity)
+                        .orEmpty(),
                 )
             }
             is TdApi.MessageSticker -> {
@@ -3683,6 +3686,9 @@ class TdlibService private constructor(context: Context) {
                     path = requestFile(note.voice),
                     duration = note.duration,
                     caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                    captionEntities = content.caption?.entities
+                        ?.mapNotNull(::toChatTextEntity)
+                        .orEmpty(),
                 )
             }
             is TdApi.MessageVideo -> {
@@ -3698,6 +3704,9 @@ class TdlibService private constructor(context: Context) {
                     duration = video.duration,
                     fileName = video.fileName.takeIf { it.isNotBlank() },
                     caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                    captionEntities = content.caption?.entities
+                        ?.mapNotNull(::toChatTextEntity)
+                        .orEmpty(),
                 )
             }
             is TdApi.MessageAnimation -> {
@@ -3712,6 +3721,9 @@ class TdlibService private constructor(context: Context) {
                     height = animation.height,
                     fileName = animation.fileName.takeIf { it.isNotBlank() },
                     caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                    captionEntities = content.caption?.entities
+                        ?.mapNotNull(::toChatTextEntity)
+                        .orEmpty(),
                 )
             }
             is TdApi.MessageAudio -> {
@@ -3724,6 +3736,9 @@ class TdlibService private constructor(context: Context) {
                     performer = audio.performer.takeIf { it.isNotBlank() },
                     fileName = audio.fileName.takeIf { it.isNotBlank() },
                     caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                    captionEntities = content.caption?.entities
+                        ?.mapNotNull(::toChatTextEntity)
+                        .orEmpty(),
                 )
             }
             is TdApi.MessageDocument -> {
@@ -3735,6 +3750,9 @@ class TdlibService private constructor(context: Context) {
                     mimeType = document.mimeType.takeIf { it.isNotBlank() },
                     size = document.document?.size ?: 0L,
                     caption = content.caption?.text?.takeIf { it.isNotBlank() },
+                    captionEntities = content.caption?.entities
+                        ?.mapNotNull(::toChatTextEntity)
+                        .orEmpty(),
                 )
             }
             else -> null

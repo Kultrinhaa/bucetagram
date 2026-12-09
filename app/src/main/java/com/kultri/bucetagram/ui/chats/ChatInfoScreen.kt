@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.ui.chats
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +73,7 @@ fun ChatInfoScreen(
     modifier: Modifier = Modifier,
 ) {
     val profiles by service.chatProfiles.collectAsState()
+    val context = LocalContext.current
     var viewedUserId by remember(chat.id) { mutableStateOf<Long?>(null) }
     var showBlockDialog by remember(chat.id) { mutableStateOf(false) }
     var blockedOverride by remember(chat.id) { mutableStateOf<Boolean?>(null) }
@@ -193,10 +196,29 @@ fun ChatInfoScreen(
                 TextButton(
                     onClick = {
                         showBlockDialog = false
-                        blockedOverride = !isBlocked
-                        service.setChatBlocked(chat.id, !isBlocked) {
-                            blockedOverride = null
-                        }
+                        val nextBlocked = !isBlocked
+                        blockedOverride = nextBlocked
+                        service.setChatBlocked(
+                            chatId = chat.id,
+                            blocked = nextBlocked,
+                            onError = { message ->
+                                blockedOverride = null
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            },
+                            onSuccess = {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(
+                                        if (nextBlocked) {
+                                            R.string.chat_block_success
+                                        } else {
+                                            R.string.chat_unblock_success
+                                        },
+                                    ),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
                     },
                 ) {
                     Text(

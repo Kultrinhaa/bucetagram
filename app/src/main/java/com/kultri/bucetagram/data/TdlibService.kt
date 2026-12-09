@@ -655,21 +655,38 @@ class TdlibService private constructor(context: Context) {
         chatId: Long,
         blocked: Boolean,
         onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
     ) {
-        val chat = chatCache[chatId] ?: return
-        val sender = chat.messageSenderId
-        if (sender !is TdApi.MessageSenderUser) {
-            mainHandler.post { onError(appContext.getString(R.string.chat_block_failed)) }
+        fun apply(chat: TdApi.Chat) {
+            val userId = (chat.type as? TdApi.ChatTypePrivate)?.userId
+            if (userId == null) {
+                mainHandler.post { onError(appContext.getString(R.string.chat_block_failed)) }
+                return
+            }
+            send(
+                TdApi.SetMessageSenderBlockList(
+                    TdApi.MessageSenderUser(userId),
+                    if (blocked) TdApi.BlockListMain() else null,
+                ),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) {
+                mainHandler.post { onSuccess() }
+            }
+        }
+
+        val cached = chatCache[chatId]
+        if (cached != null) {
+            apply(cached)
             return
         }
         scope.launch {
             send(
-                TdApi.SetMessageSenderBlockList(
-                    sender,
-                    if (blocked) TdApi.BlockListMain() else null,
-                ),
+                TdApi.GetChat(chatId),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
-            )
+            ) { chat ->
+                updateChat(chat)
+                apply(chat)
+            }
         }
     }
 

@@ -47,9 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +59,7 @@ import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.chatFolderIconRes
+import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -283,7 +282,7 @@ private fun FolderChipRow(
     onSelected: (Int?) -> Unit,
     onFolderLongPress: (ChatFolderSummary) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberLongPressHaptic()
     val chips = remember(folders, mainChatListPosition) {
         val mainPosition = mainChatListPosition.coerceIn(0, folders.size)
         val result = mutableListOf<FolderChip>()
@@ -314,7 +313,7 @@ private fun FolderChipRow(
                         onClick = { onSelected(chip.id) },
                         onLongClick = {
                             folder?.let {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                haptic()
                                 onFolderLongPress(it)
                             }
                         },
@@ -531,7 +530,7 @@ private fun ChatRow(
     onDelete: () -> Unit,
 ) {
     var showMenu by remember(chat.id) { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberLongPressHaptic()
     val highlighted = chat.unreadCount > 0 || chat.isPinned
     val rowColor = if (highlighted) {
         MaterialTheme.colorScheme.surfaceContainerHigh
@@ -549,7 +548,7 @@ private fun ChatRow(
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic()
                         showMenu = true
                     },
                 )

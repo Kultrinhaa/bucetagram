@@ -110,7 +110,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -119,7 +118,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -149,6 +147,7 @@ import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
+import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -1139,7 +1138,7 @@ private fun rememberBackSwipeModifier(
     startFraction: Float = 0.8f,
 ): Modifier {
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberLongPressHaptic()
     val thresholdPx = with(density) { 64.dp.toPx() }
     val currentOnBack by rememberUpdatedState(onBack)
 
@@ -1182,7 +1181,7 @@ private fun rememberBackSwipeModifier(
                 if (tracking) {
                     if (dx >= thresholdPx && !crossed) {
                         crossed = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic()
                     }
                     change.consume()
                 }
@@ -1227,7 +1226,7 @@ private fun MessageBubble(
     }
 
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberLongPressHaptic()
     val thresholdPx = with(density) { 56.dp.toPx() }
     val maxDragPx = with(density) { 96.dp.toPx() }
     var dragOffset by remember(message.id) { mutableFloatStateOf(0f) }
@@ -1287,7 +1286,7 @@ private fun MessageBubble(
                                 dragOffset = (dragOffset + dragAmount).coerceIn(-maxDragPx, 0f)
                                 val crossed = dragOffset <= -thresholdPx
                                 if (crossed && !thresholdCrossed) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    haptic()
                                 }
                                 thresholdCrossed = crossed
                             },
@@ -1316,7 +1315,7 @@ private fun MessageBubble(
                             }
                         },
                         onLongPress = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptic()
                             if (selectionMode) {
                                 onToggleSelection()
                             } else {

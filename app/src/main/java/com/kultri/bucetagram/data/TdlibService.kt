@@ -199,6 +199,13 @@ class TdlibService private constructor(context: Context) {
     private val _contacts = MutableStateFlow(ContactsState())
     val contacts: StateFlow<ContactsState> = _contacts.asStateFlow()
 
+    private val _blockedUsers = MutableStateFlow<List<GlobalContactResult>>(emptyList())
+    val blockedUsers: StateFlow<List<GlobalContactResult>> = _blockedUsers.asStateFlow()
+
+    private val _blockedUsersLoading = MutableStateFlow(false)
+    val blockedUsersLoading: StateFlow<Boolean> = _blockedUsersLoading.asStateFlow()
+    private var blockedUsersLoaded = false
+
     private val _chatProfiles = MutableStateFlow<Map<Long, ChatProfile>>(emptyMap())
     val chatProfiles: StateFlow<Map<Long, ChatProfile>> = _chatProfiles.asStateFlow()
 
@@ -852,6 +859,60 @@ class TdlibService private constructor(context: Context) {
                 TdApi.SetChatNotificationSettings(chatId, updated),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             )
+        }
+    }
+
+    fun loadBlockedUsers(force: Boolean = false, onError: (String) -> Unit = {}) {
+        if (_blockedUsersLoading.value || (blockedUsersLoaded && !force)) {
+            return
+        }
+        _blockedUsersLoading.value = true
+        send(
+            TdApi.GetBlockedMessageSenders(TdApi.BlockListMain(), 0, 100),
+            onError = { error ->
+                _blockedUsersLoading.value = false
+                mainHandler.post { onError(mapError(error)) }
+            },
+        ) { senders ->
+            val userIds = senders.senders.orEmpty()
+                .mapNotNull { (it.sender as? TdApi.MessageSenderUser)?.userId }
+            if (userIds.isEmpty()) {
+                _blockedUsers.value = emptyList()
+                _blockedUsersLoading.value = false
+                blockedUsersLoaded = true
+                return@send
+            }
+            val collected = mutableListOf<GlobalContactResult>()
+            userIds.forEach { userId ->
+                send(
+                    TdApi.GetUser(userId),
+                    onError = { error ->
+                        _blockedUsersLoading.value = false
+                        mainHandler.post { onError(mapError(error)) }
+                    },
+                ) { user ->
+                    collected += toGlobalContact(user)
+                    if (collected.size == userIds.size) {
+                        _blockedUsers.value = collected.sortedBy { it.displayName.lowercase() }
+                        _blockedUsersLoading.value = false
+                        blockedUsersLoaded = true
+                    }
+                }
+            }
+        }
+    }
+
+    fun unblockUser(
+        userId: Long,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        send(
+            TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(userId), null),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            _blockedUsers.update { list -> list.filterNot { it.userId == userId } }
+            mainHandler.post(onSuccess)
         }
     }
 

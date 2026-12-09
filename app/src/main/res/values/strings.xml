@@ -391,6 +391,10 @@
     <string name="privacy_title">Privacy and Security</string>
     <string name="privacy_two_step">Two-step verification</string>
     <string name="privacy_active_sessions">Active sessions</string>
+    <string name="privacy_blocked_users">Blocked users</string>
+    <string name="privacy_blocked_title">Blocked users</string>
+    <string name="privacy_blocked_empty">You have not blocked anyone</string>
+    <string name="privacy_blocked_unblocked">User unblocked</string>
     <string name="privacy_two_step_on">On</string>
     <string name="privacy_two_step_off">Off</string>
     <string name="privacy_two_step_unknown">Unknown</string>

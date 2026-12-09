@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,6 +101,7 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.CopyFormat
 import com.kultri.bucetagram.model.CopyStyles
+import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.StorageInfo
@@ -178,6 +180,8 @@ fun SettingsScreen(
     val profile by service.profile.collectAsState()
     val sessions by service.sessions.collectAsState()
     val sessionsLoading by service.sessionsLoading.collectAsState()
+    val blockedUsers by service.blockedUsers.collectAsState()
+    val blockedUsersLoading by service.blockedUsersLoading.collectAsState()
     val storage by service.storage.collectAsState()
     val storageLoading by service.storageLoading.collectAsState()
     val tdlibVersion by service.tdlibVersion.collectAsState()
@@ -309,6 +313,16 @@ fun SettingsScreen(
                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                 onBack = { openRoute(SettingsRoute.Root) },
                 onOpenSessions = { openRoute(SettingsRoute.Devices) },
+                blockedUsers = blockedUsers,
+                blockedUsersLoading = blockedUsersLoading,
+                onLoadBlockedUsers = { service.loadBlockedUsers(force = true) },
+                onUnblockUser = { userId ->
+                    service.unblockUser(
+                        userId = userId,
+                        onSuccess = {},
+                        onError = {},
+                    )
+                },
             )
 
             SettingsRoute.Customization -> CustomizationScreen(
@@ -1958,7 +1972,13 @@ private fun PrivacyScreen(
     onHidePhoneNumbersChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenSessions: () -> Unit,
+    blockedUsers: List<GlobalContactResult> = emptyList(),
+    blockedUsersLoading: Boolean = false,
+    onLoadBlockedUsers: () -> Unit = {},
+    onUnblockUser: (Long) -> Unit = {},
 ) {
+    var showBlockedUsers by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(
             title = stringResource(R.string.privacy_title),
@@ -2009,6 +2029,29 @@ private fun PrivacyScreen(
             }
             item {
                 ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.privacy_blocked_users))
+                    },
+                    supportingContent = blockedUsers
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { Text(text = it.size.toString()) },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_block),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        showBlockedUsers = true
+                        onLoadBlockedUsers()
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+            }
+            item {
+                ListItem(
                     headlineContent = { Text(text = stringResource(R.string.privacy_two_step)) },
                     supportingContent = {
                         Text(
@@ -2032,6 +2075,63 @@ private fun PrivacyScreen(
                 )
             }
         }
+    }
+
+    if (showBlockedUsers) {
+        AlertDialog(
+            onDismissRequest = { showBlockedUsers = false },
+            title = { Text(text = stringResource(R.string.privacy_blocked_title)) },
+            text = {
+                when {
+                    blockedUsersLoading -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                    blockedUsers.isEmpty() -> Text(
+                        text = stringResource(R.string.privacy_blocked_empty),
+                    )
+                    else -> LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(blockedUsers, key = { it.userId }) { user ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = user.displayName,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                TextButton(
+                                    onClick = {
+                                        onUnblockUser(user.userId)
+                                        Toast.makeText(
+                                            context,
+                                            R.string.privacy_blocked_unblocked,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                ) {
+                                    Text(text = stringResource(R.string.chat_unblock))
+                                }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBlockedUsers = false }) {
+                    Text(text = stringResource(R.string.action_close))
+                }
+            },
+        )
     }
 }
 

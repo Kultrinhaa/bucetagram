@@ -160,7 +160,7 @@ fun ChatInfoScreen(
                 ProfileContent(
                     profile = currentProfile,
                     hidePhoneNumbers = hidePhoneNumbers,
-                    canBlock = !chat.isSavedMessages,
+                    canBlock = viewedUserId == null && !chat.isSavedMessages,
                     isBlocked = isBlocked,
                     onBlockClick = { showBlockDialog = true },
                     modifier = Modifier

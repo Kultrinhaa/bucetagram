@@ -39,6 +39,9 @@ private const val MUTE_8_HOURS = 28_800
 private const val MUTE_1_DAY = 86_400
 private const val MUTE_1_WEEK = 604_800
 
+// TDLib satura qualquer mute acima de 366 dias em "para sempre".
+private const val MUTE_FOREVER_THRESHOLD = 366 * 86_400
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatNotificationSheet(
@@ -110,7 +113,7 @@ fun ChatNotificationSheet(
                     Text(
                         text = when {
                             !isMuted -> stringResource(R.string.chat_notifications_on)
-                            muteForSeconds == Int.MAX_VALUE ->
+                            muteForSeconds >= MUTE_FOREVER_THRESHOLD ->
                                 stringResource(R.string.chat_notifications_muted_forever)
                             else -> stringResource(R.string.chat_notifications_muted)
                         },

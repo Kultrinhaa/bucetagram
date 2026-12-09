@@ -17,6 +17,8 @@ import com.kultri.bucetagram.Constants
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.ActiveSession
 import com.kultri.bucetagram.model.AuthState
+import com.kultri.bucetagram.model.BotButton
+import com.kultri.bucetagram.model.BotButtonKind
 import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMediaKind
@@ -1134,6 +1136,26 @@ class TdlibService private constructor(context: Context) {
                 if (loadedMessageChats.contains(chatId)) {
                     upsertMessage(message)
                 }
+            }
+        }
+    }
+
+    fun pressBotCallback(
+        message: ChatMessage,
+        callbackData: ByteArray,
+        onAnswer: (text: String?, showAlert: Boolean) -> Unit,
+        onError: (String) -> Unit = {},
+    ) {
+        scope.launch {
+            send(
+                TdApi.GetCallbackQueryAnswer(
+                    message.chatId,
+                    message.id,
+                    TdApi.CallbackQueryPayloadData(callbackData),
+                ),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { answer ->
+                mainHandler.post { onAnswer(answer.text, answer.showAlert) }
             }
         }
     }
@@ -2970,6 +2992,7 @@ class TdlibService private constructor(context: Context) {
             canBeQuoted = formattedText?.text?.isNotBlank() == true,
             media = mediaFor(message.content),
             poll = pollFor(message.content),
+            botKeyboard = botKeyboardFor(message.replyMarkup),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
             isPinned = message.isPinned,
@@ -3810,6 +3833,51 @@ class TdlibService private constructor(context: Context) {
             lastActive = if (session.isCurrent) "" else formatTime(session.lastActiveDate),
             isCurrent = session.isCurrent,
         )
+    }
+
+    private fun botKeyboardFor(markup: TdApi.ReplyMarkup?): List<List<BotButton>> {
+        val inline = markup as? TdApi.ReplyMarkupInlineKeyboard ?: return emptyList()
+        return inline.rows.orEmpty().map { row ->
+            row.orEmpty().mapNotNull { button ->
+                val text = button.text.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                when (val type = button.type) {
+                    is TdApi.InlineKeyboardButtonTypeCallback -> BotButton(
+                        text = text,
+                        kind = BotButtonKind.Callback,
+                        callbackData = type.data,
+                    )
+                    is TdApi.InlineKeyboardButtonTypeCallbackWithPassword -> BotButton(
+                        text = text,
+                        kind = BotButtonKind.Callback,
+                        callbackData = type.data,
+                    )
+                    is TdApi.InlineKeyboardButtonTypeUrl -> BotButton(
+                        text = text,
+                        kind = BotButtonKind.Url,
+                        url = type.url,
+                    )
+                    is TdApi.InlineKeyboardButtonTypeWebApp -> BotButton(
+                        text = text,
+                        kind = BotButtonKind.Url,
+                        url = type.url,
+                    )
+                    is TdApi.InlineKeyboardButtonTypeCopyText -> BotButton(
+                        text = text,
+                        kind = BotButtonKind.CopyText,
+                        copyText = type.text,
+                    )
+                    is TdApi.InlineKeyboardButtonTypeUser -> BotButton(
+                        text = text,
+                        kind = BotButtonKind.User,
+                        userId = type.userId,
+                    )
+                    else -> BotButton(
+                        text = text,
+                        kind = BotButtonKind.Unsupported,
+                    )
+                }
+            }
+        }.filter { it.isNotEmpty() }
     }
 
     private fun pollFor(content: TdApi.MessageContent?): ChatPoll? {

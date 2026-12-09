@@ -30,6 +30,23 @@ data class ChatPoll(
     val canVote: Boolean = true,
 )
 
+enum class BotButtonKind {
+    Callback,
+    Url,
+    CopyText,
+    User,
+    Unsupported,
+}
+
+data class BotButton(
+    val text: String,
+    val kind: BotButtonKind,
+    val url: String? = null,
+    val callbackData: ByteArray? = null,
+    val copyText: String? = null,
+    val userId: Long? = null,
+)
+
 data class ChatMessage(
     val id: Long,
     val chatId: Long,
@@ -51,6 +68,7 @@ data class ChatMessage(
     val canBeQuoted: Boolean = false,
     val media: ChatMedia? = null,
     val poll: ChatPoll? = null,
+    val botKeyboard: List<List<BotButton>> = emptyList(),
     val senderPhotoFileId: Int? = null,
     val senderPhotoPath: String? = null,
     val isPinned: Boolean = false,

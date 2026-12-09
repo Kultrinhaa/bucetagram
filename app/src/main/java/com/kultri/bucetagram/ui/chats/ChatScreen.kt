@@ -142,6 +142,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
@@ -160,6 +161,8 @@ import com.kultri.bucetagram.data.MediaSaver
 import com.kultri.bucetagram.data.MessageCopyFormatter
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.data.VoiceNoteRecorder
+import com.kultri.bucetagram.model.BotButton
+import com.kultri.bucetagram.model.BotButtonKind
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatPoll
@@ -576,6 +579,51 @@ fun ChatScreen(
         }
     }
 
+    fun pressBotButton(message: ChatMessage, button: BotButton) {
+        when (button.kind) {
+            BotButtonKind.Callback -> {
+                val data = button.callbackData ?: return
+                service.pressBotCallback(
+                    message = message,
+                    callbackData = data,
+                    onAnswer = { text, _ ->
+                        if (!text.isNullOrBlank()) {
+                            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onError = { error ->
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+            BotButtonKind.Url -> {
+                val url = button.url ?: return
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }.onFailure {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_bot_button_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            BotButtonKind.CopyText -> {
+                val text = button.copyText ?: return
+                clipboard.setText(AnnotatedString(text))
+                Toast.makeText(context, R.string.chat_bot_button_copied, Toast.LENGTH_SHORT)
+                    .show()
+            }
+            BotButtonKind.User, BotButtonKind.Unsupported -> {
+                Toast.makeText(
+                    context,
+                    R.string.chat_bot_button_unavailable,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
     fun copyMessageLink(message: ChatMessage) {
         service.getMessageLink(message) { link ->
             if (link.isNullOrBlank()) {
@@ -941,6 +989,9 @@ fun ChatScreen(
                                             Toast.LENGTH_SHORT,
                                         ).show()
                                     }
+                                },
+                                onBotButton = { target, button ->
+                                    pressBotButton(target, button)
                                 },
                                 menuExpanded = menuMessageId == message.id,
                                 onMenuExpandedChange = { expanded ->
@@ -1934,6 +1985,7 @@ private fun MessageBubble(
     onToggleReaction: (ChatMessage, MessageReaction) -> Unit,
     onMoreReactions: (ChatMessage) -> Unit,
     onVotePoll: (ChatMessage, List<Int>) -> Unit,
+    onBotButton: (ChatMessage, BotButton) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onBubblePositioned: ((Rect) -> Unit)? = null,
@@ -2266,6 +2318,14 @@ private fun MessageBubble(
                             color = contentColor,
                         )
                     }
+                }
+
+                if (message.botKeyboard.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    BotKeyboard(
+                        rows = message.botKeyboard,
+                        onClick = { button -> onBotButton(message, button) },
+                    )
                 }
 
                 if (message.reactions.isNotEmpty()) {
@@ -2749,6 +2809,37 @@ private fun SenderAvatar(message: ChatMessage) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotKeyboard(
+    rows: List<List<BotButton>>,
+    onClick: (BotButton) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        rows.forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                row.forEach { button ->
+                    OutlinedButton(
+                        onClick = { onClick(button) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = button.text,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
     }

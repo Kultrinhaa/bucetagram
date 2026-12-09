@@ -172,6 +172,9 @@
     <string name="chat_poll_no_votes">No votes yet</string>
     <string name="chat_poll_vote_failed">Could not submit vote</string>
     <string name="chat_poll_select_answers">Select one or more answers</string>
+    <string name="chat_bot_button_copied">Copied</string>
+    <string name="chat_bot_button_failed">Could not open button</string>
+    <string name="chat_bot_button_unavailable">This button is not supported yet</string>
     <string name="chat_action_reply">Reply</string>
     <string name="chat_action_reply_another_chat">Reply in another chat</string>
     <string name="chat_action_quote">Quote</string>

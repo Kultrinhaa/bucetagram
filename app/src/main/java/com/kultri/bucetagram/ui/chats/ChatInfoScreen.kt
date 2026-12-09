@@ -83,6 +83,7 @@ fun ChatInfoScreen(
     hidePhoneNumbers: Boolean = false,
     mediaMessages: List<ChatMessage> = emptyList(),
     onOpenPhoto: (String) -> Unit = {},
+    initialViewedUserId: Long? = null,
     onBack: () -> Unit,
     onLeaveChat: (() -> Unit)? = null,
     onDeleteChat: (() -> Unit)? = null,
@@ -91,7 +92,7 @@ fun ChatInfoScreen(
 ) {
     val profiles by service.chatProfiles.collectAsState()
     val context = LocalContext.current
-    var viewedUserId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    var viewedUserId by remember(chat.id) { mutableStateOf(initialViewedUserId) }
     var showBlockDialog by remember(chat.id) { mutableStateOf(false) }
     var blockedOverride by remember(chat.id) { mutableStateOf<Boolean?>(null) }
     var showInviteDialog by remember(chat.id) { mutableStateOf(false) }

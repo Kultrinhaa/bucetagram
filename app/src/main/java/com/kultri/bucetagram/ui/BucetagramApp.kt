@@ -144,6 +144,7 @@ fun BucetagramApp(
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openedChat by remember { mutableStateOf<ChatSummary?>(null) }
     var pendingExternalReply by remember { mutableStateOf<Pair<Long, ReplyTarget>?>(null) }
+    var pendingExternalJump by remember { mutableStateOf<Pair<Long, Long>?>(null) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -211,6 +212,28 @@ fun BucetagramApp(
     fun showExitHint() {
         Toast.makeText(context, R.string.back_press_to_exit, Toast.LENGTH_SHORT).show()
         exitArmed = true
+    }
+
+    fun openExternalMessage(chatId: Long, messageId: Long) {
+        pendingExternalJump = chatId to messageId
+        val chat = chats.firstOrNull { it.id == chatId }
+            ?: archivedChats.firstOrNull { it.id == chatId }
+            ?: openedChat?.takeIf { it.id == chatId }
+        if (chat != null) {
+            sectionName = AppSection.Chats.name
+            openedChat = chat
+            openChatId = chat.id
+        } else {
+            service.openChatById(
+                chatId = chatId,
+                onResult = { resolved ->
+                    sectionName = AppSection.Chats.name
+                    openedChat = resolved
+                    openChatId = resolved.id
+                },
+                onError = { pendingExternalJump = null },
+            )
+        }
     }
 
     BackHandler(enabled = openChatId == null && drawerState.isOpen) {
@@ -281,6 +304,11 @@ fun BucetagramApp(
                 rememberScrollPosition = rememberChatScrollPosition,
                 externalReply = pendingExternalReply?.takeIf { it.first == chat.id }?.second,
                 onExternalReplyConsumed = { pendingExternalReply = null },
+                externalJumpMessageId = pendingExternalJump?.takeIf { it.first == chat.id }?.second,
+                onExternalJumpConsumed = { pendingExternalJump = null },
+                onOpenExternalMessage = { targetChatId, targetMessageId ->
+                    openExternalMessage(targetChatId, targetMessageId)
+                },
                 onReplyInAnotherChat = { destination, target ->
                     pendingExternalReply = destination.id to target
                     openChatId = destination.id

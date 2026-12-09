@@ -374,7 +374,14 @@ class TdlibService private constructor(context: Context) {
                 },
             ) { result ->
                 val loaded = result.messages.map(::toChatMessage).reversed()
-                _messages.update { it + (chatId to loaded) }
+                _messages.update { allMessages ->
+                    val existing = allMessages[chatId].orEmpty()
+                    allMessages + (
+                        chatId to (existing + loaded)
+                            .distinctBy { it.id }
+                            .sortedBy { it.id }
+                    )
+                }
                 updateHistoryState(chatId) {
                     it.copy(
                         isLoading = false,

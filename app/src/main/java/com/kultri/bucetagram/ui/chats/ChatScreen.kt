@@ -201,6 +201,9 @@ fun ChatScreen(
     rememberScrollPosition: Boolean = true,
     externalReply: ReplyTarget? = null,
     onExternalReplyConsumed: () -> Unit = {},
+    externalJumpMessageId: Long? = null,
+    onExternalJumpConsumed: () -> Unit = {},
+    onOpenExternalMessage: (Long, Long) -> Unit = { _, _ -> },
     onReplyInAnotherChat: (ChatSummary, ReplyTarget) -> Unit = { _, _ -> },
     onDeleteChat: () -> Unit = {},
     onBack: () -> Unit,
@@ -621,6 +624,12 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(externalJumpMessageId) {
+        val target = externalJumpMessageId ?: return@LaunchedEffect
+        onExternalJumpConsumed()
+        jumpToMessage(target)
+    }
+
     fun openSearchResult(message: ChatMessage) {
         closeSearch()
         jumpToMessage(message.id)
@@ -797,6 +806,7 @@ fun ChatScreen(
                                 highlighted = message.id == highlightedMessageId,
                                 onToggleSelection = { toggleSelection(message.id) },
                                 onJumpToMessage = { target -> jumpToMessage(target) },
+                                onOpenExternalMessage = onOpenExternalMessage,
                                 onReplySwipe = { startReply(it) },
                                 onReply = { startReply(it) },
                                 onQuote = { quotingMessage = it },
@@ -1658,6 +1668,7 @@ private fun MessageBubble(
     highlighted: Boolean = false,
     onToggleSelection: () -> Unit,
     onJumpToMessage: (Long) -> Unit,
+    onOpenExternalMessage: (Long, Long) -> Unit,
     onReplySwipe: (ChatMessage) -> Unit,
     onReply: (ChatMessage) -> Unit,
     onQuote: (ChatMessage) -> Unit,
@@ -1829,6 +1840,9 @@ private fun MessageBubble(
                 val jumpMessageId = message.replyToMessageId?.takeIf {
                     message.replyToChatId == null || message.replyToChatId == message.chatId
                 }
+                val externalReplyChatId = message.replyToChatId?.takeIf { it != message.chatId }
+                val externalReplyMessageId = message.replyToMessageId
+                    ?.takeIf { externalReplyChatId != null && it != 0L }
                 val replyQuoteSender = message.replyToSender
                     ?: externalReplyPreview?.senderName
                     ?: replyTarget?.let { target ->
@@ -1856,10 +1870,21 @@ private fun MessageBubble(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(
-                                enabled = jumpMessageId != null,
+                                enabled = jumpMessageId != null ||
+                                    (externalReplyChatId != null && externalReplyMessageId != null),
                                 onClickLabel = stringResource(R.string.chat_jump_to_message),
                             ) {
-                                jumpMessageId?.let(onJumpToMessage)
+                                if (jumpMessageId != null) {
+                                    onJumpToMessage(jumpMessageId)
+                                } else if (
+                                    externalReplyChatId != null &&
+                                    externalReplyMessageId != null
+                                ) {
+                                    onOpenExternalMessage(
+                                        externalReplyChatId,
+                                        externalReplyMessageId,
+                                    )
+                                }
                             },
                         shape = RoundedCornerShape(14.dp),
                         color = contentColor.copy(alpha = 0.10f),

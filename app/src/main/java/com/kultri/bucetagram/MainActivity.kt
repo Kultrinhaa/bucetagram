@@ -51,6 +51,9 @@ class MainActivity : ComponentActivity() {
             var rememberChatScrollPosition by remember {
                 mutableStateOf(preferences.rememberChatScrollPosition)
             }
+            var hiddenFolderIds by remember {
+                mutableStateOf(preferences.hiddenChatFolderIds)
+            }
             val darkTheme = when (themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
@@ -96,6 +99,11 @@ class MainActivity : ComponentActivity() {
                         onRememberChatScrollPositionChange = { enabled ->
                             preferences.rememberChatScrollPosition = enabled
                             rememberChatScrollPosition = enabled
+                        },
+                        hiddenFolderIds = hiddenFolderIds,
+                        onHiddenFolderIdsChange = { ids ->
+                            preferences.hiddenChatFolderIds = ids
+                            hiddenFolderIds = ids
                         },
                     )
                 }

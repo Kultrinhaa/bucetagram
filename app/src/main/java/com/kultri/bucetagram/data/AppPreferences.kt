@@ -67,6 +67,17 @@ class AppPreferences(context: Context) {
             preferences.edit().putBoolean(KEY_REMEMBER_CHAT_SCROLL_POSITION, value).apply()
         }
 
+    var hiddenChatFolderIds: Set<Int>
+        get() = preferences.getStringSet(KEY_HIDDEN_CHAT_FOLDERS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+        set(value) {
+            preferences.edit()
+                .putStringSet(KEY_HIDDEN_CHAT_FOLDERS, value.map { it.toString() }.toSet())
+                .apply()
+        }
+
     var headerPosition: HeaderPosition
         get() = runCatching {
             HeaderPosition.valueOf(
@@ -108,5 +119,6 @@ class AppPreferences(context: Context) {
         const val KEY_LOGGED_IN = "logged_in"
         const val KEY_BACKGROUND_SYNC_ENABLED = "background_sync_enabled"
         const val KEY_REMEMBER_CHAT_SCROLL_POSITION = "remember_chat_scroll_position"
+        const val KEY_HIDDEN_CHAT_FOLDERS = "hidden_chat_folders"
     }
 }

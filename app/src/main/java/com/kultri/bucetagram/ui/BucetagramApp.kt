@@ -1,6 +1,7 @@
 package com.kultri.bucetagram.ui
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -131,6 +132,8 @@ fun BucetagramApp(
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
     onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
+    hiddenFolderIds: Set<Int> = emptySet(),
+    onHiddenFolderIdsChange: (Set<Int>) -> Unit = {},
     externalChatId: Long? = null,
     onExternalChatHandled: () -> Unit = {},
 ) {
@@ -144,11 +147,22 @@ fun BucetagramApp(
     val section = AppSection.valueOf(sectionName)
     var exitArmed by remember { mutableStateOf(false) }
     var selectedFolderId by remember { mutableStateOf<Int?>(null) }
+    var settingsFolderId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var settingsFolderAddChats by rememberSaveable { mutableStateOf(false) }
+    val visibleFolders = remember(chatFolders, hiddenFolderIds) {
+        chatFolders.filter { it.id !in hiddenFolderIds }
+    }
     val visibleChats = selectedFolderId?.let { folderChats[it].orEmpty() } ?: chats
 
-    LaunchedEffect(chatFolders) {
+    fun openFolderInSettings(folder: ChatFolderSummary, addChats: Boolean) {
+        settingsFolderId = folder.id
+        settingsFolderAddChats = addChats
+        sectionName = AppSection.Settings.name
+    }
+
+    LaunchedEffect(visibleFolders) {
         val selected = selectedFolderId ?: return@LaunchedEffect
-        if (chatFolders.none { it.id == selected }) {
+        if (visibleFolders.none { it.id == selected }) {
             selectedFolderId = null
         }
     }
@@ -392,10 +406,56 @@ fun BucetagramApp(
                             AppSection.Chats -> ChatsScreen(
                                 chats = visibleChats,
                                 modifier = Modifier.fillMaxSize(),
-                                folders = chatFolders,
+                                folders = visibleFolders,
                                 mainChatListPosition = mainChatListPosition,
                                 selectedFolderId = selectedFolderId,
                                 onFolderSelected = { selectedFolderId = it },
+                                onFolderMarkRead = { folder ->
+                                    service.markFolderAsRead(folder.id)
+                                },
+                                onFolderEdit = { folder ->
+                                    openFolderInSettings(folder, addChats = false)
+                                },
+                                onFolderAddChats = { folder ->
+                                    openFolderInSettings(folder, addChats = true)
+                                },
+                                onFolderShare = { folder ->
+                                    service.shareChatFolder(
+                                        folderId = folder.id,
+                                        onError = { message ->
+                                            Toast.makeText(
+                                                context,
+                                                message,
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        },
+                                    ) { link ->
+                                        val send = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, link)
+                                        }
+                                        context.startActivity(
+                                            Intent.createChooser(
+                                                send,
+                                                context.getString(
+                                                    R.string.chats_folder_share_title,
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                },
+                                onFolderHide = { folder ->
+                                    onHiddenFolderIdsChange(hiddenFolderIds + folder.id)
+                                    if (selectedFolderId == folder.id) {
+                                        selectedFolderId = null
+                                    }
+                                },
+                                onFolderRemove = { folder ->
+                                    if (folder.id in hiddenFolderIds) {
+                                        onHiddenFolderIdsChange(hiddenFolderIds - folder.id)
+                                    }
+                                    service.deleteChatFolder(folder.id)
+                                },
                                 onChatClick = { chat ->
                                     openedChat = null
                                     openChatId = chat.id
@@ -487,6 +547,14 @@ fun BucetagramApp(
                                 rememberChatScrollPosition = rememberChatScrollPosition,
                                 onRememberChatScrollPositionChange =
                                     onRememberChatScrollPositionChange,
+                                hiddenFolderIds = hiddenFolderIds,
+                                onHiddenFolderIdsChange = onHiddenFolderIdsChange,
+                                initialFolderId = settingsFolderId,
+                                initialFolderAddChats = settingsFolderAddChats,
+                                onInitialFolderHandled = {
+                                    settingsFolderId = null
+                                    settingsFolderAddChats = false
+                                },
                                 modifier = Modifier.fillMaxSize(),
                                 onLogout = onLogout,
                             )

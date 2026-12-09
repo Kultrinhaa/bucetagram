@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,6 +105,7 @@ import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.NotificationSyncService
+import com.kultri.bucetagram.ui.components.ChatFolderIcon
 import com.kultri.bucetagram.ui.theme.ThemeMode
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -164,6 +167,11 @@ fun SettingsScreen(
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
     onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
+    hiddenFolderIds: Set<Int> = emptySet(),
+    onHiddenFolderIdsChange: (Set<Int>) -> Unit = {},
+    initialFolderId: Int? = null,
+    initialFolderAddChats: Boolean = false,
+    onInitialFolderHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
     onLogout: () -> Unit = {},
 ) {
@@ -186,6 +194,12 @@ fun SettingsScreen(
 
     fun openRoute(target: SettingsRoute) {
         routeName = target.name
+    }
+
+    LaunchedEffect(initialFolderId) {
+        if (initialFolderId != null) {
+            openRoute(SettingsRoute.Chats)
+        }
     }
 
     LaunchedEffect(feedback) {
@@ -280,6 +294,11 @@ fun SettingsScreen(
                 service = service,
                 rememberScrollPosition = rememberChatScrollPosition,
                 onRememberScrollPositionChange = onRememberChatScrollPositionChange,
+                hiddenFolderIds = hiddenFolderIds,
+                onHiddenFolderIdsChange = onHiddenFolderIdsChange,
+                initialFolderId = initialFolderId,
+                initialAddChats = initialFolderAddChats,
+                onInitialHandled = onInitialFolderHandled,
                 onBack = { openRoute(SettingsRoute.Root) },
             )
 
@@ -1028,7 +1047,7 @@ private fun TdApi.ChatFolder.toDraft(id: Int?): FolderDraft {
     return FolderDraft(
         id = id,
         name = name?.text?.text.orEmpty(),
-        icon = ChatFolderIcons.emojiFor(icon?.name.orEmpty()).ifBlank { icon?.name.orEmpty() },
+        icon = icon?.name.orEmpty(),
         colorId = colorId,
         isShareable = isShareable,
         pinnedChatIds = pinnedChatIds?.toSet().orEmpty(),
@@ -1056,6 +1075,11 @@ private fun ChatsSettingsScreen(
     service: TdlibService,
     rememberScrollPosition: Boolean,
     onRememberScrollPositionChange: (Boolean) -> Unit,
+    hiddenFolderIds: Set<Int> = emptySet(),
+    onHiddenFolderIdsChange: (Set<Int>) -> Unit = {},
+    initialFolderId: Int? = null,
+    initialAddChats: Boolean = false,
+    onInitialHandled: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val folders by service.chatFolders.collectAsState()
@@ -1068,6 +1092,7 @@ private fun ChatsSettingsScreen(
     }
     var draft by remember { mutableStateOf<FolderDraft?>(null) }
     var loadingFolder by remember { mutableStateOf(false) }
+    var openIncludedPicker by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ChatFolderSummary?>(null) }
 
     LaunchedEffect(Unit) {
@@ -1077,14 +1102,16 @@ private fun ChatsSettingsScreen(
     fun closeEditor() {
         draft = null
         loadingFolder = false
+        openIncludedPicker = false
     }
 
-    fun openEditor(folder: ChatFolderSummary) {
+    fun openEditor(folder: ChatFolderSummary, addChats: Boolean = false) {
         draft = FolderDraft(
             id = folder.id,
             name = folder.title,
-            icon = folder.emoji.ifBlank { folder.icon },
+            icon = folder.icon,
         )
+        openIncludedPicker = addChats
         loadingFolder = true
         service.loadChatFolder(folder.id) { full ->
             if (draft?.id == folder.id) {
@@ -1092,6 +1119,18 @@ private fun ChatsSettingsScreen(
                 draft = full?.toDraft(folder.id)
             }
         }
+    }
+
+    LaunchedEffect(initialFolderId, folders) {
+        val target = initialFolderId ?: return@LaunchedEffect
+        if (folders.isEmpty()) {
+            return@LaunchedEffect
+        }
+        val folder = folders.firstOrNull { it.id == target }
+        if (folder != null) {
+            openEditor(folder, addChats = initialAddChats)
+        }
+        onInitialHandled()
     }
 
     BackHandler(enabled = draft != null) {
@@ -1132,6 +1171,8 @@ private fun ChatsSettingsScreen(
                 } else {
                     null
                 },
+                openIncludedPicker = openIncludedPicker,
+                onIncludedPickerOpened = { openIncludedPicker = false },
             )
         }
         return
@@ -1216,6 +1257,53 @@ private fun ChatsSettingsScreen(
                     },
                 )
             }
+            val hiddenFolders = folders.filter { it.id in hiddenFolderIds }
+            if (hiddenFolders.isNotEmpty()) {
+                item {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+                }
+                item {
+                    FolderSectionTitle(stringResource(R.string.chats_folder_hidden))
+                }
+                items(hiddenFolders, key = { "hidden-${it.id}" }) { folder ->
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = folder.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        supportingContent = {
+                            Text(text = stringResource(R.string.chats_folder_hidden))
+                        },
+                        leadingContent = {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ChatFolderIcon(
+                                    name = folder.icon,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        },
+                        trailingContent = {
+                            TextButton(
+                                onClick = {
+                                    onHiddenFolderIdsChange(hiddenFolderIds - folder.id)
+                                },
+                            ) {
+                                Text(text = stringResource(R.string.chats_folder_show_in_list))
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+            }
         }
     }
 
@@ -1260,10 +1348,7 @@ private fun FolderRow(
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = folder.emoji.ifBlank { "📁" },
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                ChatFolderIcon(name = folder.icon, modifier = Modifier.size(22.dp))
             }
         },
         trailingContent = {
@@ -1302,10 +1387,20 @@ private fun FolderEditorScreen(
     onBack: () -> Unit,
     onSave: (FolderDraft) -> Unit,
     onDelete: (() -> Unit)?,
+    openIncludedPicker: Boolean = false,
+    onIncludedPickerOpened: () -> Unit = {},
 ) {
     var picker by remember { mutableStateOf<FolderPicker?>(null) }
+    var iconPicker by remember { mutableStateOf(false) }
     var nameError by remember { mutableStateOf(false) }
     var iconError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openIncludedPicker) {
+        if (openIncludedPicker) {
+            picker = FolderPicker.Included
+            onIncludedPickerOpened()
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(
@@ -1339,29 +1434,41 @@ private fun FolderEditorScreen(
                 )
             }
             item {
-                OutlinedTextField(
-                    value = draft.icon,
-                    onValueChange = {
-                        iconError = false
-                        onDraftChange(draft.copy(icon = it.take(16)))
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chats_folder_icon))
                     },
-                    label = { Text(text = stringResource(R.string.chats_folder_icon)) },
-                    singleLine = true,
-                    isError = iconError,
-                    supportingText = {
+                    supportingContent = {
                         Text(
-                            text = stringResource(
-                                if (iconError) {
-                                    R.string.chats_folder_icon_invalid
-                                } else {
-                                    R.string.chats_folder_icon_hint
-                                },
-                            ),
+                            text = if (draft.icon.isBlank()) {
+                                stringResource(R.string.chats_folder_default_icon)
+                            } else {
+                                ChatFolderIcons.emojiFor(draft.icon).ifBlank { draft.icon }
+                            },
                         )
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    leadingContent = {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ChatFolderIcon(name = draft.icon, modifier = Modifier.size(22.dp))
+                        }
+                    },
+                    trailingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        iconError = false
+                        iconPicker = true
+                    },
                 )
             }
             item {
@@ -1508,6 +1615,80 @@ private fun FolderEditorScreen(
                 picker = null
             },
         )
+    }
+
+    if (iconPicker) {
+        AlertDialog(
+            onDismissRequest = { iconPicker = false },
+            title = { Text(text = stringResource(R.string.chats_folder_choose_icon)) },
+            text = {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(48.dp),
+                    modifier = Modifier.height(300.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    item(key = "default") {
+                        FolderIconOption(
+                            name = "",
+                            selected = draft.icon.isBlank(),
+                            onClick = {
+                                onDraftChange(draft.copy(icon = ""))
+                                iconPicker = false
+                            },
+                        )
+                    }
+                    ChatFolderIcons.entries.forEach { (name, _) ->
+                        item(key = name) {
+                            FolderIconOption(
+                                name = name,
+                                selected = draft.icon == name,
+                                onClick = {
+                                    onDraftChange(draft.copy(icon = name))
+                                    iconPicker = false
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { iconPicker = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FolderIconOption(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    Color.Transparent
+                },
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (name.isBlank()) {
+            Text(
+                text = "📁",
+                style = MaterialTheme.typography.titleMedium,
+            )
+        } else {
+            ChatFolderIcon(name = name, modifier = Modifier.size(22.dp))
+        }
     }
 }
 

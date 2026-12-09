@@ -176,6 +176,7 @@ class TdlibService private constructor(context: Context) {
     private val folderUnreadCounts = mutableMapOf<Int, Int>()
     private val loadedFolderChats = mutableSetOf<Int>()
     private val loadingFolderChats = mutableSetOf<Int>()
+    private val pendingMarkReadFolders = mutableSetOf<Int>()
 
     private val _archivedLoading = MutableStateFlow(false)
     val archivedLoading: StateFlow<Boolean> = _archivedLoading.asStateFlow()
@@ -1796,6 +1797,9 @@ class TdlibService private constructor(context: Context) {
                 _folderChats.update { it + (folderId to emptyList()) }
                 loadingFolderChats.remove(folderId)
                 loadedFolderChats.add(folderId)
+                if (pendingMarkReadFolders.remove(folderId)) {
+                    markFolderAsRead(folderId)
+                }
                 return@send
             }
             val summaries = mutableMapOf<Long, ChatSummary>()
@@ -1809,6 +1813,9 @@ class TdlibService private constructor(context: Context) {
                 _folderChats.update { it + (folderId to ordered) }
                 loadingFolderChats.remove(folderId)
                 loadedFolderChats.add(folderId)
+                if (pendingMarkReadFolders.remove(folderId)) {
+                    markFolderAsRead(folderId)
+                }
             }
             chatIds.forEach { chatId ->
                 val cached = chatCache[chatId]
@@ -1880,6 +1887,66 @@ class TdlibService private constructor(context: Context) {
             folderUnreadCounts.remove(folderId)
             loadedFolderChats.remove(folderId)
             loadingFolderChats.remove(folderId)
+            pendingMarkReadFolders.remove(folderId)
+        }
+    }
+
+    fun markFolderAsRead(folderId: Int) {
+        val chats = _folderChats.value[folderId]
+        if (chats == null) {
+            pendingMarkReadFolders.add(folderId)
+            loadFolderChats(folderId, force = true)
+            return
+        }
+        pendingMarkReadFolders.remove(folderId)
+        chats.forEach { chat ->
+            if (chat.unreadCount > 0 && chat.lastMessageId != 0L) {
+                send(
+                    TdApi.ViewMessages(
+                        chat.id,
+                        longArrayOf(chat.lastMessageId),
+                        TdApi.MessageSourceChatList(),
+                        true,
+                    ),
+                    onError = {},
+                )
+            }
+            if (chat.isMarkedAsUnread) {
+                send(TdApi.ToggleChatIsMarkedAsUnread(chat.id, false), onError = {})
+            }
+        }
+    }
+
+    fun shareChatFolder(
+        folderId: Int,
+        onError: (String) -> Unit = {},
+        onReady: (String) -> Unit,
+    ) {
+        send(
+            TdApi.GetChatFolderInviteLinks(folderId),
+            onError = { error -> onError(mapError(error)) },
+        ) { links ->
+            val existing = links.inviteLinks.orEmpty().firstOrNull()
+            if (existing != null) {
+                mainHandler.post { onReady(existing.inviteLink) }
+            } else {
+                send(
+                    TdApi.GetChatsForChatFolderInviteLink(folderId),
+                    onError = { error -> onError(mapError(error)) },
+                ) { chats ->
+                    val chatIds = chats.chatIds ?: LongArray(0)
+                    if (chatIds.isEmpty()) {
+                        onError(appContext.getString(R.string.chats_folder_share_unavailable))
+                        return@send
+                    }
+                    send(
+                        TdApi.CreateChatFolderInviteLink(folderId, "", chatIds),
+                        onError = { error -> onError(mapError(error)) },
+                    ) { link ->
+                        mainHandler.post { onReady(link.inviteLink) }
+                    }
+                }
+            }
         }
     }
 
@@ -2784,6 +2851,7 @@ class TdlibService private constructor(context: Context) {
         folderUnreadCounts.clear()
         loadedFolderChats.clear()
         loadingFolderChats.clear()
+        pendingMarkReadFolders.clear()
         _archivedLoading.value = false
         _globalSearch.value = GlobalSearchState()
         _contacts.value = ContactsState()

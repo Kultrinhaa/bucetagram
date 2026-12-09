@@ -1791,7 +1791,7 @@ class TdlibService private constructor(context: Context) {
                 loadedFolderChats.add(folderId)
             },
         ) { result ->
-            val chatIds = result.chatIds.orEmpty()
+            val chatIds = result.chatIds ?: LongArray(0)
             if (chatIds.isEmpty()) {
                 _folderChats.update { it + (folderId to emptyList()) }
                 loadingFolderChats.remove(folderId)

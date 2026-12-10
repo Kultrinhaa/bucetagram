@@ -4751,9 +4751,12 @@ class TdlibService private constructor(context: Context) {
             is TdApi.MessageVoiceNote -> content.caption?.text?.takeIf { it.isNotBlank() }
                 ?: appContext.getString(R.string.preview_voice)
             is TdApi.MessageVideoNote -> appContext.getString(R.string.preview_video_message)
-            is TdApi.MessageSticker -> content.sticker.emoji.ifBlank {
-                appContext.getString(R.string.preview_sticker)
-            }
+            is TdApi.MessageSticker -> content.sticker.emoji.orEmpty()
+                .takeIf { it.isNotBlank() }
+                ?.let { emoji ->
+                    appContext.getString(R.string.preview_sticker_with_emoji, emoji)
+                }
+                ?: appContext.getString(R.string.preview_sticker)
             is TdApi.MessageLocation -> appContext.getString(R.string.preview_location)
             is TdApi.MessageContact -> appContext.getString(R.string.preview_contact)
             is TdApi.MessagePoll -> content.poll.question.text.ifBlank {

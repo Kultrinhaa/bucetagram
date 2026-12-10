@@ -98,6 +98,7 @@
     <string name="preview_audio">Audio</string>
     <string name="preview_video_message">Video message</string>
     <string name="preview_sticker">Sticker</string>
+    <string name="preview_sticker_with_emoji">%1$s Sticker</string>
     <string name="preview_gif">GIF</string>
     <string name="preview_animation">Animation</string>
     <string name="preview_file">File</string>

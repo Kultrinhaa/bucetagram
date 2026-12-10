@@ -33,11 +33,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -217,7 +219,7 @@ fun ChatsScreen(
         ModalBottomSheet(
             onDismissRequest = { menuFolderId = null },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             FolderActionSheet(
@@ -440,8 +442,10 @@ private fun FolderActionSheet(
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialShapes.Cookie4Sided.toShape(),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 val iconRes = chatFolderIconRes(folder.icon)
@@ -455,14 +459,14 @@ private fun FolderActionSheet(
                 } else {
                     Text(
                         text = folder.emoji.ifBlank { "📁" },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                     )
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = folder.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -521,10 +525,12 @@ private fun FolderActionItem(
     onClick: () -> Unit,
     destructive: Boolean = false,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     ListItem(
         headlineContent = {
             Text(
                 text = stringResource(labelRes),
+                style = MaterialTheme.typography.bodyLargeEmphasized,
                 color = if (destructive) {
                     MaterialTheme.colorScheme.error
                 } else {
@@ -544,7 +550,14 @@ private fun FolderActionItem(
             )
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .expressivePressScale(interactionSource)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     )
 }
 

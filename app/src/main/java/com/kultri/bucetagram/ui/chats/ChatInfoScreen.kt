@@ -7,13 +7,14 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,14 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -60,7 +59,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -72,6 +70,7 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatProfile
 import com.kultri.bucetagram.model.ChatProfileMember
 import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.ui.components.expressivePressScale
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,7 +153,7 @@ fun ChatInfoScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = { goBack() }) {
+                    FilledTonalIconButton(onClick = { goBack() }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back),
                             contentDescription = stringResource(R.string.cd_back),
@@ -167,6 +166,7 @@ fun ChatInfoScreen(
                             if (viewedUserId != null) R.string.chat_profile_user_title
                             else R.string.chat_profile_title,
                         ),
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -178,8 +178,8 @@ fun ChatInfoScreen(
             targetState = profileKey,
             transitionSpec = {
                 val forward = targetState < initialState
-                val slideSpec = tween<IntOffset>(durationMillis = 240)
-                val fadeSpec = tween<Float>(durationMillis = 160)
+                val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+                val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                 if (forward) {
                     (slideInHorizontally(animationSpec = slideSpec) { it / 3 } +
                         fadeIn(animationSpec = fadeSpec)) togetherWith
@@ -589,7 +589,7 @@ private fun ProfileContent(
             item(key = "media_header") {
                 Text(
                     text = stringResource(R.string.chat_profile_media),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
                 )
             }
@@ -604,7 +604,7 @@ private fun ProfileContent(
                         Surface(
                             modifier = Modifier
                                 .size(92.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .clickable(enabled = path != null) {
                                     path?.let(onOpenPhoto)
                                 },
@@ -777,15 +777,14 @@ private fun ProfileContent(
                 ) {
                     Text(
                         text = stringResource(R.string.chat_profile_members),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                     )
                     Text(
                         text = profile.memberCount.toString(),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    IconButton(onClick = onAddMembersClick) {
+                    FilledTonalIconButton(onClick = onAddMembersClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_person_add),
                             contentDescription = stringResource(R.string.chat_profile_add_member),
@@ -845,7 +844,7 @@ private fun ProfileHeader(profile: ChatProfile, onPhotoClick: (String) -> Unit =
                         Modifier
                     },
                 ),
-            shape = CircleShape,
+            shape = MaterialTheme.shapes.extraLarge,
             color = if (profile.isGroup) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
@@ -887,8 +886,7 @@ private fun ProfileHeader(profile: ChatProfile, onPhotoClick: (String) -> Unit =
         Spacer(modifier = Modifier.size(14.dp))
         Text(
             text = profile.title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -949,16 +947,23 @@ private fun MemberRow(
     hidePhoneNumbers: Boolean,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .expressivePressScale(interactionSource)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
             modifier = Modifier.size(44.dp),
-            shape = CircleShape,
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -990,7 +995,7 @@ private fun MemberRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = member.displayName,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -41,12 +41,15 @@ import com.kultri.bucetagram.model.InviteLinkPreview
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
+import com.kultri.bucetagram.model.PrivacyAudience
+import com.kultri.bucetagram.model.PrivacySetting
 import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.SavedAnimationItem
 import com.kultri.bucetagram.model.StickerPackItem
 import com.kultri.bucetagram.model.StickerPackKind
 import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.model.StorageInfo
+import com.kultri.bucetagram.model.TwoStepState
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
@@ -247,6 +250,20 @@ class TdlibService private constructor(context: Context) {
 
     private val _twoStepEnabled = MutableStateFlow<Boolean?>(null)
     val twoStepEnabled: StateFlow<Boolean?> = _twoStepEnabled.asStateFlow()
+
+    private val _twoStepState = MutableStateFlow<TwoStepState?>(null)
+    val twoStepState: StateFlow<TwoStepState?> = _twoStepState.asStateFlow()
+
+    private val _privacyRules =
+        MutableStateFlow<Map<PrivacySetting, PrivacyAudience>>(emptyMap())
+    val privacyRules: StateFlow<Map<PrivacySetting, PrivacyAudience>> =
+        _privacyRules.asStateFlow()
+
+    private val _privacyLoading = MutableStateFlow(false)
+    val privacyLoading: StateFlow<Boolean> = _privacyLoading.asStateFlow()
+
+    private val _privacyUpdating = MutableStateFlow<PrivacySetting?>(null)
+    val privacyUpdating: StateFlow<PrivacySetting?> = _privacyUpdating.asStateFlow()
 
     private val _settingsBusy = MutableStateFlow(false)
     val settingsBusy: StateFlow<Boolean> = _settingsBusy.asStateFlow()
@@ -2391,8 +2408,167 @@ class TdlibService private constructor(context: Context) {
                 TdApi.GetPasswordState(),
                 onError = {},
             ) { state ->
-                _twoStepEnabled.value = state.hasPassword
+                applyPasswordState(state)
             }
+        }
+    }
+
+    fun loadPrivacySettings() {
+        _privacyLoading.value = true
+        scope.launch {
+            val loaded = mutableMapOf<PrivacySetting, PrivacyAudience>()
+            var remaining = PrivacySetting.entries.size
+            fun finishOne() {
+                remaining -= 1
+                if (remaining <= 0) {
+                    _privacyRules.value = loaded.toMap()
+                    _privacyLoading.value = false
+                }
+            }
+            PrivacySetting.entries.forEach { setting ->
+                send(
+                    TdApi.GetUserPrivacySettingRules(setting.toTdlib()),
+                    onError = { finishOne() },
+                ) { rules ->
+                    loaded[setting] = rules.toAudience()
+                    finishOne()
+                }
+            }
+        }
+    }
+
+    fun updatePrivacySetting(setting: PrivacySetting, audience: PrivacyAudience) {
+        val rule = audience.toTdlibRule() ?: return
+        scope.launch {
+            _privacyUpdating.value = setting
+            send(
+                TdApi.SetUserPrivacySettingRules(
+                    setting.toTdlib(),
+                    TdApi.UserPrivacySettingRules(arrayOf(rule)),
+                ),
+                onError = { error ->
+                    _privacyUpdating.value = null
+                    _settingsError.value = mapError(error)
+                },
+            ) {
+                _privacyRules.update { it + (setting to audience) }
+                _privacyUpdating.value = null
+                _settingsMessage.value = appContext.getString(R.string.privacy_saved)
+            }
+        }
+    }
+
+    fun updateTwoStepPassword(
+        currentPassword: String,
+        newPassword: String,
+        hint: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.SetPassword(
+                    currentPassword,
+                    newPassword,
+                    hint,
+                    false,
+                    "",
+                ),
+                onError = { error ->
+                    _settingsBusy.value = false
+                    val message = mapError(error)
+                    _settingsError.value = message
+                    onError(message)
+                },
+            ) { state ->
+                _settingsBusy.value = false
+                applyPasswordState(state)
+                _settingsMessage.value =
+                    appContext.getString(R.string.privacy_two_step_saved)
+                onSuccess()
+            }
+        }
+    }
+
+    fun removeTwoStepPassword(
+        currentPassword: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        updateTwoStepPassword(
+            currentPassword = currentPassword,
+            newPassword = "",
+            hint = "",
+            onSuccess = onSuccess,
+            onError = onError,
+        )
+    }
+
+    private fun applyPasswordState(state: TdApi.PasswordState) {
+        _twoStepEnabled.value = state.hasPassword
+        _twoStepState.value = TwoStepState(
+            hasPassword = state.hasPassword,
+            hint = state.passwordHint.takeIf { it.isNotBlank() },
+            hasRecoveryEmailAddress = state.hasRecoveryEmailAddress,
+            recoveryEmailAddress = state.recoveryEmailAddressCodeInfo
+                ?.emailAddressPattern
+                ?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    fun updateProfilePhoto(uri: Uri) {
+        scope.launch {
+            _settingsBusy.value = true
+            val prepared = withContext(Dispatchers.IO) { prepareMedia(uri) }
+            if (prepared == null || !prepared.mimeType.startsWith("image/")) {
+                _settingsBusy.value = false
+                _settingsError.value = appContext.getString(R.string.profile_photo_failed)
+                return@launch
+            }
+            send(
+                TdApi.SetProfilePhoto(
+                    TdApi.InputChatPhotoStatic(
+                        TdApi.InputFileLocal(prepared.file.absolutePath),
+                    ),
+                    true,
+                ),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _settingsMessage.value = appContext.getString(R.string.profile_photo_updated)
+                loadProfile()
+            }
+        }
+    }
+
+    private fun PrivacySetting.toTdlib(): TdApi.UserPrivacySetting = when (this) {
+        PrivacySetting.LastSeen -> TdApi.UserPrivacySettingShowStatus()
+        PrivacySetting.ProfilePhoto -> TdApi.UserPrivacySettingShowProfilePhoto()
+        PrivacySetting.PhoneNumber -> TdApi.UserPrivacySettingShowPhoneNumber()
+        PrivacySetting.Calls -> TdApi.UserPrivacySettingAllowCalls()
+        PrivacySetting.Invites -> TdApi.UserPrivacySettingAllowChatInvites()
+        PrivacySetting.FindingByPhoneNumber ->
+            TdApi.UserPrivacySettingAllowFindingByPhoneNumber()
+    }
+
+    private fun PrivacyAudience.toTdlibRule(): TdApi.UserPrivacySettingRule? = when (this) {
+        PrivacyAudience.Everybody -> TdApi.UserPrivacySettingRuleAllowAll()
+        PrivacyAudience.Contacts -> TdApi.UserPrivacySettingRuleAllowContacts()
+        PrivacyAudience.Nobody -> TdApi.UserPrivacySettingRuleRestrictAll()
+        PrivacyAudience.Custom -> null
+    }
+
+    private fun TdApi.UserPrivacySettingRules.toAudience(): PrivacyAudience {
+        val values = rules.orEmpty()
+        return when {
+            values.any { it is TdApi.UserPrivacySettingRuleAllowAll } ->
+                PrivacyAudience.Everybody
+            values.any { it is TdApi.UserPrivacySettingRuleRestrictAll } ->
+                PrivacyAudience.Nobody
+            values.any { it is TdApi.UserPrivacySettingRuleAllowContacts } ->
+                PrivacyAudience.Contacts
+            else -> PrivacyAudience.Custom
         }
     }
 
@@ -3981,6 +4157,10 @@ class TdlibService private constructor(context: Context) {
         _storageLoading.value = false
         _tdlibVersion.value = ""
         _twoStepEnabled.value = null
+        _twoStepState.value = null
+        _privacyRules.value = emptyMap()
+        _privacyLoading.value = false
+        _privacyUpdating.value = null
         _settingsBusy.value = false
         _settingsMessage.value = null
         _settingsError.value = null

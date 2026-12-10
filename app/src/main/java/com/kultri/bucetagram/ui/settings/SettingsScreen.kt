@@ -8,6 +8,9 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +90,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -109,8 +115,11 @@ import com.kultri.bucetagram.model.CopyStyles
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
+import com.kultri.bucetagram.model.PrivacyAudience
+import com.kultri.bucetagram.model.PrivacySetting
 import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.model.StorageInfo
+import com.kultri.bucetagram.model.TwoStepState
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.ui.components.ChatFolderIcon
@@ -198,6 +207,10 @@ fun SettingsScreen(
     val storageLoading by service.storageLoading.collectAsState()
     val tdlibVersion by service.tdlibVersion.collectAsState()
     val twoStepEnabled by service.twoStepEnabled.collectAsState()
+    val twoStepState by service.twoStepState.collectAsState()
+    val privacyRules by service.privacyRules.collectAsState()
+    val privacyLoading by service.privacyLoading.collectAsState()
+    val privacyUpdating by service.privacyUpdating.collectAsState()
     val busy by service.settingsBusy.collectAsState()
     val message by service.settingsMessage.collectAsState()
     val error by service.settingsError.collectAsState()
@@ -234,6 +247,7 @@ fun SettingsScreen(
             SettingsRoute.DataStorage -> service.loadStorage()
             SettingsRoute.Privacy -> {
                 service.loadPrivacyState()
+                service.loadPrivacySettings()
                 service.loadSessions()
             }
             else -> Unit
@@ -284,6 +298,7 @@ fun SettingsScreen(
                 onUpdateName = service::updateName,
                 onUpdateUsername = service::updateUsername,
                 onUpdateBio = service::updateBio,
+                onUpdatePhoto = service::updateProfilePhoto,
             )
 
             SettingsRoute.Devices -> DevicesScreen(
@@ -323,11 +338,19 @@ fun SettingsScreen(
 
             SettingsRoute.Privacy -> PrivacyScreen(
                 twoStepEnabled = twoStepEnabled,
+                twoStepState = twoStepState,
+                privacyRules = privacyRules,
+                privacyLoading = privacyLoading,
+                privacyUpdating = privacyUpdating,
+                onPrivacyChange = service::updatePrivacySetting,
+                onSavePassword = service::updateTwoStepPassword,
+                onRemovePassword = service::removeTwoStepPassword,
                 sessionsCount = sessions.size,
                 hidePhoneNumbers = hidePhoneNumbers,
                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                 onBack = { openRoute(SettingsRoute.Root) },
                 onOpenSessions = { openRoute(SettingsRoute.Devices) },
+                busy = busy,
                 blockedUsers = blockedUsers,
                 blockedUsersLoading = blockedUsersLoading,
                 onLoadBlockedUsers = { service.loadBlockedUsers(force = true) },
@@ -635,8 +658,21 @@ private fun ProfileSettingsScreen(
     onUpdateName: (String, String) -> Unit,
     onUpdateUsername: (String) -> Unit,
     onUpdateBio: (String) -> Unit,
+    onUpdatePhoto: (Uri) -> Unit,
 ) {
     var field by remember { mutableStateOf<ProfileField?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onUpdatePhoto(uri)
+        }
+    }
+    val pickPhoto = {
+        photoPicker.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(title = stringResource(R.string.profile_title), onBack = onBack)
@@ -648,7 +684,35 @@ private fun ProfileSettingsScreen(
                         .padding(horizontal = 24.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ProfileAvatar(profile = profile, size = 96.dp)
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.extraLarge)
+                                .clickable(enabled = !busy, onClick = pickPhoto),
+                        ) {
+                            ProfileAvatar(profile = profile, size = 96.dp)
+                        }
+                        Surface(
+                            onClick = pickPhoto,
+                            enabled = !busy,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(32.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_photo_camera),
+                                    contentDescription = stringResource(
+                                        R.string.profile_photo_change,
+                                    ),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = profile?.displayName?.takeIf { it.isNotBlank() }
@@ -2025,17 +2089,27 @@ private fun openNotificationSettings(context: Context) {
 @Composable
 private fun PrivacyScreen(
     twoStepEnabled: Boolean?,
+    twoStepState: TwoStepState?,
+    privacyRules: Map<PrivacySetting, PrivacyAudience>,
+    privacyLoading: Boolean,
+    privacyUpdating: PrivacySetting?,
+    onPrivacyChange: (PrivacySetting, PrivacyAudience) -> Unit,
+    onSavePassword: (String, String, String, () -> Unit, (String) -> Unit) -> Unit,
+    onRemovePassword: (String, () -> Unit, (String) -> Unit) -> Unit,
     sessionsCount: Int,
     hidePhoneNumbers: Boolean,
     onHidePhoneNumbersChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenSessions: () -> Unit,
+    busy: Boolean = false,
     blockedUsers: List<GlobalContactResult> = emptyList(),
     blockedUsersLoading: Boolean = false,
     onLoadBlockedUsers: () -> Unit = {},
     onUnblockUser: (Long) -> Unit = {},
 ) {
     var showBlockedUsers by remember { mutableStateOf(false) }
+    var audienceSetting by remember { mutableStateOf<PrivacySetting?>(null) }
+    var showTwoStep by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(
@@ -2052,6 +2126,37 @@ private fun PrivacyScreen(
                 )
             }
             item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.privacy_settings_title),
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (privacyLoading) {
+                        LoadingIndicator(modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            items(PrivacySetting.entries, key = { it.name }) { setting ->
+                val audience = privacyRules[setting]
+                SettingsRow(
+                    titleRes = setting.titleRes(),
+                    iconRes = setting.iconRes(),
+                    trailingText = if (audience != null) {
+                        privacyAudienceLabel(audience)
+                    } else {
+                        null
+                    },
+                    onClick = { audienceSetting = setting },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+            }
+            item {
                 ListItem(
                     headlineContent = {
                         Text(text = stringResource(R.string.privacy_hide_phone_numbers))
@@ -2060,7 +2165,7 @@ private fun PrivacyScreen(
                         Text(text = stringResource(R.string.privacy_hide_phone_numbers_description))
                     },
                     leadingContent = {
-                        SettingsIconBadge(iconRes = R.drawable.ic_lock)
+                        SettingsIconBadge(iconRes = R.drawable.ic_visibility_off)
                     },
                     trailingContent = {
                         Switch(
@@ -2119,7 +2224,15 @@ private fun PrivacyScreen(
                     leadingContent = {
                         SettingsIconBadge(iconRes = R.drawable.ic_lock)
                     },
+                    trailingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { showTwoStep = true },
                 )
             }
         }
@@ -2181,7 +2294,272 @@ private fun PrivacyScreen(
             },
         )
     }
+
+    audienceSetting?.let { setting ->
+        PrivacyAudienceDialog(
+            setting = setting,
+            current = privacyRules[setting],
+            updating = privacyUpdating == setting,
+            onDismiss = { audienceSetting = null },
+            onSelect = { audience ->
+                onPrivacyChange(setting, audience)
+                audienceSetting = null
+            },
+        )
+    }
+
+    if (showTwoStep) {
+        TwoStepDialog(
+            state = twoStepState,
+            busy = busy,
+            onDismiss = { showTwoStep = false },
+            onSave = onSavePassword,
+            onRemove = onRemovePassword,
+        )
+    }
 }
+
+@Composable
+private fun PrivacyAudienceDialog(
+    setting: PrivacySetting,
+    current: PrivacyAudience?,
+    updating: Boolean,
+    onDismiss: () -> Unit,
+    onSelect: (PrivacyAudience) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!updating) onDismiss() },
+        title = { Text(text = stringResource(setting.titleRes())) },
+        text = {
+            Column {
+                listOf(
+                    PrivacyAudience.Everybody,
+                    PrivacyAudience.Contacts,
+                    PrivacyAudience.Nobody,
+                ).forEach { audience ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(enabled = !updating) { onSelect(audience) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = current == audience,
+                            onClick = { if (!updating) onSelect(audience) },
+                            enabled = !updating,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = privacyAudienceLabel(audience))
+                    }
+                }
+                if (current == PrivacyAudience.Custom) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.privacy_audience_custom),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (updating) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LoadingIndicator(modifier = Modifier.size(20.dp))
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !updating) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun TwoStepDialog(
+    state: TwoStepState?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, () -> Unit, (String) -> Unit) -> Unit,
+    onRemove: (String, () -> Unit, (String) -> Unit) -> Unit,
+) {
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var hint by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val hasPassword = state?.hasPassword == true
+    val currentRequired = stringResource(R.string.privacy_two_step_current_required)
+    val newRequired = stringResource(R.string.privacy_two_step_new_required)
+
+    fun save() {
+        error = null
+        if (hasPassword && currentPassword.isBlank()) {
+            error = currentRequired
+            return
+        }
+        if (newPassword.length < 4) {
+            error = newRequired
+            return
+        }
+        onSave(
+            currentPassword,
+            newPassword,
+            hint.ifBlank { state?.hint.orEmpty() },
+            { onDismiss() },
+            { message -> error = message },
+        )
+    }
+
+    fun remove() {
+        error = null
+        if (currentPassword.isBlank()) {
+            error = currentRequired
+            return
+        }
+        onRemove(
+            currentPassword,
+            { onDismiss() },
+            { message -> error = message },
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(text = stringResource(R.string.privacy_two_step)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.privacy_two_step_dialog_text),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                state?.hint?.takeIf { it.isNotBlank() }?.let { existingHint ->
+                    Text(
+                        text = stringResource(
+                            R.string.privacy_two_step_existing_hint,
+                            existingHint,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (hasPassword) {
+                    OutlinedTextField(
+                        value = currentPassword,
+                        onValueChange = {
+                            currentPassword = it
+                            error = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text(text = stringResource(R.string.privacy_two_step_current))
+                        },
+                        singleLine = true,
+                        enabled = !busy,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                }
+                OutlinedTextField(
+                    value = newPassword,
+                    onValueChange = {
+                        newPassword = it
+                        error = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.privacy_two_step_new)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+                OutlinedTextField(
+                    value = hint,
+                    onValueChange = {
+                        hint = it
+                        error = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.privacy_two_step_new_hint)) },
+                    singleLine = true,
+                    enabled = !busy,
+                )
+                error?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                if (hasPassword) {
+                    TextButton(
+                        onClick = { remove() },
+                        enabled = !busy,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.privacy_two_step_turn_off),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { save() },
+                    enabled = !busy,
+                ) {
+                    if (busy) {
+                        LoadingIndicator(modifier = Modifier.size(18.dp))
+                    } else {
+                        Text(text = stringResource(R.string.privacy_two_step_save))
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+private fun PrivacySetting.titleRes(): Int = when (this) {
+    PrivacySetting.LastSeen -> R.string.privacy_last_seen
+    PrivacySetting.ProfilePhoto -> R.string.privacy_profile_photo
+    PrivacySetting.PhoneNumber -> R.string.privacy_phone_number
+    PrivacySetting.Calls -> R.string.privacy_calls
+    PrivacySetting.Invites -> R.string.privacy_invites
+    PrivacySetting.FindingByPhoneNumber -> R.string.privacy_finding
+}
+
+private fun PrivacySetting.iconRes(): Int = when (this) {
+    PrivacySetting.LastSeen -> R.drawable.ic_visibility
+    PrivacySetting.ProfilePhoto -> R.drawable.ic_person
+    PrivacySetting.PhoneNumber -> R.drawable.ic_call
+    PrivacySetting.Calls -> R.drawable.ic_videocam
+    PrivacySetting.Invites -> R.drawable.ic_person_add
+    PrivacySetting.FindingByPhoneNumber -> R.drawable.ic_search
+}
+
+@Composable
+private fun privacyAudienceLabel(audience: PrivacyAudience): String = stringResource(
+    when (audience) {
+        PrivacyAudience.Everybody -> R.string.privacy_audience_everybody
+        PrivacyAudience.Contacts -> R.string.privacy_audience_contacts
+        PrivacyAudience.Nobody -> R.string.privacy_audience_nobody
+        PrivacyAudience.Custom -> R.string.privacy_audience_custom
+    },
+)
 
 @Composable
 private fun CustomizationScreen(

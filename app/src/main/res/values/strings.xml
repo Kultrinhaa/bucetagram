@@ -344,6 +344,9 @@
     <string name="profile_phone_hidden">Hidden</string>
     <string name="profile_name_required">First name is required</string>
     <string name="profile_saved">Profile updated</string>
+    <string name="profile_photo_change">Change photo</string>
+    <string name="profile_photo_updated">Profile photo updated</string>
+    <string name="profile_photo_failed">Could not update the profile photo</string>
 
     <!-- Settings: root -->
     <string name="settings_profile">Profile</string>
@@ -438,7 +441,29 @@
     <string name="privacy_two_step_unknown">Unknown</string>
     <string name="privacy_hide_phone_numbers">Hide phone numbers</string>
     <string name="privacy_hide_phone_numbers_description">Hide phone numbers in profiles, contacts, and search results.</string>
-    <string name="privacy_description">Review your active sessions and two-step verification status, and manage on-device privacy options.</string>
+    <string name="privacy_description">Choose who can see your information, review your active sessions, and manage two-step verification.</string>
+    <string name="privacy_settings_title">Who can see my information</string>
+    <string name="privacy_saved">Privacy setting updated</string>
+    <string name="privacy_last_seen">Last seen and online</string>
+    <string name="privacy_profile_photo">Profile photo</string>
+    <string name="privacy_phone_number">Phone number</string>
+    <string name="privacy_calls">Voice and video calls</string>
+    <string name="privacy_invites">Groups and channels</string>
+    <string name="privacy_finding">Find me by phone number</string>
+    <string name="privacy_audience_everybody">Everybody</string>
+    <string name="privacy_audience_contacts">My contacts</string>
+    <string name="privacy_audience_nobody">Nobody</string>
+    <string name="privacy_audience_custom">Custom</string>
+    <string name="privacy_two_step_saved">Two-step verification updated</string>
+    <string name="privacy_two_step_dialog_text">Add an extra password that will be required when you sign in on another device.</string>
+    <string name="privacy_two_step_current">Current password</string>
+    <string name="privacy_two_step_new">New password</string>
+    <string name="privacy_two_step_new_hint">Password hint (optional)</string>
+    <string name="privacy_two_step_save">Save password</string>
+    <string name="privacy_two_step_turn_off">Turn off</string>
+    <string name="privacy_two_step_current_required">Enter your current password</string>
+    <string name="privacy_two_step_new_required">Use at least 4 characters</string>
+    <string name="privacy_two_step_existing_hint">Hint: %1$s</string>
 
     <!-- Settings: customization -->
     <string name="customization_title">Customization</string>

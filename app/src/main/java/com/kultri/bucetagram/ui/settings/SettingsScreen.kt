@@ -9,7 +9,6 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -209,6 +208,7 @@ fun SettingsScreen(
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val feedback = error ?: message
+    val motionScheme = MaterialTheme.motionScheme
 
     fun openRoute(target: SettingsRoute) {
         routeName = target.name
@@ -250,8 +250,8 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 val forward = targetState != SettingsRoute.Root
-                val slideSpec = tween<IntOffset>(durationMillis = 240)
-                val fadeSpec = tween<Float>(durationMillis = 160)
+                val slideSpec = motionScheme.defaultSpatialSpec<IntOffset>()
+                val fadeSpec = motionScheme.fastEffectsSpec<Float>()
                 if (forward) {
                     (slideInHorizontally(animationSpec = slideSpec) { it / 3 } +
                         fadeIn(animationSpec = fadeSpec)) togetherWith
@@ -480,14 +480,14 @@ private fun SettingsGroup(
         if (titleRes != null) {
             Text(
                 text = stringResource(titleRes),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLargeEmphasized,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(content = content)
@@ -510,7 +510,7 @@ private fun ProfileHeader(
                 indication = LocalIndication.current,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(32.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Row(
@@ -523,7 +523,7 @@ private fun ProfileHeader(
                 Text(
                     text = profile?.displayName?.takeIf { it.isNotBlank() }
                         ?: stringResource(R.string.settings_profile),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -652,8 +652,7 @@ private fun ProfileSettingsScreen(
                     Text(
                         text = profile?.displayName?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.settings_profile),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
                     )
                     profile?.username?.takeIf { it.isNotBlank() }?.let { username ->
                         Spacer(modifier = Modifier.height(4.dp))
@@ -3164,8 +3163,7 @@ private fun DetailHeader(
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             modifier = Modifier.weight(1f),
         )
         if (onRefresh != null) {

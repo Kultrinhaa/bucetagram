@@ -20,6 +20,7 @@ object CrashLogger {
         }
         installed = true
         val appContext = context.applicationContext
+        runCatching { migrateLegacyLog(appContext) }
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching { writeCrash(appContext, thread, throwable) }
@@ -28,8 +29,21 @@ object CrashLogger {
     }
 
     fun logFile(context: Context): File {
-        val directory = context.getExternalFilesDir(null) ?: context.filesDir
+        val directory = File(context.filesDir, "logs").apply { mkdirs() }
         return File(directory, FILE_NAME)
+    }
+
+    private fun migrateLegacyLog(context: Context) {
+        val legacy = File(context.getExternalFilesDir(null) ?: return, FILE_NAME)
+        if (!legacy.isFile) {
+            return
+        }
+        val target = logFile(context)
+        if (!target.exists()) {
+            target.parentFile?.mkdirs()
+            legacy.copyTo(target, overwrite = true)
+        }
+        legacy.delete()
     }
 
     private fun writeCrash(context: Context, thread: Thread, throwable: Throwable) {

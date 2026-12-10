@@ -307,6 +307,9 @@ class TdlibService private constructor(context: Context) {
         }
         if (client != null) {
             updateNetworkType()
+            if (!BuildConfig.DEBUG) {
+                send(TdApi.SetLogVerbosityLevel(0), onError = {})
+            }
         }
     }
 

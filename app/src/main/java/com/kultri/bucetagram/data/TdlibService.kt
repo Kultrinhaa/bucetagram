@@ -4405,12 +4405,14 @@ class TdlibService private constructor(context: Context) {
     }
 
     private fun ChatMedia.hasFile(fileId: Int): Boolean = when (this) {
+        is ChatMedia.Sticker -> this.fileId == fileId || thumbnailFileId == fileId
         is ChatMedia.Video -> this.fileId == fileId || thumbnailFileId == fileId
         is ChatMedia.Animation -> this.fileId == fileId || thumbnailFileId == fileId
         else -> this.fileId == fileId
     }
 
     private fun ChatMedia.filePath(fileId: Int): String? = when (this) {
+        is ChatMedia.Sticker -> if (this.fileId == fileId) path else thumbnailPath
         is ChatMedia.Video -> if (this.fileId == fileId) path else thumbnailPath
         is ChatMedia.Animation -> if (this.fileId == fileId) path else thumbnailPath
         else -> path
@@ -4418,7 +4420,10 @@ class TdlibService private constructor(context: Context) {
 
     private fun ChatMedia.withPath(fileId: Int, path: String): ChatMedia = when (this) {
         is ChatMedia.Photo -> if (this.fileId == fileId) copy(path = path) else this
-        is ChatMedia.Sticker -> if (this.fileId == fileId) copy(path = path) else this
+        is ChatMedia.Sticker -> copy(
+            path = if (this.fileId == fileId) path else this.path,
+            thumbnailPath = if (thumbnailFileId == fileId) path else thumbnailPath,
+        )
         is ChatMedia.Voice -> if (this.fileId == fileId) copy(path = path) else this
         is ChatMedia.Video -> copy(
             path = if (this.fileId == fileId) path else this.path,
@@ -4578,11 +4583,14 @@ class TdlibService private constructor(context: Context) {
             is TdApi.MessageSticker -> {
                 val sticker = content.sticker
                 val animated = sticker.format !is TdApi.StickerFormatWebp
+                val thumbnail = sticker.thumbnail?.file
                 ChatMedia.Sticker(
                     fileId = sticker.sticker?.id ?: 0,
                     path = if (animated) null else requestFile(sticker.sticker),
                     emoji = sticker.emoji.orEmpty(),
                     isAnimated = animated,
+                    thumbnailFileId = thumbnail?.id,
+                    thumbnailPath = requestFile(thumbnail, priority = 12),
                 )
             }
             is TdApi.MessageVoiceNote -> {

@@ -56,6 +56,8 @@ sealed interface ChatMedia {
         override val path: String?,
         val emoji: String,
         val isAnimated: Boolean,
+        val thumbnailFileId: Int? = null,
+        val thumbnailPath: String? = null,
     ) : ChatMedia
 
     data class Voice(

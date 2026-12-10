@@ -4178,8 +4178,8 @@ private fun StickerMessage(
     media: ChatMedia.Sticker,
     contentColor: Color,
 ) {
-    val stickerPath = media.path
-    if (!media.isAnimated && stickerPath != null) {
+    val stickerPath = media.path ?: media.thumbnailPath
+    if (stickerPath != null) {
         AsyncImage(
             model = File(stickerPath),
             contentDescription = stringResource(R.string.preview_sticker),

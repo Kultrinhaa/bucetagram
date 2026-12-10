@@ -16,8 +16,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,6 +115,7 @@ import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.ui.components.ChatFolderIcon
+import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.theme.BucetagramTheme
 import com.kultri.bucetagram.ui.theme.ThemeMode
 import org.drinkless.tdlib.TdApi
@@ -498,10 +501,16 @@ private fun ProfileHeader(
     profile: UserProfile?,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .expressivePressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
@@ -547,6 +556,7 @@ private fun SettingsRow(
     trailingText: String? = null,
     destructive: Boolean = false,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     ListItem(
         headlineContent = {
             Text(
@@ -577,7 +587,13 @@ private fun SettingsRow(
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .expressivePressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     )
 }
 

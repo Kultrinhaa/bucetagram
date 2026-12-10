@@ -1,9 +1,11 @@
 package com.kultri.bucetagram.ui.chats
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +61,7 @@ import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.chatFolderIconRes
+import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import kotlinx.coroutines.launch
 import java.io.File
@@ -321,10 +324,14 @@ private fun FolderChipRow(
         items(chips, key = { it.id ?: -1 }) { chip ->
             val folder = chip.folder
             val selected = chip.id == selectedFolderId
+            val interactionSource = remember { MutableInteractionSource() }
             Surface(
                 modifier = Modifier
+                    .expressivePressScale(interactionSource)
                     .clip(RoundedCornerShape(50))
                     .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
                         onClick = { onSelected(chip.id) },
                         onLongClick = {
                             folder?.let {
@@ -547,6 +554,7 @@ private fun ChatRow(
 ) {
     var showMenu by remember(chat.id) { mutableStateOf(false) }
     val haptic = rememberLongPressHaptic()
+    val interactionSource = remember { MutableInteractionSource() }
     val highlighted = chat.unreadCount > 0 || chat.isPinned
     val rowColor = if (highlighted) {
         MaterialTheme.colorScheme.surfaceContainerHigh
@@ -559,9 +567,12 @@ private fun ChatRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 2.dp)
+                .expressivePressScale(interactionSource)
                 .clip(RoundedCornerShape(24.dp))
                 .background(rowColor)
                 .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     onClick = onClick,
                     onLongClick = {
                         haptic()

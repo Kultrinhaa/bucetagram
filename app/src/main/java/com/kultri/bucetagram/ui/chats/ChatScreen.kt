@@ -95,6 +95,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -134,6 +135,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -4906,11 +4908,16 @@ private fun MessageComposer(
     onCancelReply: () -> Unit,
 ) {
     var attachMenuExpanded by remember { mutableStateOf(false) }
-    var formatBarVisible by remember { mutableStateOf(false) }
     var pickerVisible by remember { mutableStateOf(false) }
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft)) }
+    val textToolbar = remember { ComposerTextToolbar() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    LaunchedEffect(fieldValue.selection) {
+        if (fieldValue.selection.collapsed) {
+            textToolbar.hide()
+        }
+    }
     LaunchedEffect(draft) {
         if (fieldValue.text != draft) {
             fieldValue = TextFieldValue(draft, selection = TextRange(draft.length))
@@ -5059,32 +5066,12 @@ private fun MessageComposer(
                 )
             } else {
                 Column {
-                    AnimatedVisibility(visible = formatBarVisible) {
-                        ComposerFormatBar(
-                            onStyle = { marker -> applyMarkup(marker) },
-                            onQuote = { applyQuoteMarkup() },
-                        )
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                    IconButton(
-                        onClick = { formatBarVisible = !formatBarVisible },
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_text_format),
-                            contentDescription = stringResource(R.string.chat_format_tools),
-                            tint = if (formatBarVisible) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
                     Box(modifier = Modifier.padding(bottom = 4.dp)) {
                         IconButton(onClick = { attachMenuExpanded = true }) {
                             Icon(
@@ -5215,6 +5202,7 @@ private fun MessageComposer(
                         }
                     }
                     Box(modifier = Modifier.weight(1f)) {
+                        CompositionLocalProvider(LocalTextToolbar provides textToolbar) {
                         TextField(
                             value = fieldValue,
                             onValueChange = { newValue ->
@@ -5226,6 +5214,8 @@ private fun MessageComposer(
                                 .onFocusChanged { focusState ->
                                     if (focusState.isFocused) {
                                         pickerVisible = false
+                                    } else {
+                                        textToolbar.hide()
                                     }
                                 },
                             placeholder = {
@@ -5248,6 +5238,7 @@ private fun MessageComposer(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { onSend() }),
                         )
+                        }
                         IconButton(
                             onClick = { togglePicker() },
                             modifier = Modifier
@@ -5318,62 +5309,13 @@ private fun MessageComposer(
                     }
                 }
             }
+            ComposerSelectionToolbar(
+                toolbar = textToolbar,
+                selection = fieldValue.selection,
+                onFormat = { marker -> applyMarkup(marker) },
+                onQuote = { applyQuoteMarkup() },
+            )
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ComposerFormatBar(
-    onStyle: (String) -> Unit,
-    onQuote: () -> Unit,
-) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        FormatAction(R.drawable.ic_format_bold, R.string.chat_format_bold) {
-            onStyle("**")
-        }
-        FormatAction(R.drawable.ic_format_italic, R.string.chat_format_italic) {
-            onStyle("*")
-        }
-        FormatAction(R.drawable.ic_format_underline, R.string.chat_format_underline) {
-            onStyle("__")
-        }
-        FormatAction(R.drawable.ic_format_strike, R.string.chat_format_strike) {
-            onStyle("~~")
-        }
-        FormatAction(R.drawable.ic_format_code, R.string.chat_format_code) {
-            onStyle("`")
-        }
-        FormatAction(R.drawable.ic_format_spoiler, R.string.chat_format_spoiler) {
-            onStyle("||")
-        }
-        FormatAction(R.drawable.ic_format_quote, R.string.chat_format_quote) {
-            onQuote()
-        }
-    }
-}
-
-@Composable
-private fun FormatAction(
-    iconRes: Int,
-    labelRes: Int,
-    onClick: () -> Unit,
-) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.size(36.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = stringResource(labelRes),
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 

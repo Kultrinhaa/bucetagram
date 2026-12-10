@@ -221,6 +221,9 @@
     <string name="chat_action_reply_another_chat">Reply in another chat</string>
     <string name="chat_action_quote">Quote</string>
     <string name="chat_action_copy">Copy</string>
+    <string name="chat_action_cut">Cut</string>
+    <string name="chat_action_paste">Paste</string>
+    <string name="chat_action_select_all">Select all</string>
     <string name="chat_action_delete">Delete</string>
     <string name="chat_action_edit">Edit</string>
     <string name="chat_action_pin">Pin</string>

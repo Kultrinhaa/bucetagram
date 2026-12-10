@@ -5014,13 +5014,6 @@ private fun MessageComposer(
         }
     }
     val visibleReply = replyTarget ?: lastReplyTarget
-    val sendScale by animateFloatAsState(
-        targetValue = if (draft.isNotBlank()) 1f else 0.82f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "sendScale",
-    )
-    val sendInteraction = remember { MutableInteractionSource() }
-
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -5105,10 +5098,12 @@ private fun MessageComposer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.Bottom,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                    Box(modifier = Modifier.padding(bottom = 4.dp)) {
-                        FilledTonalIconButton(onClick = { attachMenuExpanded = true }) {
+                        FilledTonalIconButton(
+                            onClick = { attachMenuExpanded = true },
+                            modifier = Modifier.size(44.dp),
+                        ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_attach_file),
                                 contentDescription = stringResource(R.string.chat_action_attach),
@@ -5235,7 +5230,6 @@ private fun MessageComposer(
                                 },
                             )
                         }
-                    }
                     Box(modifier = Modifier.weight(1f)) {
                         CompositionLocalProvider(LocalTextToolbar provides textToolbar) {
                         TextField(
@@ -5268,7 +5262,7 @@ private fun MessageComposer(
                                 disabledIndicatorColor = Color.Transparent,
                             ),
                             trailingIcon = {
-                                Spacer(modifier = Modifier.size(40.dp))
+                                Spacer(modifier = Modifier.size(44.dp))
                             },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { onSend() }),
@@ -5277,8 +5271,9 @@ private fun MessageComposer(
                         IconButton(
                             onClick = { togglePicker() },
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 4.dp, bottom = 4.dp),
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 4.dp)
+                                .size(40.dp),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_emoji_emotions),
@@ -5295,38 +5290,18 @@ private fun MessageComposer(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     if (draft.isBlank()) {
-                        FilledIconButton(onClick = onStartRecording) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_mic),
-                                contentDescription = stringResource(R.string.chat_attach_voice),
-                            )
-                        }
+                        ComposerPrimaryAction(
+                            iconRes = R.drawable.ic_mic,
+                            contentDescription = stringResource(R.string.chat_attach_voice),
+                            onClick = onStartRecording,
+                        )
                     } else {
-                        Surface(
-                            modifier = Modifier
-                                .expressivePressScale(sendInteraction)
-                                .scale(sendScale)
-                                .size(40.dp)
-                                .combinedClickable(
-                                    interactionSource = sendInteraction,
-                                    indication = LocalIndication.current,
-                                    onClick = onSend,
-                                    onLongClick = onSchedule,
-                                ),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_send),
-                                    contentDescription = stringResource(R.string.cd_send),
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            }
-                        }
+                        ComposerPrimaryAction(
+                            iconRes = R.drawable.ic_send,
+                            contentDescription = stringResource(R.string.cd_send),
+                            onClick = onSend,
+                            onLongClick = onSchedule,
+                        )
                     }
                     }
                     AnimatedVisibility(
@@ -5352,6 +5327,38 @@ private fun MessageComposer(
                 selection = fieldValue.selection,
                 onFormat = { marker -> applyMarkup(marker) },
                 onQuote = { applyQuoteMarkup() },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ComposerPrimaryAction(
+    iconRes: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        modifier = Modifier
+            .size(44.dp)
+            .expressivePressScale(interactionSource)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onPrimary,
             )
         }
     }

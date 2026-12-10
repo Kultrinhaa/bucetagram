@@ -42,6 +42,20 @@ import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.TdlibService
+import kotlin.random.Random
+
+private enum class HelpSection {
+    Folders,
+    Links,
+}
+
+private object HelpSessionSection {
+    val current: HelpSection = if (Random.nextBoolean()) {
+        HelpSection.Folders
+    } else {
+        HelpSection.Links
+    }
+}
 
 @Composable
 fun HelpScreen(
@@ -67,67 +81,73 @@ fun HelpScreen(
         item {
             HelpHero()
         }
-        item {
-            HelpSectionTitle(stringResource(R.string.help_folders_title))
-        }
-        item {
-            HelpTip(
-                iconRes = R.drawable.ic_folder_custom,
-                title = stringResource(R.string.help_folder_actions_title),
-                description = stringResource(R.string.help_folder_actions_description),
-            )
-        }
-        item {
-            HelpTip(
-                iconRes = R.drawable.ic_visibility_off,
-                title = stringResource(R.string.help_folder_hidden_title),
-                description = stringResource(R.string.help_folder_hidden_description),
-            )
-        }
-        item {
-            HelpTip(
-                iconRes = R.drawable.ic_share,
-                title = stringResource(R.string.help_folder_share_title),
-                description = stringResource(R.string.help_folder_share_description),
-            )
-        }
-        item {
-            HelpSectionTitle(stringResource(R.string.help_links_title))
-        }
-        item {
-            HelpLink(
-                iconRes = R.drawable.ic_help,
-                title = stringResource(R.string.help_telegram_faq),
-                onClick = { openLink("https://telegram.org/faq") },
-            )
-        }
-        item {
-            HelpLink(
-                iconRes = R.drawable.ic_lock,
-                title = stringResource(R.string.help_privacy_policy),
-                onClick = { openLink("https://telegram.org/privacy") },
-            )
-        }
-        item {
-            HelpLink(
-                iconRes = R.drawable.ic_description,
-                title = stringResource(R.string.help_terms),
-                onClick = { openLink("https://telegram.org/tos") },
-            )
-        }
-        item {
-            HelpLink(
-                iconRes = R.drawable.ic_android_logo,
-                title = stringResource(R.string.about_source_code),
-                onClick = { openLink("https://github.com/Kultrinhaa/bucetagram") },
-            )
-        }
-        item {
-            HelpLink(
-                iconRes = R.drawable.ic_error,
-                title = stringResource(R.string.help_report_bug),
-                onClick = { openLink("https://github.com/Kultrinhaa/bucetagram/issues") },
-            )
+        when (HelpSessionSection.current) {
+            HelpSection.Folders -> {
+                item {
+                    HelpSectionTitle(stringResource(R.string.help_folders_title))
+                }
+                item {
+                    HelpTip(
+                        iconRes = R.drawable.ic_folder_custom,
+                        title = stringResource(R.string.help_folder_actions_title),
+                        description = stringResource(R.string.help_folder_actions_description),
+                    )
+                }
+                item {
+                    HelpTip(
+                        iconRes = R.drawable.ic_visibility_off,
+                        title = stringResource(R.string.help_folder_hidden_title),
+                        description = stringResource(R.string.help_folder_hidden_description),
+                    )
+                }
+                item {
+                    HelpTip(
+                        iconRes = R.drawable.ic_share,
+                        title = stringResource(R.string.help_folder_share_title),
+                        description = stringResource(R.string.help_folder_share_description),
+                    )
+                }
+            }
+            HelpSection.Links -> {
+                item {
+                    HelpSectionTitle(stringResource(R.string.help_links_title))
+                }
+                item {
+                    HelpLink(
+                        iconRes = R.drawable.ic_help,
+                        title = stringResource(R.string.help_telegram_faq),
+                        onClick = { openLink("https://telegram.org/faq") },
+                    )
+                }
+                item {
+                    HelpLink(
+                        iconRes = R.drawable.ic_lock,
+                        title = stringResource(R.string.help_privacy_policy),
+                        onClick = { openLink("https://telegram.org/privacy") },
+                    )
+                }
+                item {
+                    HelpLink(
+                        iconRes = R.drawable.ic_description,
+                        title = stringResource(R.string.help_terms),
+                        onClick = { openLink("https://telegram.org/tos") },
+                    )
+                }
+                item {
+                    HelpLink(
+                        iconRes = R.drawable.ic_android_logo,
+                        title = stringResource(R.string.about_source_code),
+                        onClick = { openLink("https://github.com/Kultrinhaa/bucetagram") },
+                    )
+                }
+                item {
+                    HelpLink(
+                        iconRes = R.drawable.ic_error,
+                        title = stringResource(R.string.help_report_bug),
+                        onClick = { openLink("https://github.com/Kultrinhaa/bucetagram/issues") },
+                    )
+                }
+            }
         }
         item {
             Spacer(modifier = Modifier.height(4.dp))

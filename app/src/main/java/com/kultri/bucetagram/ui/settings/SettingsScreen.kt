@@ -50,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -62,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,7 +83,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -603,7 +604,7 @@ private fun SettingsIconBadge(
 ) {
     Surface(
         modifier = Modifier.size(40.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (destructive) {
             MaterialTheme.colorScheme.errorContainer
         } else {
@@ -747,6 +748,7 @@ private fun ProfileValueRow(
     value: String,
     onClick: (() -> Unit)?,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     val trailing: (@Composable () -> Unit)? = if (onClick != null) {
         {
             Icon(
@@ -770,7 +772,14 @@ private fun ProfileValueRow(
         trailingContent = trailing,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = if (onClick != null) {
-            Modifier.clickable(onClick = onClick)
+            Modifier
+                .expressivePressScale(interactionSource)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                )
         } else {
             Modifier
         },
@@ -919,6 +928,7 @@ private fun SessionRow(
         headlineContent = {
             Text(
                 text = session.title,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -979,8 +989,7 @@ private fun DataStorageScreen(
                             storage == null -> stringResource(R.string.data_storage_empty)
                             else -> formatBytes(storage?.sizeBytes ?: 0L)
                         },
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.displaySmallEmphasized,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -1346,7 +1355,7 @@ private fun ChatsSettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(CircleShape)
+                                    .clip(MaterialTheme.shapes.medium)
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1409,7 +1418,7 @@ private fun FolderRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
+                    .clip(MaterialTheme.shapes.medium)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1516,7 +1525,7 @@ private fun FolderEditorScreen(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(CircleShape)
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1735,7 +1744,7 @@ private fun FolderIconOption(
     Box(
         modifier = Modifier
             .size(44.dp)
-            .clip(CircleShape)
+            .clip(MaterialTheme.shapes.medium)
             .background(
                 if (selected) {
                     MaterialTheme.colorScheme.primaryContainer
@@ -1749,7 +1758,7 @@ private fun FolderIconOption(
         if (name.isBlank()) {
             Text(
                 text = "📁",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
             )
         } else {
             ChatFolderIcon(name = name, modifier = Modifier.size(22.dp))
@@ -1761,7 +1770,7 @@ private fun FolderIconOption(
 private fun FolderSectionTitle(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
     )
@@ -1936,10 +1945,10 @@ private fun NotificationsScreen(onBack: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(CircleShape)
                     .background(
-                        if (enabled) MaterialTheme.colorScheme.primaryContainer
+                        color = if (enabled) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialShapes.Cookie9Sided.toShape(),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1956,8 +1965,7 @@ private fun NotificationsScreen(onBack: () -> Unit) {
                 text = stringResource(
                     if (enabled) R.string.notifications_enabled else R.string.notifications_disabled,
                 ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -1979,8 +1987,7 @@ private fun NotificationsScreen(onBack: () -> Unit) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.notifications_background_sync),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -2298,7 +2305,7 @@ private fun CopyFormatScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Text(
@@ -2354,17 +2361,24 @@ private fun CopyFormatOption(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .expressivePressScale(interactionSource)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(titleRes),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLargeEmphasized,
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
@@ -2584,13 +2598,19 @@ private fun ThemeModeCard(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+            .expressivePressScale(interactionSource)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+        shape = MaterialTheme.shapes.large,
         color = if (selected) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
@@ -2609,7 +2629,7 @@ private fun ThemeModeCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(themeModeTitleRes(mode)),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -2644,7 +2664,7 @@ private fun ThemeMiniPreview(
     BucetagramTheme(darkTheme = mode.previewDarkTheme()) {
         Surface(
             modifier = modifier,
-            shape = RoundedCornerShape(14.dp),
+            shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
@@ -2770,7 +2790,7 @@ private fun ThemeMockChat(
     BucetagramTheme(darkTheme = mode.previewDarkTheme()) {
         Surface(
             modifier = modifier,
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.background,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
@@ -2779,13 +2799,13 @@ private fun ThemeMockChat(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
+                            .clip(MaterialTheme.shapes.medium)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = "B",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
@@ -2793,7 +2813,7 @@ private fun ThemeMockChat(
                     Column {
                         Text(
                             text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
                         )
                         Text(
                             text = stringResource(R.string.themes_preview_subtitle),
@@ -2805,7 +2825,7 @@ private fun ThemeMockChat(
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp, 18.dp, 18.dp, 18.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
@@ -2821,7 +2841,7 @@ private fun ThemeMockChat(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp, 6.dp, 18.dp, 18.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.primary,
                     ) {
                         Text(
@@ -2838,7 +2858,7 @@ private fun ThemeMockChat(
                         modifier = Modifier
                             .weight(1f)
                             .height(38.dp),
-                        shape = RoundedCornerShape(19.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Box(
@@ -2930,12 +2950,19 @@ private fun ReplyTextSizeOption(
     onClick: () -> Unit,
 ) {
     val scale = size.scale
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+            .expressivePressScale(interactionSource)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+        shape = MaterialTheme.shapes.large,
         color = if (selected) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
@@ -2946,7 +2973,7 @@ private fun ReplyTextSizeOption(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(replyTextSizeLabelRes(size)),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     modifier = Modifier.weight(1f),
                 )
                 RadioButton(selected = selected, onClick = onClick)
@@ -2954,7 +2981,7 @@ private fun ReplyTextSizeOption(
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
             ) {
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -2991,16 +3018,23 @@ private fun ThemeOption(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .expressivePressScale(interactionSource)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(titleRes),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLargeEmphasized,
             modifier = Modifier.weight(1f),
         )
         RadioButton(selected = selected, onClick = onClick)
@@ -3023,7 +3057,7 @@ private fun LanguageSettingsScreen(onBack: () -> Unit) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
                 text = stringResource(R.string.language_current, locale.getDisplayName(locale)),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -3055,8 +3089,10 @@ private fun AboutScreen(
             Box(
                 modifier = Modifier
                     .size(88.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialShapes.Cookie9Sided.toShape(),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -3069,8 +3105,7 @@ private fun AboutScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.about_app_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
             )
             if (tdlibVersion.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -3121,7 +3156,7 @@ private fun ProfileAvatar(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
@@ -3135,9 +3170,8 @@ private fun ProfileAvatar(
         } else {
             Text(
                 text = profile?.initial ?: "?",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontWeight = FontWeight.SemiBold,
             )
         }
     }

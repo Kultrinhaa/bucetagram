@@ -1815,7 +1815,7 @@ private fun ChatSearchTopBar(
                     .focusRequester(focusRequester),
                 placeholder = { Text(text = stringResource(R.string.chat_search_hint)) },
                 singleLine = true,
-                shape = RoundedCornerShape(28.dp),
+                shape = MaterialTheme.shapes.extraLarge,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -2056,7 +2056,7 @@ private fun SelectionTopBar(
         ) {
             Text(
                 text = stringResource(R.string.chat_selected_count, count),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
             )
         }
@@ -2142,7 +2142,7 @@ private fun ForwardPickerDialog(
                     }
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                         modifier = Modifier.weight(1f),
                     )
                     if (multiSelect) {
@@ -3365,7 +3365,7 @@ private fun PollMessage(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = poll.question,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = contentColor,
         )
         poll.description?.let { description ->
@@ -3463,7 +3463,7 @@ private fun PollOptionRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .then(
                 if (enabled) {
                     Modifier.clickable(onClick = onClick)
@@ -3471,7 +3471,7 @@ private fun PollOptionRow(
                     Modifier
                 },
             ),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (chosen) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
         } else {
@@ -3638,7 +3638,7 @@ private fun ViewOncePlaceholder(
         modifier = Modifier
             .width(220.dp)
             .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         color = contentColor.copy(alpha = 0.10f),
     ) {
         Column(
@@ -5256,7 +5256,7 @@ private fun MessageComposer(
                             placeholder = {
                                 Text(text = stringResource(R.string.chat_input_hint))
                             },
-                            shape = RoundedCornerShape(28.dp),
+                            shape = MaterialTheme.shapes.extraLarge,
                             maxLines = 4,
                             colors = TextFieldDefaults.colors(
                                 focusedContainerColor =
@@ -6035,14 +6035,14 @@ private fun ShareContactDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(MaterialTheme.shapes.medium)
                                     .clickable { onSelect(contact) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Surface(
                                     modifier = Modifier.size(40.dp),
-                                    shape = CircleShape,
+                                    shape = MaterialTheme.shapes.medium,
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -6057,7 +6057,7 @@ private fun ShareContactDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = contact.displayName,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleSmallEmphasized,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

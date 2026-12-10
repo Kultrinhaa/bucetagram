@@ -3,6 +3,7 @@ package com.kultri.bucetagram
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -34,12 +35,17 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) {}
 
+    private var pendingShare by mutableStateOf<SharePayload?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         NotificationCenter.ensureChannels(this)
         requestNotificationPermission()
         handleNotificationIntent(intent)
+        if (savedInstanceState == null) {
+            handleShareIntent(intent)
+        }
         setContent {
             val preferences = remember { AppPreferences(this) }
             var themeMode by remember { mutableStateOf(preferences.themeMode) }
@@ -111,6 +117,8 @@ class MainActivity : ComponentActivity() {
                             preferences.hiddenChatFolderIds = ids
                             hiddenFolderIds = ids
                         },
+                        sharePayload = pendingShare,
+                        onShareConsumed = { pendingShare = null },
                     )
                 }
             }
@@ -136,6 +144,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleNotificationIntent(intent)
+        handleShareIntent(intent)
     }
 
     private fun requestNotificationPermission() {
@@ -155,5 +164,54 @@ class MainActivity : ComponentActivity() {
         }
         intent?.removeExtra(NotificationCenter.EXTRA_CHAT_ID)
         NotificationNavigation.pendingChatId.value = chatId
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null) {
+            return
+        }
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) {
+            return
+        }
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+            ?.toString()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val uris = when (action) {
+            Intent.ACTION_SEND -> listOfNotNull(shareStreamUri(intent))
+            Intent.ACTION_SEND_MULTIPLE -> shareStreamUris(intent)
+            else -> emptyList()
+        }.distinct()
+        if (text == null && uris.isEmpty()) {
+            return
+        }
+        pendingShare = SharePayload(text = text, uris = uris)
+    }
+
+    private fun shareStreamUri(intent: Intent): Uri? {
+        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        if (uri != null) {
+            return uri
+        }
+        return intent.getStringExtra(Intent.EXTRA_STREAM)
+            ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    }
+
+    private fun shareStreamUris(intent: Intent): List<Uri> {
+        val uris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+        }
+        return uris.orEmpty().ifEmpty {
+            listOfNotNull(shareStreamUri(intent))
+        }
     }
 }

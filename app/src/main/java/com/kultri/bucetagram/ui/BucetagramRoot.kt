@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.kultri.bucetagram.data.TdlibService
+import com.kultri.bucetagram.SharePayload
 import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
@@ -39,6 +40,8 @@ fun BucetagramRoot(
     onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
     hiddenFolderIds: Set<Int> = emptySet(),
     onHiddenFolderIdsChange: (Set<Int>) -> Unit = {},
+    sharePayload: SharePayload? = null,
+    onShareConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val service = remember(context) { TdlibService.get(context) }
@@ -107,6 +110,8 @@ fun BucetagramRoot(
                 onRememberChatScrollPositionChange = onRememberChatScrollPositionChange,
                 hiddenFolderIds = hiddenFolderIds,
                 onHiddenFolderIdsChange = onHiddenFolderIdsChange,
+                sharePayload = sharePayload,
+                onShareConsumed = onShareConsumed,
                 externalChatId = pendingChatId,
                 onExternalChatHandled = { NotificationNavigation.pendingChatId.value = null },
             )

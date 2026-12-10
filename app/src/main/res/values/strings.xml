@@ -271,6 +271,16 @@
     <string name="chat_search_media_voice">Voice message</string>
     <string name="chat_search_media_audio">Audio file</string>
     <string name="chat_search_media_file">File</string>
+
+    <!-- Share target -->
+    <string name="share_target_title">Share with</string>
+    <string name="share_target_search_hint">Search chats</string>
+    <string name="share_target_empty">No chats found</string>
+    <string name="share_target_sent">Shared</string>
+    <plurals name="share_target_attachments">
+        <item quantity="one">%1$d attachment</item>
+        <item quantity="other">%1$d attachments</item>
+    </plurals>
     <string name="chat_jump_to_message">Jump to message</string>
     <string name="chat_reply_message">Message</string>
     <string name="chat_quote_title">Quote message</string>

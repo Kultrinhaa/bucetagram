@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.SharePayload
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatFolderSummary
@@ -78,6 +79,7 @@ import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
 import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
 import com.kultri.bucetagram.ui.chats.NewChatFlow
+import com.kultri.bucetagram.ui.chats.ShareTargetDialog
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.help.HelpScreen
 import com.kultri.bucetagram.ui.search.GlobalSearchScreen
@@ -139,6 +141,8 @@ fun BucetagramApp(
     onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
     hiddenFolderIds: Set<Int> = emptySet(),
     onHiddenFolderIdsChange: (Set<Int>) -> Unit = {},
+    sharePayload: SharePayload? = null,
+    onShareConsumed: () -> Unit = {},
     externalChatId: Long? = null,
     onExternalChatHandled: () -> Unit = {},
 ) {
@@ -657,6 +661,35 @@ fun BucetagramApp(
             openChatId = chat.id
         },
     )
+
+    sharePayload?.takeIf { !it.isEmpty }?.let { payload ->
+        ShareTargetDialog(
+            destinations = (chats + archivedChats).distinctBy { it.id },
+            payload = payload,
+            onDismiss = onShareConsumed,
+            onSelect = { destination ->
+                val text = payload.text?.trim()?.takeIf { it.isNotEmpty() }
+                if (payload.uris.isEmpty()) {
+                    if (text != null) {
+                        onSendMessage(destination.id, text, null, null)
+                    }
+                } else {
+                    onSendMedia(
+                        destination.id,
+                        payload.uris,
+                        text,
+                        null,
+                        false,
+                        false,
+                    )
+                }
+                Toast.makeText(context, R.string.share_target_sent, Toast.LENGTH_SHORT).show()
+                openedChat = destination
+                openChatId = destination.id
+                onShareConsumed()
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

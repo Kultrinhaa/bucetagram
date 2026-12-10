@@ -52,6 +52,8 @@
     <string name="help_folder_share_title">Sharing folders</string>
     <string name="help_folder_share_description">Folders can be shared only when they contain included chats.</string>
     <string name="help_links_title">Useful links</string>
+    <string name="help_show_tips">See folder tips</string>
+    <string name="help_show_links">See useful links</string>
     <string name="help_telegram_faq">Telegram FAQ</string>
     <string name="help_privacy_policy">Privacy Policy</string>
     <string name="help_terms">Terms of Service</string>

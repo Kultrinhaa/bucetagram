@@ -4077,6 +4077,7 @@ class TdlibService private constructor(context: Context) {
         )
         is ChatMedia.Audio -> if (this.fileId == fileId) copy(path = path) else this
         is ChatMedia.Document -> if (this.fileId == fileId) copy(path = path) else this
+        is ChatMedia.Expired -> this
     }
 
     private fun clearMessageMediaPaths() {

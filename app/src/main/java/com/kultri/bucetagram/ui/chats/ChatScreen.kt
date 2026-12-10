@@ -1741,6 +1741,8 @@ private fun ChatTopBar(
                     Text(
                         text = when {
                             typingText != null -> typingText
+                            chat.isSavedMessages ->
+                                stringResource(R.string.saved_messages_subtitle)
                             chat.isGroup -> if (chat.memberCount > 0) {
                                 stringResource(R.string.chat_members_count, chat.memberCount)
                             } else {
@@ -2270,7 +2272,13 @@ private fun ChatAvatar(chat: ChatSummary) {
     ) {
         Box(contentAlignment = Alignment.Center) {
             val photoPath = chat.photoPath
-            if (photoPath != null) {
+            if (chat.isSavedMessages) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_bookmark),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            } else if (photoPath != null) {
                 AsyncImage(
                     model = File(photoPath),
                     contentDescription = stringResource(R.string.cd_avatar),

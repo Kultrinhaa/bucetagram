@@ -78,7 +78,6 @@ import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
 import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
 import com.kultri.bucetagram.ui.chats.NewChatFlow
-import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.help.HelpScreen
 import com.kultri.bucetagram.ui.search.GlobalSearchScreen
@@ -466,7 +465,7 @@ fun BucetagramApp(
                         label = "sectionTransition",
                     ) { currentSection ->
                         when (currentSection) {
-                            AppSection.Chats -> ChatsScreen(
+                            AppSection.Chats, AppSection.SavedMessages -> ChatsScreen(
                                 chats = visibleChats,
                                 modifier = Modifier.fillMaxSize(),
                                 folders = visibleFolders,
@@ -632,11 +631,6 @@ fun BucetagramApp(
                                 },
                                 modifier = Modifier.fillMaxSize(),
                                 onLogout = onLogout,
-                            )
-                            AppSection.SavedMessages -> EmptyState(
-                                title = stringResource(R.string.placeholder_coming_soon_title),
-                                description = stringResource(R.string.placeholder_coming_soon_description),
-                                modifier = Modifier.fillMaxSize(),
                             )
                             AppSection.Help -> HelpScreen(
                                 service = service,

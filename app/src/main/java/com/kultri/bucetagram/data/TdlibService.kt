@@ -3563,14 +3563,19 @@ class TdlibService private constructor(context: Context) {
         val userStatus = privateUserId?.let { userStatuses[it] ?: userCache[it]?.status }
         val notificationSettings = chat.notificationSettings
         val muteFor = notificationSettings?.takeIf { !it.useDefaultMuteFor }?.muteFor ?: 0
+        val savedMessages = isSavedMessagesChat(chat)
         return ChatSummary(
             id = chat.id,
-            title = chat.title,
+            title = if (savedMessages) {
+                appContext.getString(R.string.menu_saved_messages)
+            } else {
+                chat.title
+            },
             lastMessage = lastMessage?.let { messagePreview(it.content) }.orEmpty(),
             time = formatTime(lastMessage?.date ?: 0),
             unreadCount = chat.unreadCount,
             isGroup = isGroup,
-            isSavedMessages = isSavedMessagesChat(chat),
+            isSavedMessages = savedMessages,
             memberCount = groupMemberCounts[chat.id] ?: 0,
             lastMessageDate = lastMessage?.date ?: 0,
             online = userStatus is TdApi.UserStatusOnline,
@@ -4007,6 +4012,7 @@ class TdlibService private constructor(context: Context) {
                     photoFileId = summary.photoFileId,
                     photoPath = summary.photoPath,
                     isGroup = summary.isGroup,
+                    isSavedMessages = summary.isSavedMessages,
                 ))
                 )
         }

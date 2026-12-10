@@ -616,7 +616,13 @@ private fun ChatRow(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     val photoPath = chat.photoPath
-                    if (photoPath != null) {
+                    if (chat.isSavedMessages) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_bookmark),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    } else if (photoPath != null) {
                         AsyncImage(
                             model = File(photoPath),
                             contentDescription = stringResource(R.string.cd_avatar),

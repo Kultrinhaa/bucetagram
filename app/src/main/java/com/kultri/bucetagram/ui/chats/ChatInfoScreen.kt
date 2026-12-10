@@ -231,7 +231,8 @@ fun ChatInfoScreen(
                         { onShareContact?.invoke(userId) }
                     },
                     onAddMembersClick = { showAddMembers = true },
-                    canDelete = viewedUserId == null && onDeleteChat != null,
+                    canDelete = viewedUserId == null && onDeleteChat != null &&
+                        !chat.isSavedMessages,
                     onDeleteClick = { showDeleteDialog = true },
                 )
             }
@@ -855,7 +856,14 @@ private fun ProfileHeader(profile: ChatProfile, onPhotoClick: (String) -> Unit =
         ) {
             Box(contentAlignment = Alignment.Center) {
                 val photoPath = profile.photoPath
-                if (profile.isDeleted) {
+                if (profile.isSavedMessages) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_bookmark),
+                        contentDescription = null,
+                        modifier = Modifier.size(52.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else if (profile.isDeleted) {
                     Icon(
                         painter = painterResource(R.drawable.ic_person),
                         contentDescription = null,
@@ -898,11 +906,13 @@ private fun ProfileHeader(profile: ChatProfile, onPhotoClick: (String) -> Unit =
             profile.isGroup -> stringResource(R.string.search_group_label)
             else -> stringResource(R.string.chat_profile_user_type)
         }
-        Text(
-            text = typeLabel,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (!profile.isSavedMessages) {
+            Text(
+                text = typeLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (profile.username.isNullOrBlank() && profile.phoneNumber.isNullOrBlank() &&
             profile.identifier.isNullOrBlank() && profile.isLoading
         ) {

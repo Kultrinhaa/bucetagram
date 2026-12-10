@@ -27,6 +27,7 @@ data class ChatProfile(
     val isGroup: Boolean = false,
     val isChannel: Boolean = false,
     val isDeleted: Boolean = false,
+    val isSavedMessages: Boolean = false,
     val isLoading: Boolean = true,
 ) {
     val initial: String

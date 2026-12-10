@@ -140,6 +140,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -156,6 +157,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -183,6 +185,7 @@ import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
+import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.SavedAnimationItem
 import com.kultri.bucetagram.model.StickerPickerItem
@@ -222,6 +225,7 @@ fun ChatScreen(
     onDelete: (ChatMessage) -> Unit,
     onRetryMessage: (ChatMessage) -> Unit,
     blurMenuBackground: Boolean,
+    replyTextSize: ReplyTextSize = ReplyTextSize.Default,
     hidePhoneNumbers: Boolean = false,
     currentUserName: String = "",
     rememberScrollPosition: Boolean = true,
@@ -235,6 +239,7 @@ fun ChatScreen(
     onOpenUserChat: (Long) -> Unit = {},
     onBack: () -> Unit,
 ) {
+    val replyTextScale = replyTextSize.scale
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
     val messagesById = remember(messages) { messages.associateBy { it.id } }
     val albumPhotos = remember(messages) {
@@ -1071,6 +1076,7 @@ fun ChatScreen(
                             service = service,
                             draft = draft,
                             replyTarget = replyTarget,
+                            replyTextScale = replyTextScale,
                             onDraftChange = { newDraft ->
                                 if (newDraft.isNotBlank()) {
                                     service.sendTyping(chat.id)
@@ -1181,6 +1187,7 @@ fun ChatScreen(
                                     ?.let {
                                         externalReplyPreviews[it to (message.replyToMessageId ?: 0L)]
                                     },
+                                replyTextScale = replyTextScale,
                                 modifier = Modifier.animateItem(),
                                 selectionMode = selectedMessageIds.isNotEmpty(),
                                 selected = message.id in selectedMessageIds,
@@ -2360,6 +2367,7 @@ private fun MessageBubble(
     albumPhotos: List<ChatMedia.Photo> = emptyList(),
     replyTarget: ChatMessage? = null,
     externalReplyPreview: ReplyTarget? = null,
+    replyTextScale: Float = 1f,
     modifier: Modifier = Modifier,
     selectionMode: Boolean,
     selected: Boolean,
@@ -2615,7 +2623,7 @@ private fun MessageBubble(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable(
                                 enabled = jumpMessageId != null ||
                                     (externalReplyChatId != null && externalReplyMessageId != null),
@@ -2633,14 +2641,14 @@ private fun MessageBubble(
                                     )
                                 }
                             },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = contentColor.copy(alpha = 0.10f),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(IntrinsicSize.Min)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -2655,7 +2663,8 @@ private fun MessageBubble(
                                     if (replyQuoteSender != null) {
                                         Text(
                                             text = replyQuoteSender,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelMedium
+                                                .withFontScale(replyTextScale),
                                             color = MaterialTheme.colorScheme.primary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -2676,7 +2685,8 @@ private fun MessageBubble(
                                 }
                                 Text(
                                     text = replyPreview,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium
+                                        .withFontScale(replyTextScale),
                                     color = contentColor.copy(alpha = 0.8f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -4785,6 +4795,11 @@ private fun ChatMessage.canBeForwarded(): Boolean = when (val current = media) {
     else -> true
 }
 
+private fun TextStyle.withFontScale(scale: Float): TextStyle = copy(
+    fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
+    lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
+)
+
 private fun formatFileSize(bytes: Long): String {
     if (bytes <= 0L) {
         return ""
@@ -4867,6 +4882,7 @@ private fun MessageComposer(
     service: TdlibService,
     draft: String,
     replyTarget: ReplyTarget?,
+    replyTextScale: Float = 1f,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onSchedule: () -> Unit,
@@ -5001,13 +5017,14 @@ private fun MessageComposer(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 4.dp, top = 8.dp),
+                            .padding(start = 16.dp, end = 4.dp, top = 10.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.chat_reply_to, visibleReply.senderName),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium
+                                    .withFontScale(replyTextScale),
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -5017,7 +5034,8 @@ private fun MessageComposer(
                                 text = previewQuote
                                     ?.let { formattedAnnotatedString(it, visibleReply.quoteEntities) }
                                     ?: AnnotatedString(visibleReply.text),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium
+                                    .withFontScale(replyTextScale),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

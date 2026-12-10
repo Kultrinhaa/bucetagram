@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.BuildConfig
@@ -104,6 +106,7 @@ import com.kultri.bucetagram.model.CopyStyles
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
+import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.NotificationSyncService
@@ -123,6 +126,7 @@ private enum class SettingsRoute {
     Privacy,
     Customization,
     CopyFormat,
+    ReplyTextSize,
     Themes,
     Language,
     About,
@@ -165,6 +169,8 @@ fun SettingsScreen(
     onHeaderPositionChange: (HeaderPosition) -> Unit,
     blurMenuBackground: Boolean,
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
+    replyTextSize: ReplyTextSize,
+    onReplyTextSizeChange: (ReplyTextSize) -> Unit,
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -338,6 +344,12 @@ fun SettingsScreen(
                 onBack = { openRoute(SettingsRoute.Themes) },
             )
 
+            SettingsRoute.ReplyTextSize -> ReplyTextSizeScreen(
+                replyTextSize = replyTextSize,
+                onReplyTextSizeChange = onReplyTextSizeChange,
+                onBack = { openRoute(SettingsRoute.Themes) },
+            )
+
             SettingsRoute.Themes -> ThemeSettingsScreen(
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
@@ -345,6 +357,8 @@ fun SettingsScreen(
                 onHeaderPositionChange = onHeaderPositionChange,
                 blurMenuBackground = blurMenuBackground,
                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
+                replyTextSize = replyTextSize,
+                onOpenReplyTextSize = { openRoute(SettingsRoute.ReplyTextSize) },
                 onOpenCustomization = { openRoute(SettingsRoute.Customization) },
                 onOpenCopyFormat = { openRoute(SettingsRoute.CopyFormat) },
                 onBack = { openRoute(SettingsRoute.Root) },
@@ -2408,6 +2422,8 @@ private fun ThemeSettingsScreen(
     onHeaderPositionChange: (HeaderPosition) -> Unit,
     blurMenuBackground: Boolean,
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
+    replyTextSize: ReplyTextSize,
+    onOpenReplyTextSize: () -> Unit,
     onOpenCustomization: () -> Unit,
     onOpenCopyFormat: () -> Unit,
     onBack: () -> Unit,
@@ -2526,6 +2542,17 @@ private fun ThemeSettingsScreen(
             }
             item {
                 SettingsRow(
+                    titleRes = R.string.themes_reply_text_size,
+                    iconRes = R.drawable.ic_reply,
+                    trailingText = stringResource(replyTextSizeLabelRes(replyTextSize)),
+                    onClick = onOpenReplyTextSize,
+                )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                SettingsRow(
                     titleRes = R.string.themes_custom_header,
                     iconRes = R.drawable.ic_edit,
                     onClick = onOpenCustomization,
@@ -2541,6 +2568,99 @@ private fun ThemeSettingsScreen(
         }
     }
 }
+
+@Composable
+private fun ReplyTextSizeScreen(
+    replyTextSize: ReplyTextSize,
+    onReplyTextSizeChange: (ReplyTextSize) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.themes_reply_text_size),
+            onBack = onBack,
+        )
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item {
+                Text(
+                    text = stringResource(R.string.themes_reply_text_size_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+            }
+            items(ReplyTextSize.entries) { size ->
+                ReplyTextSizeOption(
+                    size = size,
+                    selected = replyTextSize == size,
+                    onClick = { onReplyTextSizeChange(size) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyTextSizeOption(
+    size: ReplyTextSize,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val scale = size.scale
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(24.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(replyTextSizeLabelRes(size)),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                RadioButton(selected = selected, onClick = onClick)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(
+                        text = "Alice",
+                        style = MaterialTheme.typography.labelMedium.withFontScale(scale),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(R.string.reply_text_size_preview_text),
+                        style = MaterialTheme.typography.bodyMedium.withFontScale(scale),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun replyTextSizeLabelRes(size: ReplyTextSize): Int = when (size) {
+    ReplyTextSize.Small -> R.string.reply_text_size_small
+    ReplyTextSize.Default -> R.string.reply_text_size_default
+    ReplyTextSize.Large -> R.string.reply_text_size_large
+}
+
+private fun TextStyle.withFontScale(scale: Float): TextStyle = copy(
+    fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
+    lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
+)
 
 @Composable
 private fun ThemeOption(

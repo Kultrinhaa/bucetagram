@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
             var customHeaderText by remember { mutableStateOf(preferences.customHeaderText) }
             var headerPosition by remember { mutableStateOf(preferences.headerPosition) }
             var blurMenuBackground by remember { mutableStateOf(preferences.blurMenuBackground) }
+            var replyTextSize by remember { mutableStateOf(preferences.replyTextSize) }
             var hidePhoneNumbers by remember { mutableStateOf(preferences.hidePhoneNumbers) }
             var rememberChatScrollPosition by remember {
                 mutableStateOf(preferences.rememberChatScrollPosition)
@@ -89,6 +90,11 @@ class MainActivity : ComponentActivity() {
                         onBlurMenuBackgroundChange = { enabled ->
                             preferences.blurMenuBackground = enabled
                             blurMenuBackground = enabled
+                        },
+                        replyTextSize = replyTextSize,
+                        onReplyTextSizeChange = { size ->
+                            preferences.replyTextSize = size
+                            replyTextSize = size
                         },
                         hidePhoneNumbers = hidePhoneNumbers,
                         onHidePhoneNumbersChange = { enabled ->

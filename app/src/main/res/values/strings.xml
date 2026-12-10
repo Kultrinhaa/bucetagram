@@ -479,6 +479,12 @@
     <string name="themes_custom_header">Custom header</string>
     <string name="themes_blur_menu">Blur background</string>
     <string name="themes_blur_menu_description">Blur the chat behind the message menu and keep the selected message in focus.</string>
+    <string name="themes_reply_text_size">Reply text size</string>
+    <string name="themes_reply_text_size_description">Choose how large quoted replies appear in messages and in the composer.</string>
+    <string name="reply_text_size_small">Small</string>
+    <string name="reply_text_size_default">Default</string>
+    <string name="reply_text_size_large">Large</string>
+    <string name="reply_text_size_preview_text">This is how a replied message will look.</string>
 
     <!-- Settings: chats -->
     <string name="chats_settings_title">Chats</string>

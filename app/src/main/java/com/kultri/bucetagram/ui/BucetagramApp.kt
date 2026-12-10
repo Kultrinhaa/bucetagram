@@ -72,6 +72,7 @@ import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.MessageHistoryState
+import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
@@ -132,6 +133,8 @@ fun BucetagramApp(
     onHeaderPositionChange: (HeaderPosition) -> Unit = {},
     blurMenuBackground: Boolean = true,
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
+    replyTextSize: ReplyTextSize = ReplyTextSize.Default,
+    onReplyTextSizeChange: (ReplyTextSize) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -299,6 +302,7 @@ fun BucetagramApp(
                 onDelete = onDeleteMessage,
                 onRetryMessage = service::retryMessage,
                 blurMenuBackground = blurMenuBackground,
+                replyTextSize = replyTextSize,
                 hidePhoneNumbers = hidePhoneNumbers,
                 currentUserName = currentUser?.displayName.orEmpty(),
                 rememberScrollPosition = rememberChatScrollPosition,
@@ -604,6 +608,8 @@ fun BucetagramApp(
                                 onHeaderPositionChange = onHeaderPositionChange,
                                 blurMenuBackground = blurMenuBackground,
                                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
+                                replyTextSize = replyTextSize,
+                                onReplyTextSizeChange = onReplyTextSizeChange,
                                 hidePhoneNumbers = hidePhoneNumbers,
                                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                                 rememberChatScrollPosition = rememberChatScrollPosition,

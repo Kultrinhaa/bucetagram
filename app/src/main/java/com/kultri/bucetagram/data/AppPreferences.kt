@@ -5,6 +5,7 @@ import com.kultri.bucetagram.model.CopyFormat
 import com.kultri.bucetagram.model.CopyStyles
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
+import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.ui.theme.ThemeMode
 
 class AppPreferences(context: Context) {
@@ -89,6 +90,17 @@ class AppPreferences(context: Context) {
             preferences.edit().putString(KEY_HEADER_POSITION, value.name).apply()
         }
 
+    var replyTextSize: ReplyTextSize
+        get() = runCatching {
+            ReplyTextSize.valueOf(
+                preferences.getString(KEY_REPLY_TEXT_SIZE, ReplyTextSize.Default.name)
+                    ?: ReplyTextSize.Default.name,
+            )
+        }.getOrDefault(ReplyTextSize.Default)
+        set(value) {
+            preferences.edit().putString(KEY_REPLY_TEXT_SIZE, value.name).apply()
+        }
+
     var copyFormat: CopyFormat
         get() = runCatching {
             CopyFormat.valueOf(
@@ -114,6 +126,7 @@ class AppPreferences(context: Context) {
         const val KEY_HEADER_POSITION = "header_position"
         const val KEY_COPY_FORMAT = "copy_format"
         const val KEY_COPY_TEMPLATE = "copy_template"
+        const val KEY_REPLY_TEXT_SIZE = "reply_text_size"
         const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"
         const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
         const val KEY_LOGGED_IN = "logged_in"

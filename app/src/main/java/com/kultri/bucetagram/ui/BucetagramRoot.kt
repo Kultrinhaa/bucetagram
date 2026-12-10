@@ -14,6 +14,7 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
+import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.notifications.NotificationNavigation
 import com.kultri.bucetagram.ui.onboarding.OnboardingFlow
 import com.kultri.bucetagram.ui.theme.ThemeMode
@@ -30,6 +31,8 @@ fun BucetagramRoot(
     onHeaderPositionChange: (HeaderPosition) -> Unit = {},
     blurMenuBackground: Boolean = true,
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
+    replyTextSize: ReplyTextSize = ReplyTextSize.Default,
+    onReplyTextSizeChange: (ReplyTextSize) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -96,6 +99,8 @@ fun BucetagramRoot(
                 onHeaderPositionChange = onHeaderPositionChange,
                 blurMenuBackground = blurMenuBackground,
                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
+                replyTextSize = replyTextSize,
+                onReplyTextSizeChange = onReplyTextSizeChange,
                 hidePhoneNumbers = hidePhoneNumbers,
                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                 rememberChatScrollPosition = rememberChatScrollPosition,

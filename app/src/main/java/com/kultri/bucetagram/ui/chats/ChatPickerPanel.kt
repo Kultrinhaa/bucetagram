@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +57,7 @@ import com.kultri.bucetagram.model.StickerPackItem
 import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.ui.components.EmptyState
 import java.io.File
+import kotlinx.coroutines.delay
 
 private val pickerPanelHeight = 300.dp
 
@@ -220,6 +223,10 @@ private fun StickerPickerContent(
     var selectedPackId by remember { mutableStateOf<Long?>(null) }
     var stickers by remember { mutableStateOf<List<StickerPickerItem>>(emptyList()) }
     var stickersLoading by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<StickerPickerItem>>(emptyList()) }
+    var searchLoading by remember { mutableStateOf(false) }
+    var searchPerformed by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         service.loadStickerPacks { loaded ->
@@ -240,81 +247,202 @@ private fun StickerPickerContent(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        when {
-            packsLoading -> PickerLoading()
-            packs.isEmpty() -> EmptyState(
-                title = stringResource(R.string.chat_picker_no_stickers_title),
-                description = stringResource(R.string.chat_picker_no_stickers_description),
-            )
-            else -> {
-                val selectedPack = packs.firstOrNull { it.id == selectedPackId }
-                Column(modifier = Modifier.fillMaxSize()) {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listItems(packs, key = { it.id }) { pack ->
-                            StickerPackTab(
-                                service = service,
-                                pack = pack,
-                                selected = pack.id == selectedPackId,
-                                onClick = { selectedPackId = pack.id },
-                            )
-                        }
-                    }
-                    if (selectedPack != null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = selectedPack.title,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = selectedPack.count.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    when {
-                        stickersLoading -> PickerLoading(Modifier.weight(1f))
-                        stickers.isEmpty() -> EmptyState(
-                            title = stringResource(R.string.chat_picker_empty_pack_title),
-                            description = stringResource(
-                                R.string.chat_picker_empty_pack_description,
-                            ),
-                            modifier = Modifier.weight(1f),
+    LaunchedEffect(searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isEmpty()) {
+            searchResults = emptyList()
+            searchLoading = false
+            searchPerformed = false
+            return@LaunchedEffect
+        }
+        searchLoading = true
+        delay(300)
+        service.searchStickers(query) { loaded ->
+            if (searchQuery.trim() == query) {
+                searchResults = loaded
+                searchLoading = false
+                searchPerformed = true
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        StickerSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+        )
+        if (searchQuery.isNotBlank()) {
+            when {
+                searchLoading || !searchPerformed -> PickerLoading(Modifier.weight(1f))
+                searchResults.isEmpty() -> EmptyState(
+                    title = stringResource(R.string.chat_picker_search_empty_title),
+                    description = stringResource(
+                        R.string.chat_picker_search_empty_description,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(82.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    gridItems(searchResults, key = { it.fileId }) { sticker ->
+                        StickerCell(
+                            service = service,
+                            sticker = sticker,
+                            onClick = { onSendSticker(sticker) },
                         )
-                        else -> LazyVerticalGrid(
-                            columns = GridCells.Adaptive(82.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                    }
+                }
+            }
+        } else {
+            when {
+                packsLoading -> PickerLoading(Modifier.weight(1f))
+                packs.isEmpty() -> EmptyState(
+                    title = stringResource(R.string.chat_picker_no_stickers_title),
+                    description = stringResource(R.string.chat_picker_no_stickers_description),
+                    modifier = Modifier.weight(1f),
+                )
+                else -> {
+                    val selectedPack = packs.firstOrNull { it.id == selectedPackId }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            gridItems(stickers, key = { it.fileId }) { sticker ->
-                                StickerCell(
+                            listItems(packs, key = { it.id }) { pack ->
+                                StickerPackTab(
                                     service = service,
-                                    sticker = sticker,
-                                    onClick = { onSendSticker(sticker) },
+                                    pack = pack,
+                                    selected = pack.id == selectedPackId,
+                                    onClick = { selectedPackId = pack.id },
                                 )
+                            }
+                        }
+                        if (selectedPack != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = selectedPack.title,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = selectedPack.count.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        when {
+                            stickersLoading -> PickerLoading(Modifier.weight(1f))
+                            stickers.isEmpty() -> EmptyState(
+                                title = stringResource(R.string.chat_picker_empty_pack_title),
+                                description = stringResource(
+                                    R.string.chat_picker_empty_pack_description,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            else -> LazyVerticalGrid(
+                                columns = GridCells.Adaptive(82.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                gridItems(stickers, key = { it.fileId }) { sticker ->
+                                    StickerCell(
+                                        service = service,
+                                        sticker = sticker,
+                                        onClick = { onSendSticker(sticker) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StickerSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_search),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = MaterialTheme.colorScheme.onSurface,
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 6.dp),
+            decorationBox = { innerTextField ->
+                if (query.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.chat_picker_search_stickers),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                innerTextField()
+            },
+        )
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onQueryChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.chat_picker_search_clear),
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

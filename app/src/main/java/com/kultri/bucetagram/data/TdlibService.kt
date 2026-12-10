@@ -77,6 +77,7 @@ private const val MESSAGE_PAGE_SIZE = 50
 private const val MESSAGE_SEARCH_LIMIT = 100
 private const val RECENT_STICKER_PACK_ID = -1L
 private const val FAVORITE_STICKER_PACK_ID = -2L
+private const val STICKER_SEARCH_LIMIT = 60
 
 private data class PreparedMedia(
     val file: File,
@@ -1699,6 +1700,32 @@ class TdlibService private constructor(context: Context) {
                 val items = set.stickers.orEmpty().mapNotNull(::toStickerPickerItem)
                 stickerPackItemsCache[packId] = items
                 mainHandler.post { onResult(items) }
+            }
+        }
+    }
+
+    fun searchStickers(
+        query: String,
+        onResult: (List<StickerPickerItem>) -> Unit,
+    ) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            mainHandler.post { onResult(emptyList()) }
+            return
+        }
+        scope.launch {
+            val request = TdApi.GetStickers(
+                TdApi.StickerTypeRegular(),
+                trimmed,
+                STICKER_SEARCH_LIMIT,
+                0L,
+            )
+            send(
+                request,
+                onError = { mainHandler.post { onResult(emptyList()) } },
+            ) { result ->
+                val stickers = result.stickers.orEmpty().mapNotNull(::toStickerPickerItem)
+                mainHandler.post { onResult(stickers) }
             }
         }
     }

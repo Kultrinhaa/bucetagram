@@ -173,6 +173,10 @@
     <string name="chat_picker_empty_pack_description">This pack does not contain any stickers.</string>
     <string name="chat_picker_no_gifs_title">No saved GIFs</string>
     <string name="chat_picker_no_gifs_description">Save a GIF from a received message to reuse it here.</string>
+    <string name="chat_picker_search_stickers">Search stickers</string>
+    <string name="chat_picker_search_clear">Clear sticker search</string>
+    <string name="chat_picker_search_empty_title">No stickers found</string>
+    <string name="chat_picker_search_empty_description">Try a different emoji or keyword.</string>
     <string name="chat_action_save_gif">Save to GIFs</string>
     <string name="chat_picker_gif_saved">GIF saved</string>
     <string name="chat_picker_gif_save_failed">Could not save GIF</string>

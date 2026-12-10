@@ -147,6 +147,8 @@ fun ChatInfoScreen(
     }
     BackHandler { goBack() }
 
+    val motionScheme = MaterialTheme.motionScheme
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -178,8 +180,8 @@ fun ChatInfoScreen(
             targetState = profileKey,
             transitionSpec = {
                 val forward = targetState < initialState
-                val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-                val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                val slideSpec = motionScheme.defaultSpatialSpec<IntOffset>()
+                val fadeSpec = motionScheme.fastEffectsSpec<Float>()
                 if (forward) {
                     (slideInHorizontally(animationSpec = slideSpec) { it / 3 } +
                         fadeIn(animationSpec = fadeSpec)) togetherWith

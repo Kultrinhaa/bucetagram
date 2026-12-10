@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
         NotificationNavigation.pendingChatId.value = chatId
     }
 
+    @Suppress("DEPRECATION")
     private fun handleShareIntent(intent: Intent?) {
         if (intent == null) {
             return
@@ -174,44 +175,28 @@ class MainActivity : ComponentActivity() {
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) {
             return
         }
-        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
-            ?.toString()
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-        val uris = when (action) {
-            Intent.ACTION_SEND -> listOfNotNull(shareStreamUri(intent))
-            Intent.ACTION_SEND_MULTIPLE -> shareStreamUris(intent)
+        val extras = intent.extras
+        val rawText = extras?.get(Intent.EXTRA_TEXT)
+        val text = when (rawText) {
+            is CharSequence -> rawText.toString()
+            is Array<*> -> rawText
+                .filterIsInstance<CharSequence>()
+                .joinToString("\n") { it.toString() }
+            else -> null
+        }?.trim()?.takeIf { it.isNotEmpty() }
+        val rawStream = extras?.get(Intent.EXTRA_STREAM)
+        val uris = when (rawStream) {
+            is Uri -> listOf(rawStream)
+            is String -> listOfNotNull(
+                runCatching { Uri.parse(rawStream) }.getOrNull(),
+            )
+            is Iterable<*> -> rawStream.filterIsInstance<Uri>()
+            is Array<*> -> rawStream.filterIsInstance<Uri>()
             else -> emptyList()
         }.distinct()
         if (text == null && uris.isEmpty()) {
             return
         }
         pendingShare = SharePayload(text = text, uris = uris)
-    }
-
-    private fun shareStreamUri(intent: Intent): Uri? {
-        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(Intent.EXTRA_STREAM)
-        }
-        if (uri != null) {
-            return uri
-        }
-        return intent.getStringExtra(Intent.EXTRA_STREAM)
-            ?.let { runCatching { Uri.parse(it) }.getOrNull() }
-    }
-
-    private fun shareStreamUris(intent: Intent): List<Uri> {
-        val uris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
-        }
-        return uris.orEmpty().ifEmpty {
-            listOfNotNull(shareStreamUri(intent))
-        }
     }
 }

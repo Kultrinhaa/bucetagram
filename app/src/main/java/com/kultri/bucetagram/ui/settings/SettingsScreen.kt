@@ -525,28 +525,7 @@ private fun SettingsRow(
             )
         },
         leadingContent = {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = if (destructive) {
-                    MaterialTheme.colorScheme.errorContainer
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer
-                },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = if (destructive) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        },
-                    )
-                }
-            }
+            SettingsIconBadge(iconRes = iconRes, destructive = destructive)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -570,6 +549,35 @@ private fun SettingsRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),
     )
+}
+
+@Composable
+private fun SettingsIconBadge(
+    iconRes: Int,
+    destructive: Boolean = false,
+) {
+    Surface(
+        modifier = Modifier.size(40.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = if (destructive) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = if (destructive) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -2002,11 +2010,7 @@ private fun PrivacyScreen(
                         Text(text = stringResource(R.string.privacy_hide_phone_numbers_description))
                     },
                     leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lock),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        SettingsIconBadge(iconRes = R.drawable.ic_lock)
                     },
                     trailingContent = {
                         Switch(
@@ -2038,11 +2042,7 @@ private fun PrivacyScreen(
                         null
                     },
                     leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_block),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        SettingsIconBadge(iconRes = R.drawable.ic_block)
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable {
@@ -2067,11 +2067,7 @@ private fun PrivacyScreen(
                         )
                     },
                     leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lock),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        SettingsIconBadge(iconRes = R.drawable.ic_lock)
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )

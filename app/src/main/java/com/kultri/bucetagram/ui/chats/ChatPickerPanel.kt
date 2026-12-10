@@ -305,7 +305,7 @@ private fun StickerPickerContent(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            gridItems(stickers, key = { it.id }) { sticker ->
+                            gridItems(stickers, key = { it.fileId }) { sticker ->
                                 StickerCell(
                                     service = service,
                                     sticker = sticker,

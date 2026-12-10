@@ -90,7 +90,10 @@ internal fun ComposerSelectionToolbar(
     onQuote: () -> Unit,
 ) {
     val menu = toolbar.menu ?: return
-    val hasSelection = !selection.collapsed
+    var formatsExpanded by remember { mutableStateOf(false) }
+    val hasSelection = !selection.collapsed ||
+        menu.onCutRequested != null ||
+        menu.onCopyRequested != null
     val margin = with(LocalDensity.current) { 8.dp.roundToPx() }
     val positionProvider = remember(menu.anchor, margin) {
         SelectionToolbarPositionProvider(menu.anchor, margin)
@@ -145,8 +148,26 @@ internal fun ComposerSelectionToolbar(
                             onClick = onSelectAll,
                         )
                     }
+                    if (hasSelection) {
+                        IconButton(
+                            onClick = { formatsExpanded = !formatsExpanded },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (formatsExpanded) {
+                                        R.drawable.ic_close
+                                    } else {
+                                        R.drawable.ic_more_vert
+                                    },
+                                ),
+                                contentDescription = stringResource(R.string.chat_format_tools),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
-                if (hasSelection) {
+                if (formatsExpanded && hasSelection) {
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                     Row(
                         horizontalArrangement = Arrangement.Center,

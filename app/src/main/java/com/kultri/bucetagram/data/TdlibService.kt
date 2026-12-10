@@ -1233,6 +1233,19 @@ class TdlibService private constructor(context: Context) {
         if (uris.isEmpty()) {
             return
         }
+        if (viewOnce && uris.size > 1) {
+            uris.forEachIndexed { index, uri ->
+                sendMedia(
+                    chatId = chatId,
+                    uri = uri,
+                    caption = if (index == 0) caption else null,
+                    reply = if (index == 0) reply else null,
+                    viewOnce = true,
+                    spoiler = spoiler,
+                )
+            }
+            return
+        }
         if (uris.size == 1 || viewOnce) {
             sendMedia(chatId, uris.first(), caption, reply, viewOnce, spoiler)
             return

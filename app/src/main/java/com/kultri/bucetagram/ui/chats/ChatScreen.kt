@@ -26,8 +26,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -74,6 +76,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -193,6 +196,7 @@ import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.ui.components.EmptyState
+import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -1630,18 +1634,24 @@ private fun PinnedMessageBar(
     onJump: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(18.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .expressivePressScale(interactionSource),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .clickable(onClick = onJump)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onJump,
+                )
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1693,6 +1703,7 @@ private fun ChatTopBar(
     onOpenScheduled: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     TopAppBar(
         modifier = modifier,
         colors = TopAppBarDefaults.topAppBarColors(
@@ -1700,7 +1711,7 @@ private fun ChatTopBar(
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
         navigationIcon = {
-            IconButton(onClick = onBack) {
+            FilledTonalIconButton(onClick = onBack) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_back),
                     contentDescription = stringResource(R.string.cd_back),
@@ -1709,7 +1720,13 @@ private fun ChatTopBar(
         },
         title = {
             Row(
-                modifier = Modifier.clickable(onClick = onOpenProfile),
+                modifier = Modifier
+                    .expressivePressScale(interactionSource)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        onClick = onOpenProfile,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ChatAvatar(chat = chat)
@@ -1717,7 +1734,7 @@ private fun ChatTopBar(
                 Column {
                     Text(
                         text = chat.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1734,7 +1751,7 @@ private fun ChatTopBar(
                                 else R.string.chats_last_seen_recently,
                             )
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1782,7 +1799,7 @@ private fun ChatSearchTopBar(
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
         navigationIcon = {
-            IconButton(onClick = onClose) {
+            FilledTonalIconButton(onClick = onClose) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_back),
                     contentDescription = stringResource(R.string.cd_back),
@@ -1845,6 +1862,7 @@ private fun ChatSearchResults(
             title = stringResource(R.string.chat_search_no_results),
             description = stringResource(R.string.chat_search_no_results_description),
             modifier = modifier,
+            iconRes = R.drawable.ic_search,
         )
         else -> LazyColumn(
             modifier = modifier,
@@ -1884,22 +1902,28 @@ private fun ChatSearchResultRow(
 ) {
     val sender = if (message.outgoing) youLabel else message.senderName ?: chat.title
     val highlightColor = MaterialTheme.colorScheme.primary
+    val interactionSource = remember { MutableInteractionSource() }
     val snippet = remember(message.text, query, highlightColor, message.textEntities) {
         highlightSearchQuery(message.text, query, highlightColor, message.textEntities)
     }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+            .expressivePressScale(interactionSource)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = sender,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2237,7 +2261,7 @@ private fun ForwardPickerDialog(
 private fun ChatAvatar(chat: ChatSummary) {
     Surface(
         modifier = Modifier.size(40.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.small,
         color = if (chat.isGroup) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
@@ -2567,10 +2591,10 @@ private fun MessageBubble(
             ) {
             Surface(
                 shape = RoundedCornerShape(
-                    topStart = 24.dp,
-                    topEnd = 24.dp,
-                    bottomStart = if (outgoing) 24.dp else 6.dp,
-                    bottomEnd = if (outgoing) 6.dp else 24.dp,
+                    topStart = 26.dp,
+                    topEnd = 26.dp,
+                    bottomStart = if (outgoing) 26.dp else 8.dp,
+                    bottomEnd = if (outgoing) 8.dp else 26.dp,
                 ),
                 color = containerColor,
                 border = when {
@@ -2862,7 +2886,7 @@ private fun MessageBubble(
                 onDismissRequest = { onMenuExpandedChange(false) },
                 modifier = Modifier.widthIn(min = 280.dp),
                 offset = DpOffset(x = 0.dp, y = 16.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.medium,
             ) {
                 Row(
                     modifier = Modifier
@@ -4992,16 +5016,14 @@ private fun MessageComposer(
     val visibleReply = replyTarget ?: lastReplyTarget
     val sendScale by animateFloatAsState(
         targetValue = if (draft.isNotBlank()) 1f else 0.82f,
-        animationSpec = spring(
-            dampingRatio = 0.65f,
-            stiffness = Spring.StiffnessMedium,
-        ),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "sendScale",
     )
+    val sendInteraction = remember { MutableInteractionSource() }
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -5017,38 +5039,55 @@ private fun MessageComposer(
                 ) + fadeOut(animationSpec = tween(durationMillis = 120)),
             ) {
                 if (visibleReply != null) {
-                    Row(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 4.dp, top = 10.dp),
-                        verticalAlignment = Alignment.Top,
+                            .padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.chat_reply_to, visibleReply.senderName),
-                                style = MaterialTheme.typography.labelMedium
-                                    .withFontScale(replyTextScale),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val previewQuote = visibleReply.quoteText?.takeIf { it.isNotBlank() }
-                            Text(
-                                text = previewQuote
-                                    ?.let { formattedAnnotatedString(it, visibleReply.quoteEntities) }
-                                    ?: AnnotatedString(visibleReply.text),
-                                style = MaterialTheme.typography.bodyMedium
-                                    .withFontScale(replyTextScale),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(onClick = onCancelReply) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = stringResource(R.string.cd_close),
-                            )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.chat_reply_to,
+                                        visibleReply.senderName,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium
+                                        .withFontScale(replyTextScale),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val previewQuote = visibleReply.quoteText
+                                    ?.takeIf { it.isNotBlank() }
+                                Text(
+                                    text = previewQuote
+                                        ?.let {
+                                            formattedAnnotatedString(
+                                                it,
+                                                visibleReply.quoteEntities,
+                                            )
+                                        }
+                                        ?: AnnotatedString(visibleReply.text),
+                                    style = MaterialTheme.typography.bodyMedium
+                                        .withFontScale(replyTextScale),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = onCancelReply) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close),
+                                    contentDescription = stringResource(R.string.cd_close),
+                                )
+                            }
                         }
                     }
                 }
@@ -5069,7 +5108,7 @@ private fun MessageComposer(
                         verticalAlignment = Alignment.Bottom,
                     ) {
                     Box(modifier = Modifier.padding(bottom = 4.dp)) {
-                        IconButton(onClick = { attachMenuExpanded = true }) {
+                        FilledTonalIconButton(onClick = { attachMenuExpanded = true }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_attach_file),
                                 contentDescription = stringResource(R.string.chat_action_attach),
@@ -5265,9 +5304,12 @@ private fun MessageComposer(
                     } else {
                         Surface(
                             modifier = Modifier
+                                .expressivePressScale(sendInteraction)
                                 .scale(sendScale)
                                 .size(40.dp)
                                 .combinedClickable(
+                                    interactionSource = sendInteraction,
+                                    indication = LocalIndication.current,
                                     onClick = onSend,
                                     onLongClick = onSchedule,
                                 ),

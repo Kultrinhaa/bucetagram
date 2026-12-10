@@ -473,6 +473,16 @@
     <string name="themes_system">System default</string>
     <string name="themes_light">Light</string>
     <string name="themes_dark">Dark</string>
+    <string name="themes_system_description">Follows your device light or dark appearance.</string>
+    <string name="themes_light_description">Always uses the light color palette.</string>
+    <string name="themes_dark_description">Always uses the dark color palette.</string>
+    <string name="themes_preview_title">Preview</string>
+    <string name="themes_preview_subtitle">Theme preview</string>
+    <string name="themes_preview_incoming">This is how a message will look.</string>
+    <string name="themes_preview_outgoing">Looking good!</string>
+    <string name="themes_preview_hint">This is only a preview. Apply the theme to use it across the app.</string>
+    <string name="themes_apply">Apply theme</string>
+    <string name="themes_applied">Applied</string>
     <string name="themes_style">Interface style</string>
     <string name="themes_style_m3_expressive" translatable="false">Material 3 Expressive</string>
     <string name="themes_description">Choose how the app looks. System default follows your device appearance.</string>

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -14,9 +15,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,6 +113,7 @@ import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.ui.components.ChatFolderIcon
+import com.kultri.bucetagram.ui.theme.BucetagramTheme
 import com.kultri.bucetagram.ui.theme.ThemeMode
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -128,6 +131,7 @@ private enum class SettingsRoute {
     CopyFormat,
     ReplyTextSize,
     Themes,
+    ThemePreview,
     Language,
     About,
 }
@@ -198,6 +202,8 @@ fun SettingsScreen(
 
     var routeName by rememberSaveable { mutableStateOf(SettingsRoute.Root.name) }
     val route = SettingsRoute.valueOf(routeName)
+    var themePreviewModeName by rememberSaveable { mutableStateOf(ThemeMode.System.name) }
+    val themePreviewMode = ThemeMode.valueOf(themePreviewModeName)
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val feedback = error ?: message
@@ -352,16 +358,26 @@ fun SettingsScreen(
 
             SettingsRoute.Themes -> ThemeSettingsScreen(
                 themeMode = themeMode,
-                onThemeModeChange = onThemeModeChange,
                 headerPosition = headerPosition,
                 onHeaderPositionChange = onHeaderPositionChange,
                 blurMenuBackground = blurMenuBackground,
                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                 replyTextSize = replyTextSize,
+                onOpenThemePreview = { mode ->
+                    themePreviewModeName = mode.name
+                    openRoute(SettingsRoute.ThemePreview)
+                },
                 onOpenReplyTextSize = { openRoute(SettingsRoute.ReplyTextSize) },
                 onOpenCustomization = { openRoute(SettingsRoute.Customization) },
                 onOpenCopyFormat = { openRoute(SettingsRoute.CopyFormat) },
                 onBack = { openRoute(SettingsRoute.Root) },
+            )
+
+            SettingsRoute.ThemePreview -> ThemePreviewScreen(
+                mode = themePreviewMode,
+                applied = themeMode == themePreviewMode,
+                onApply = { onThemeModeChange(themePreviewMode) },
+                onBack = { openRoute(SettingsRoute.Themes) },
             )
 
             SettingsRoute.Language -> LanguageSettingsScreen(
@@ -2417,12 +2433,12 @@ private fun copyFormatSampleMessages(
 @Composable
 private fun ThemeSettingsScreen(
     themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
     headerPosition: HeaderPosition,
     onHeaderPositionChange: (HeaderPosition) -> Unit,
     blurMenuBackground: Boolean,
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
     replyTextSize: ReplyTextSize,
+    onOpenThemePreview: (ThemeMode) -> Unit,
     onOpenReplyTextSize: () -> Unit,
     onOpenCustomization: () -> Unit,
     onOpenCopyFormat: () -> Unit,
@@ -2442,32 +2458,12 @@ private fun ThemeSettingsScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                 )
             }
-            item {
-                val options = listOf(
-                    ThemeMode.System to R.string.themes_system,
-                    ThemeMode.Light to R.string.themes_light,
-                    ThemeMode.Dark to R.string.themes_dark,
+            items(ThemeMode.entries) { mode ->
+                ThemeModeCard(
+                    mode = mode,
+                    selected = themeMode == mode,
+                    onClick = { onOpenThemePreview(mode) },
                 )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                ) {
-                    options.forEachIndexed { index, (mode, titleRes) ->
-                        SegmentedButton(
-                            selected = themeMode == mode,
-                            onClick = { onThemeModeChange(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                            label = {
-                                Text(
-                                    text = stringResource(titleRes),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                        )
-                    }
-                }
             }
             item {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -2567,6 +2563,320 @@ private fun ThemeSettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ThemeModeCard(
+    mode: ThemeMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(24.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemeMiniPreview(
+                mode = mode,
+                modifier = Modifier.size(width = 96.dp, height = 64.dp),
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(themeModeTitleRes(mode)),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(themeModeDescriptionRes(mode)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                painter = painterResource(
+                    if (selected) R.drawable.ic_check else R.drawable.ic_chevron_right,
+                ),
+                contentDescription = null,
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeMiniPreview(
+    mode: ThemeMode,
+    modifier: Modifier = Modifier,
+) {
+    BucetagramTheme(darkTheme = mode.previewDarkTheme()) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(7.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)),
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(54.dp)
+                            .height(9.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(42.dp)
+                                .height(9.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePreviewScreen(
+    mode: ThemeMode,
+    applied: Boolean,
+    onApply: () -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(themeModeTitleRes(mode)),
+            onBack = onBack,
+        )
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item {
+                Text(
+                    text = stringResource(themeModeDescriptionRes(mode)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.themes_preview_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+            item {
+                ThemeMockChat(
+                    mode = mode,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                )
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.themes_preview_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Button(
+            onClick = onApply,
+            enabled = !applied,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    if (applied) R.string.themes_applied else R.string.themes_apply,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeMockChat(
+    mode: ThemeMode,
+    modifier: Modifier = Modifier,
+) {
+    BucetagramTheme(darkTheme = mode.previewDarkTheme()) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "B",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = stringResource(R.string.themes_preview_subtitle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp, 18.dp, 18.dp, 18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.themes_preview_incoming),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp, 6.dp, 18.dp, 18.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.themes_preview_outgoing),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp),
+                        shape = RoundedCornerShape(19.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_input_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_send),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeMode.previewDarkTheme(): Boolean = when (this) {
+    ThemeMode.System -> isSystemInDarkTheme()
+    ThemeMode.Light -> false
+    ThemeMode.Dark -> true
+}
+
+private fun themeModeTitleRes(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.System -> R.string.themes_system
+    ThemeMode.Light -> R.string.themes_light
+    ThemeMode.Dark -> R.string.themes_dark
+}
+
+private fun themeModeDescriptionRes(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.System -> R.string.themes_system_description
+    ThemeMode.Light -> R.string.themes_light_description
+    ThemeMode.Dark -> R.string.themes_dark_description
 }
 
 @Composable

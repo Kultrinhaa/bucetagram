@@ -31,9 +31,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -340,7 +340,7 @@ fun BucetagramApp(
                 gesturesEnabled = true,
                 drawerContent = {
                     ModalDrawerSheet(
-                        drawerShape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+                        drawerShape = RoundedCornerShape(topEnd = 38.dp, bottomEnd = 38.dp),
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         DrawerHeader(profile = currentUser)
@@ -379,7 +379,15 @@ fun BucetagramApp(
                                     scope.launch { drawerState.close() }
                                 },
                                 icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                colors = NavigationDrawerItemDefaults.colors(
+                                    selectedContainerColor =
+                                        MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedIconColor =
+                                        MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedTextColor =
+                                        MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
                                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                             )
                         }
@@ -418,7 +426,7 @@ fun BucetagramApp(
                         if (section == AppSection.Chats) {
                             ExtendedFloatingActionButton(
                                 onClick = { showNewChat = true },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(28.dp),
                                 icon = {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_add),
@@ -703,36 +711,28 @@ private fun BucetagramTopBar(
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
         title = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                if (primaryTitle != null) {
-                    Text(
-                        text = primaryTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = sectionTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    Text(
-                        text = sectionTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Text(
+                text = primaryTitle ?: sectionTitle,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        subtitle = if (primaryTitle != null) {
+            {
+                Text(
+                    text = sectionTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        } else {
+            null
         },
         navigationIcon = {
-            IconButton(onClick = onOpenDrawer) {
+            FilledTonalIconButton(onClick = onOpenDrawer) {
                 Icon(
                     painter = painterResource(R.drawable.ic_menu),
                     contentDescription = stringResource(R.string.cd_menu),

@@ -36,34 +36,34 @@ object Material3StylePack : StylePack {
     @Composable
     override fun typography(): Typography = Typography(
         displaySmall = TextStyle(
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 36.sp,
-            lineHeight = 44.sp,
+            fontWeight = FontWeight.Bold,
+            fontSize = 40.sp,
+            lineHeight = 48.sp,
         ),
         headlineMedium = TextStyle(
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
+            fontSize = 32.sp,
+            lineHeight = 40.sp,
+        ),
+        headlineSmall = TextStyle(
+            fontWeight = FontWeight.Bold,
             fontSize = 28.sp,
             lineHeight = 36.sp,
         ),
-        headlineSmall = TextStyle(
-            fontWeight = FontWeight.SemiBold,
+        titleLarge = TextStyle(
+            fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
             lineHeight = 32.sp,
         ),
-        titleLarge = TextStyle(
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 22.sp,
-            lineHeight = 28.sp,
-        ),
         titleMedium = TextStyle(
             fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
+            fontSize = 17.sp,
+            lineHeight = 24.sp,
             letterSpacing = 0.1.sp,
         ),
         titleSmall = TextStyle(
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
             lineHeight = 20.sp,
         ),
         bodyLarge = TextStyle(
@@ -79,19 +79,19 @@ object Material3StylePack : StylePack {
             lineHeight = 16.sp,
         ),
         labelLarge = TextStyle(
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
             lineHeight = 20.sp,
             letterSpacing = 0.1.sp,
         ),
         labelMedium = TextStyle(
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             letterSpacing = 0.3.sp,
         ),
         labelSmall = TextStyle(
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
             lineHeight = 16.sp,
             letterSpacing = 0.3.sp,
@@ -100,11 +100,11 @@ object Material3StylePack : StylePack {
 
     @Composable
     override fun shapes(): Shapes = Shapes(
-        extraSmall = RoundedCornerShape(10.dp),
-        small = RoundedCornerShape(14.dp),
-        medium = RoundedCornerShape(20.dp),
-        large = RoundedCornerShape(28.dp),
-        extraLarge = RoundedCornerShape(36.dp),
+        extraSmall = RoundedCornerShape(12.dp),
+        small = RoundedCornerShape(16.dp),
+        medium = RoundedCornerShape(22.dp),
+        large = RoundedCornerShape(30.dp),
+        extraLarge = RoundedCornerShape(38.dp),
     )
 }
 

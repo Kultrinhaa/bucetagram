@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.ui.chats
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -52,7 +53,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -325,6 +325,24 @@ private fun FolderChipRow(
             val folder = chip.folder
             val selected = chip.id == selectedFolderId
             val interactionSource = remember { MutableInteractionSource() }
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "folderChipContainer",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "folderChipContent",
+            )
             Surface(
                 modifier = Modifier
                     .expressivePressScale(interactionSource)
@@ -341,16 +359,8 @@ private fun FolderChipRow(
                         },
                     ),
                 shape = RoundedCornerShape(50),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = containerColor,
+                contentColor = contentColor,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -568,7 +578,7 @@ private fun ChatRow(
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .expressivePressScale(interactionSource)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(MaterialTheme.shapes.large)
                 .background(rowColor)
                 .combinedClickable(
                     interactionSource = interactionSource,
@@ -584,7 +594,7 @@ private fun ChatRow(
         ) {
             Surface(
                 modifier = Modifier.size(52.dp),
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = if (chat.isGroup) {
                     MaterialTheme.colorScheme.secondaryContainer
                 } else {
@@ -622,8 +632,11 @@ private fun ChatRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = chat.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                        style = if (highlighted) {
+                            MaterialTheme.typography.titleMediumEmphasized
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -714,7 +727,7 @@ private fun ChatRow(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
             modifier = Modifier.widthIn(min = 240.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = MaterialTheme.shapes.medium,
         ) {
             DropdownMenuItem(
                 text = {

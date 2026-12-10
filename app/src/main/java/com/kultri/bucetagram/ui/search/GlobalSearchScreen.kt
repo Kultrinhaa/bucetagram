@@ -137,6 +137,7 @@ fun GlobalSearchScreen(
                 title = stringResource(R.string.search_empty_title),
                 description = stringResource(R.string.search_empty_description),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                iconRes = R.drawable.ic_search,
             )
             state.isLoading && !hasResults -> Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -148,6 +149,7 @@ fun GlobalSearchScreen(
                 title = stringResource(R.string.search_no_results),
                 description = stringResource(R.string.search_no_results_description),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                iconRes = R.drawable.ic_search,
             )
             else -> LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),

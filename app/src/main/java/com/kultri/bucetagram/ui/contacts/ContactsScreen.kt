@@ -148,6 +148,7 @@ fun ContactsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     actionLabel = stringResource(R.string.action_retry),
                     onAction = { service.loadContacts(force = true) },
+                    iconRes = R.drawable.ic_error,
                 )
             }
             filtered.isEmpty() -> {
@@ -158,12 +159,14 @@ fun ContactsScreen(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         actionLabel = searchActionLabel,
                         onAction = onOpenSearch,
+                        iconRes = R.drawable.ic_contacts,
                     )
                 } else {
                     EmptyState(
                         title = stringResource(R.string.contacts_no_results_title),
                         description = stringResource(R.string.contacts_no_results_description),
                         modifier = Modifier.weight(1f).fillMaxWidth(),
+                        iconRes = R.drawable.ic_search,
                     )
                 }
             }

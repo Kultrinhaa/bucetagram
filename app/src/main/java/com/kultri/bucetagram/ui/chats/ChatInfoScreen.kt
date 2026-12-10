@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -311,7 +310,7 @@ fun ChatInfoScreen(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        LoadingIndicator(modifier = Modifier.size(24.dp))
                     }
                     inviteLink == null -> Text(
                         text = stringResource(R.string.chat_invite_link_unavailable),
@@ -407,7 +406,7 @@ fun ChatInfoScreen(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        LoadingIndicator(modifier = Modifier.size(24.dp))
                     }
                     candidates.isEmpty() -> Text(
                         text = stringResource(R.string.chat_add_members_empty),
@@ -803,7 +802,7 @@ private fun ProfileContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (profile.isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            LoadingIndicator(modifier = Modifier.size(24.dp))
                         } else {
                             Text(
                                 text = stringResource(R.string.chat_profile_members_hidden),
@@ -908,7 +907,7 @@ private fun ProfileHeader(profile: ChatProfile, onPhotoClick: (String) -> Unit =
             profile.identifier.isNullOrBlank() && profile.isLoading
         ) {
             Spacer(modifier = Modifier.size(12.dp))
-            CircularProgressIndicator(modifier = Modifier.size(20.dp))
+            LoadingIndicator(modifier = Modifier.size(20.dp))
         }
     }
 }

@@ -69,7 +69,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -3765,10 +3764,9 @@ private fun PhotoMessage(
                     color = contentColor.copy(alpha = 0.10f),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
+                        LoadingIndicator(
                             modifier = Modifier.size(28.dp),
                             color = contentColor.copy(alpha = 0.7f),
-                            strokeWidth = 2.dp,
                         )
                     }
                 }
@@ -4743,10 +4741,9 @@ private fun DocumentMessage(
             }
         }
         if (path == null) {
-            CircularProgressIndicator(
+            LoadingIndicator(
                 modifier = Modifier.size(18.dp),
                 color = contentColor.copy(alpha = 0.7f),
-                strokeWidth = 2.dp,
             )
         }
     }
@@ -4764,10 +4761,9 @@ private fun MediaLoading(contentColor: Color) {
         color = contentColor.copy(alpha = 0.10f),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(
+            LoadingIndicator(
                 modifier = Modifier.size(28.dp),
                 color = contentColor.copy(alpha = 0.7f),
-                strokeWidth = 2.dp,
             )
         }
     }

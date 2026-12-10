@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -60,7 +59,7 @@ fun CountryPickerSheet(
         ) {
             Text(
                 text = stringResource(R.string.login_country_title),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLargeEmphasized,
             )
             Spacer(modifier = Modifier.height(16.dp))
             OutlinedTextField(
@@ -68,7 +67,7 @@ fun CountryPickerSheet(
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 placeholder = { Text(text = stringResource(R.string.login_country_search_hint)) },
             )
             Spacer(modifier = Modifier.height(8.dp))

@@ -96,6 +96,59 @@ object Material3StylePack : StylePack {
             lineHeight = 16.sp,
             letterSpacing = 0.3.sp,
         ),
+        displaySmallEmphasized = TextStyle(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 40.sp,
+            lineHeight = 48.sp,
+        ),
+        headlineMediumEmphasized = TextStyle(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            lineHeight = 40.sp,
+        ),
+        headlineSmallEmphasized = TextStyle(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 28.sp,
+            lineHeight = 36.sp,
+        ),
+        titleLargeEmphasized = TextStyle(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 24.sp,
+            lineHeight = 32.sp,
+        ),
+        titleMediumEmphasized = TextStyle(
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            lineHeight = 24.sp,
+            letterSpacing = 0.1.sp,
+        ),
+        titleSmallEmphasized = TextStyle(
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+        ),
+        bodyLargeEmphasized = TextStyle(
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            lineHeight = 24.sp,
+        ),
+        bodyMediumEmphasized = TextStyle(
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        ),
+        labelLargeEmphasized = TextStyle(
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.1.sp,
+        ),
+        labelMediumEmphasized = TextStyle(
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.3.sp,
+        ),
     )
 
     @Composable

@@ -14,19 +14,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.ui.components.expressivePressScale
 
 @Composable
 fun OnboardingScaffold(
@@ -57,7 +59,10 @@ fun OnboardingScaffold(
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(48.dp),
+            ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_back),
                     contentDescription = stringResource(R.string.cd_back),
@@ -66,7 +71,7 @@ fun OnboardingScaffold(
             Text(
                 text = title,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLargeEmphasized,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.width(48.dp))
@@ -100,12 +105,16 @@ fun ArrowActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
+        interactionSource = interactionSource,
+        shape = MaterialTheme.shapes.medium,
         contentPadding = PaddingValues(0.dp),
-        modifier = modifier.size(56.dp),
+        modifier = modifier
+            .size(56.dp)
+            .expressivePressScale(interactionSource),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_arrow_forward),
@@ -131,7 +140,7 @@ fun PhoneInput(
         OutlinedButton(
             onClick = onDialCodeClick,
             enabled = editable,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.small,
             contentPadding = PaddingValues(horizontal = 16.dp),
             modifier = Modifier.height(56.dp),
         ) {
@@ -144,7 +153,7 @@ fun PhoneInput(
             modifier = Modifier.weight(1f),
             enabled = editable,
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.small,
             placeholder = { Text(text = stringResource(R.string.login_phone_hint)) },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Phone,

@@ -2,7 +2,6 @@ package com.kultri.bucetagram.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -49,6 +48,7 @@ fun OnboardingFlow(
     var phone by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    val motionScheme = MaterialTheme.motionScheme
 
     BackHandler(
         enabled = !showStart && authState is AuthState.WaitPhone,
@@ -60,8 +60,8 @@ fun OnboardingFlow(
         targetState = authState to showStart,
         transitionSpec = {
             val forward = !targetState.second
-            val slideSpec = tween<IntOffset>(durationMillis = 260)
-            val fadeSpec = tween<Float>(durationMillis = 180)
+            val slideSpec = motionScheme.defaultSpatialSpec<IntOffset>()
+            val fadeSpec = motionScheme.fastEffectsSpec<Float>()
             if (forward) {
                 (slideInHorizontally(animationSpec = slideSpec) { it / 3 } +
                     fadeIn(animationSpec = fadeSpec)) togetherWith
@@ -161,11 +161,11 @@ private fun LoginLoadingScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LoadingIndicator(modifier = Modifier.size(40.dp))
-        Spacer(modifier = Modifier.height(16.dp))
+        LoadingIndicator(modifier = Modifier.size(48.dp))
+        Spacer(modifier = Modifier.height(18.dp))
         Text(
             text = stringResource(R.string.state_connecting),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLargeEmphasized,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -190,7 +190,10 @@ private fun LoginMessageScreen(
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(16.dp))
-        FilledTonalButton(onClick = onRetry) {
+        FilledTonalButton(
+            onClick = onRetry,
+            shape = MaterialTheme.shapes.large,
+        ) {
             Text(text = stringResource(R.string.action_retry))
         }
     }

@@ -718,8 +718,8 @@ private fun BucetagramTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        subtitle = if (primaryTitle != null) {
-            {
+        subtitle = {
+            if (primaryTitle != null) {
                 Text(
                     text = sectionTitle,
                     style = MaterialTheme.typography.labelMedium,
@@ -728,8 +728,6 @@ private fun BucetagramTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        } else {
-            null
         },
         navigationIcon = {
             FilledTonalIconButton(onClick = onOpenDrawer) {

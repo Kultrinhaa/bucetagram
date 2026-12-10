@@ -32,6 +32,7 @@ import com.kultri.bucetagram.model.ChatProfileMember
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.ContactsState
+import com.kultri.bucetagram.model.EmojiCategoryItem
 import com.kultri.bucetagram.model.GlobalChatResult
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.GlobalMessageResult
@@ -41,6 +42,10 @@ import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.model.ReplyTarget
+import com.kultri.bucetagram.model.SavedAnimationItem
+import com.kultri.bucetagram.model.StickerPackItem
+import com.kultri.bucetagram.model.StickerPackKind
+import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.AppVisibility
@@ -70,6 +75,8 @@ import java.util.concurrent.Executors
 
 private const val MESSAGE_PAGE_SIZE = 50
 private const val MESSAGE_SEARCH_LIMIT = 100
+private const val RECENT_STICKER_PACK_ID = -1L
+private const val FAVORITE_STICKER_PACK_ID = -2L
 
 private data class PreparedMedia(
     val file: File,
@@ -134,6 +141,10 @@ class TdlibService private constructor(context: Context) {
     private val filePaths = mutableMapOf<Int, String>()
     private val downloadingFiles = mutableSetOf<Int>()
     private val downloadCallbacks = mutableMapOf<Int, MutableList<(String?) -> Unit>>()
+    private var stickerPacksCache: List<StickerPackItem>? = null
+    private val stickerPackItemsCache = mutableMapOf<Long, List<StickerPickerItem>>()
+    private var savedAnimationsCache: List<SavedAnimationItem>? = null
+    private var emojiCategoriesCache: List<EmojiCategoryItem>? = null
     private val userPhotoIds = mutableMapOf<Long, Int>()
     private val userPhotoPaths = mutableMapOf<Long, String>()
     private val groupMemberCounts = mutableMapOf<Long, Int>()
@@ -1459,6 +1470,326 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun sendSticker(
+        chatId: Long,
+        sticker: StickerPickerItem,
+        reply: ReplyTarget?,
+        onError: (String) -> Unit = {},
+    ) {
+        cancelTyping(chatId)
+        scope.launch {
+            val content = TdApi.InputMessageSticker(
+                TdApi.InputSticker(
+                    TdApi.InputFileId(sticker.fileId),
+                    null,
+                    sticker.width,
+                    sticker.height,
+                ),
+                sticker.emoji,
+            )
+            send(
+                TdApi.SendMessage(chatId, null, inputReplyTo(reply), null, null, content),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { message ->
+                if (loadedMessageChats.contains(chatId)) {
+                    upsertMessage(message)
+                }
+            }
+        }
+    }
+
+    fun sendSavedAnimation(
+        chatId: Long,
+        animation: SavedAnimationItem,
+        reply: ReplyTarget?,
+        onError: (String) -> Unit = {},
+    ) {
+        cancelTyping(chatId)
+        scope.launch {
+            val content = TdApi.InputMessageAnimation(
+                TdApi.InputAnimation(
+                    TdApi.InputFileId(animation.fileId),
+                    null,
+                    IntArray(0),
+                    animation.duration,
+                    animation.width,
+                    animation.height,
+                ),
+                null,
+                false,
+                false,
+            )
+            send(
+                TdApi.SendMessage(chatId, null, inputReplyTo(reply), null, null, content),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { message ->
+                if (loadedMessageChats.contains(chatId)) {
+                    upsertMessage(message)
+                }
+            }
+        }
+    }
+
+    fun addSavedAnimation(
+        fileId: Int,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        if (fileId == 0) {
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.AddSavedAnimation(TdApi.InputFileId(fileId)),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) {
+                savedAnimationsCache = null
+                mainHandler.post { onResult() }
+            }
+        }
+    }
+
+    fun loadEmojiCategories(
+        force: Boolean = false,
+        onResult: (List<EmojiCategoryItem>) -> Unit,
+    ) {
+        scope.launch {
+            val cached = emojiCategoriesCache
+            if (!force && cached != null) {
+                mainHandler.post { onResult(cached) }
+                return@launch
+            }
+            send(
+                TdApi.GetEmojiCategories(TdApi.EmojiCategoryTypeDefault()),
+                onError = { mainHandler.post { onResult(emptyList()) } },
+            ) { result ->
+                val categories = result.categories.orEmpty().mapNotNull { category ->
+                    val emojis = (category.source as? TdApi.EmojiCategorySourceSearch)
+                        ?.emojis
+                        ?.filter { it.isNotBlank() }
+                        .orEmpty()
+                    if (emojis.isEmpty()) {
+                        null
+                    } else {
+                        EmojiCategoryItem(
+                            name = category.name.ifBlank { emojis.first() },
+                            emojis = emojis,
+                        )
+                    }
+                }
+                emojiCategoriesCache = categories
+                mainHandler.post { onResult(categories) }
+            }
+        }
+    }
+
+    fun loadStickerPacks(
+        force: Boolean = false,
+        onResult: (List<StickerPackItem>) -> Unit,
+    ) {
+        scope.launch {
+            val cached = stickerPacksCache
+            if (!force && cached != null) {
+                mainHandler.post { onResult(cached) }
+                return@launch
+            }
+            send(
+                TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular()),
+                onError = { loadRecentStickerPacks(emptyList(), onResult) },
+            ) { sets ->
+                loadRecentStickerPacks(
+                    sets.sets.orEmpty().mapNotNull(::toStickerPackItem),
+                    onResult,
+                )
+            }
+        }
+    }
+
+    private fun loadRecentStickerPacks(
+        installed: List<StickerPackItem>,
+        onResult: (List<StickerPackItem>) -> Unit,
+    ) {
+        send(
+            TdApi.GetRecentStickers(false),
+            onError = { loadFavoriteStickerPacks(installed, emptyList(), onResult) },
+        ) { recent ->
+            loadFavoriteStickerPacks(
+                installed,
+                recent.stickers.orEmpty().mapNotNull(::toStickerPickerItem),
+                onResult,
+            )
+        }
+    }
+
+    private fun loadFavoriteStickerPacks(
+        installed: List<StickerPackItem>,
+        recent: List<StickerPickerItem>,
+        onResult: (List<StickerPackItem>) -> Unit,
+    ) {
+        send(
+            TdApi.GetFavoriteStickers(),
+            onError = { finishStickerPacks(installed, recent, emptyList(), onResult) },
+        ) { favorites ->
+            finishStickerPacks(
+                installed,
+                recent,
+                favorites.stickers.orEmpty().mapNotNull(::toStickerPickerItem),
+                onResult,
+            )
+        }
+    }
+
+    private fun finishStickerPacks(
+        installed: List<StickerPackItem>,
+        recent: List<StickerPickerItem>,
+        favorites: List<StickerPickerItem>,
+        onResult: (List<StickerPackItem>) -> Unit,
+    ) {
+        val packs = buildList {
+            if (recent.isNotEmpty()) {
+                add(
+                    packFromStickers(
+                        RECENT_STICKER_PACK_ID,
+                        appContext.getString(R.string.chat_picker_recent_stickers),
+                        recent,
+                        StickerPackKind.Recent,
+                    ),
+                )
+            }
+            if (favorites.isNotEmpty()) {
+                add(
+                    packFromStickers(
+                        FAVORITE_STICKER_PACK_ID,
+                        appContext.getString(R.string.chat_picker_favorite_stickers),
+                        favorites,
+                        StickerPackKind.Favorites,
+                    ),
+                )
+            }
+            addAll(installed)
+        }
+        if (recent.isNotEmpty()) {
+            stickerPackItemsCache[RECENT_STICKER_PACK_ID] = recent
+        }
+        if (favorites.isNotEmpty()) {
+            stickerPackItemsCache[FAVORITE_STICKER_PACK_ID] = favorites
+        }
+        stickerPacksCache = packs
+        mainHandler.post { onResult(packs) }
+    }
+
+    fun loadStickerPack(
+        packId: Long,
+        onResult: (List<StickerPickerItem>) -> Unit,
+    ) {
+        scope.launch {
+            val cached = stickerPackItemsCache[packId]
+            if (cached != null) {
+                mainHandler.post { onResult(cached) }
+                return@launch
+            }
+            if (packId <= 0L) {
+                mainHandler.post { onResult(emptyList()) }
+                return@launch
+            }
+            send(
+                TdApi.GetStickerSet(packId),
+                onError = { mainHandler.post { onResult(emptyList()) } },
+            ) { set ->
+                val items = set.stickers.orEmpty().mapNotNull(::toStickerPickerItem)
+                stickerPackItemsCache[packId] = items
+                mainHandler.post { onResult(items) }
+            }
+        }
+    }
+
+    fun loadSavedAnimations(
+        force: Boolean = false,
+        onResult: (List<SavedAnimationItem>) -> Unit,
+    ) {
+        scope.launch {
+            val cached = savedAnimationsCache
+            if (!force && cached != null) {
+                mainHandler.post { onResult(cached) }
+                return@launch
+            }
+            send(
+                TdApi.GetSavedAnimations(),
+                onError = { mainHandler.post { onResult(emptyList()) } },
+            ) { result ->
+                val animations = result.animations.orEmpty().mapNotNull(::toSavedAnimationItem)
+                savedAnimationsCache = animations
+                mainHandler.post { onResult(animations) }
+            }
+        }
+    }
+
+    private fun toStickerPackItem(info: TdApi.StickerSetInfo): StickerPackItem? {
+        val title = info.title.takeIf { it.isNotBlank() } ?: return null
+        val cover = info.thumbnail?.file
+            ?: info.covers.orEmpty().firstOrNull()?.thumbnail?.file
+        return StickerPackItem(
+            id = info.id,
+            title = title,
+            thumbnailFileId = cover?.id,
+            thumbnailPath = cover?.let { filePaths[it.id] },
+            count = info.size,
+            kind = StickerPackKind.Installed,
+        )
+    }
+
+    private fun packFromStickers(
+        id: Long,
+        title: String,
+        stickers: List<StickerPickerItem>,
+        kind: StickerPackKind,
+    ): StickerPackItem {
+        val cover = stickers.firstOrNull()
+        return StickerPackItem(
+            id = id,
+            title = title,
+            thumbnailFileId = cover?.thumbnailFileId,
+            thumbnailPath = cover?.thumbnailPath,
+            count = stickers.size,
+            kind = kind,
+        )
+    }
+
+    private fun toStickerPickerItem(sticker: TdApi.Sticker): StickerPickerItem? {
+        val fileId = sticker.sticker?.id ?: 0
+        if (fileId == 0) {
+            return null
+        }
+        val thumbnail = sticker.thumbnail?.file
+        return StickerPickerItem(
+            id = sticker.id,
+            setId = sticker.setId,
+            emoji = sticker.emoji.orEmpty(),
+            fileId = fileId,
+            thumbnailFileId = thumbnail?.id,
+            thumbnailPath = thumbnail?.let { filePaths[it.id] },
+            width = sticker.width,
+            height = sticker.height,
+            isAnimated = sticker.format !is TdApi.StickerFormatWebp,
+        )
+    }
+
+    private fun toSavedAnimationItem(animation: TdApi.Animation): SavedAnimationItem? {
+        val fileId = animation.animation?.id ?: 0
+        if (fileId == 0) {
+            return null
+        }
+        val thumbnail = animation.thumbnail?.file
+        return SavedAnimationItem(
+            fileId = fileId,
+            thumbnailFileId = thumbnail?.id,
+            thumbnailPath = thumbnail?.let { filePaths[it.id] },
+            width = animation.width,
+            height = animation.height,
+            duration = animation.duration,
+        )
+    }
+
     private fun prepareMedia(uri: Uri): PreparedMedia? {
         val resolver = appContext.contentResolver
         val mimeType = (resolver.getType(uri) ?: mimeTypeFor(uri))
@@ -2014,6 +2345,7 @@ class TdlibService private constructor(context: Context) {
             ) { statistics ->
                 filePaths.clear()
                 downloadingFiles.clear()
+                clearPickerCaches()
                 clearMessageMediaPaths()
                 _storage.value = StorageInfo(
                     sizeBytes = statistics.size,
@@ -3565,6 +3897,13 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    private fun clearPickerCaches() {
+        stickerPacksCache = null
+        stickerPackItemsCache.clear()
+        savedAnimationsCache = null
+        emojiCategoriesCache = null
+    }
+
     private fun resetState() {
         chatCache.clear()
         chatTitles.clear()
@@ -3580,6 +3919,7 @@ class TdlibService private constructor(context: Context) {
         currentUserId = 0L
         filePaths.clear()
         downloadingFiles.clear()
+        clearPickerCaches()
         userPhotoIds.clear()
         userPhotoPaths.clear()
         groupMemberCounts.clear()

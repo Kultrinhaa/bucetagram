@@ -118,6 +118,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -131,6 +132,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -182,6 +184,8 @@ import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.model.ReplyTarget
+import com.kultri.bucetagram.model.SavedAnimationItem
+import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.ui.components.EmptyState
@@ -1064,6 +1068,7 @@ fun ChatScreen(
                     } else {
                         MessageComposer(
                             modifier = Modifier,
+                            service = service,
                             draft = draft,
                             replyTarget = replyTarget,
                             onDraftChange = { newDraft ->
@@ -1101,6 +1106,23 @@ fun ChatScreen(
                             onStartRecording = { requestVoiceRecording() },
                             onCancelRecording = { cancelVoiceRecording() },
                             onSendRecording = { sendVoiceRecording() },
+                            onSendSticker = { sticker ->
+                                service.sendSticker(chat.id, sticker, replyTarget) { error ->
+                                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                                }
+                                clearReply()
+                            },
+                            onSendAnimation = { animation ->
+                                service.sendSavedAnimation(
+                                    chatId = chat.id,
+                                    animation = animation,
+                                    reply = replyTarget,
+                                    onError = { error ->
+                                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                                clearReply()
+                            },
                             onCancelReply = { clearReply() },
                         )
                     }
@@ -1175,6 +1197,27 @@ fun ChatScreen(
                                 onShowInfo = { messageInfo = it },
                                 onSaveMedia = { saveMedia(it) },
                                 onShareMedia = { shareMedia(it) },
+                                onSaveAnimation = { target ->
+                                    (target.media as? ChatMedia.Animation)?.let { media ->
+                                        service.addSavedAnimation(
+                                            fileId = media.fileId,
+                                            onResult = {
+                                                Toast.makeText(
+                                                    context,
+                                                    R.string.chat_picker_gif_saved,
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                            onError = {
+                                                Toast.makeText(
+                                                    context,
+                                                    R.string.chat_picker_gif_save_failed,
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                        )
+                                    }
+                                },
                                 onForward = { openForwardPicker(listOf(message.id)) },
                                 onSelect = { selectedMessageIds = selectedMessageIds + message.id },
                                 onEdit = { editingMessage = it },
@@ -2333,6 +2376,7 @@ private fun MessageBubble(
     onShowInfo: (ChatMessage) -> Unit,
     onSaveMedia: (ChatMessage) -> Unit,
     onShareMedia: (ChatMessage) -> Unit,
+    onSaveAnimation: (ChatMessage) -> Unit,
     onForward: () -> Unit,
     onSelect: () -> Unit,
     onEdit: (ChatMessage) -> Unit,
@@ -3048,6 +3092,26 @@ private fun MessageBubble(
                             onShareMedia(message)
                         },
                     )
+                    if (message.media is ChatMedia.Animation) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_action_save_gif),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_gif_box),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onSaveAnimation(message)
+                            },
+                        )
+                    }
                 }
                 DropdownMenuItem(
                     text = {
@@ -4800,6 +4864,7 @@ private fun BlockedChatBar(
 @Composable
 private fun MessageComposer(
     modifier: Modifier = Modifier,
+    service: TdlibService,
     draft: String,
     replyTarget: ReplyTarget?,
     onDraftChange: (String) -> Unit,
@@ -4820,15 +4885,42 @@ private fun MessageComposer(
     onStartRecording: () -> Unit,
     onCancelRecording: () -> Unit,
     onSendRecording: () -> Unit,
+    onSendSticker: (StickerPickerItem) -> Unit,
+    onSendAnimation: (SavedAnimationItem) -> Unit,
     onCancelReply: () -> Unit,
 ) {
     var attachMenuExpanded by remember { mutableStateOf(false) }
     var formatBarVisible by remember { mutableStateOf(false) }
+    var pickerVisible by remember { mutableStateOf(false) }
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft)) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(draft) {
         if (fieldValue.text != draft) {
             fieldValue = TextFieldValue(draft, selection = TextRange(draft.length))
         }
+    }
+    fun insertEmoji(emoji: String) {
+        val text = fieldValue.text
+        val selection = fieldValue.selection
+        val start = selection.min.coerceIn(0, text.length)
+        val end = selection.max.coerceIn(start, text.length)
+        val newText = text.substring(0, start) + emoji + text.substring(end)
+        val cursor = start + emoji.length
+        fieldValue = TextFieldValue(newText, selection = TextRange(cursor))
+        onDraftChange(newText)
+    }
+    fun togglePicker() {
+        if (pickerVisible) {
+            pickerVisible = false
+        } else {
+            pickerVisible = true
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
+    BackHandler(enabled = pickerVisible) {
+        pickerVisible = false
     }
     fun applyMarkup(marker: String) {
         val text = fieldValue.text
@@ -5104,26 +5196,59 @@ private fun MessageComposer(
                             )
                         }
                     }
-                    TextField(
-                        value = fieldValue,
-                        onValueChange = { newValue ->
-                            fieldValue = newValue
-                            onDraftChange(newValue.text)
-                        },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text(text = stringResource(R.string.chat_input_hint)) },
-                        shape = RoundedCornerShape(28.dp),
-                        maxLines = 4,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent,
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { onSend() }),
-                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        TextField(
+                            value = fieldValue,
+                            onValueChange = { newValue ->
+                                fieldValue = newValue
+                                onDraftChange(newValue.text)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        pickerVisible = false
+                                    }
+                                },
+                            placeholder = {
+                                Text(text = stringResource(R.string.chat_input_hint))
+                            },
+                            shape = RoundedCornerShape(28.dp),
+                            maxLines = 4,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor =
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                unfocusedContainerColor =
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                disabledIndicatorColor = Color.Transparent,
+                            ),
+                            trailingIcon = {
+                                Spacer(modifier = Modifier.size(40.dp))
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { onSend() }),
+                        )
+                        IconButton(
+                            onClick = { togglePicker() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 4.dp, bottom = 4.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_emoji_emotions),
+                                contentDescription = stringResource(
+                                    R.string.chat_picker_tab_emoji,
+                                ),
+                                tint = if (pickerVisible) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     if (draft.isBlank()) {
                         FilledIconButton(onClick = onStartRecording) {
@@ -5156,6 +5281,22 @@ private fun MessageComposer(
                             }
                         }
                     }
+                    }
+                    AnimatedVisibility(
+                        visible = pickerVisible,
+                        enter = expandVertically(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        ) + fadeIn(animationSpec = tween(durationMillis = 120)),
+                        exit = shrinkVertically(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+                    ) {
+                        ChatPickerPanel(
+                            service = service,
+                            onEmoji = { emoji -> insertEmoji(emoji) },
+                            onSendSticker = onSendSticker,
+                            onSendAnimation = onSendAnimation,
+                        )
                     }
                 }
             }

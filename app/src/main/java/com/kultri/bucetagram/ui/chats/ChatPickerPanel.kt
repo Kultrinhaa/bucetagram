@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.FilterChip
@@ -196,7 +197,7 @@ private fun EmojiPickerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(MaterialTheme.shapes.small)
                                     .clickable { onEmoji(emoji) },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -394,7 +395,7 @@ private fun StickerSearchField(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -433,7 +434,7 @@ private fun StickerSearchField(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(CircleShape)
                     .clickable { onQueryChange("") },
                 contentAlignment = Alignment.Center,
             ) {
@@ -485,7 +486,7 @@ private fun GifPickerContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1.4f)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .clickable { onSendAnimation(animation) },
                         ) {
@@ -526,7 +527,7 @@ private fun StickerPackTab(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = MaterialTheme.shapes.medium
     Box(
         modifier = Modifier
             .size(54.dp)
@@ -571,7 +572,7 @@ private fun StickerCell(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

@@ -992,7 +992,8 @@ fun ChatScreen(
                         count = selectedMessageIds.size,
                         canForward = messages.any {
                             it.id in selectedMessageIds &&
-                                it.sendState == MessageSendState.Sent
+                                it.sendState == MessageSendState.Sent &&
+                                it.canBeForwarded()
                         },
                         canCopy = messages.any { it.id in selectedMessageIds },
                         onClose = { selectedMessageIds = emptySet() },
@@ -1001,7 +1002,8 @@ fun ChatScreen(
                                 messages
                                     .filter {
                                         it.id in selectedMessageIds &&
-                                            it.sendState == MessageSendState.Sent
+                                            it.sendState == MessageSendState.Sent &&
+                                            it.canBeForwarded()
                                     }
                                     .map { it.id },
                             )
@@ -2874,7 +2876,7 @@ private fun MessageBubble(
                         },
                     )
                 }
-                if (message.sendState == MessageSendState.Sent) {
+                if (message.sendState == MessageSendState.Sent && message.canBeForwarded()) {
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -3008,14 +3010,7 @@ private fun MessageBubble(
                         },
                     )
                 }
-                val mediaSavable = message.media?.let { media ->
-                    when (media) {
-                        is ChatMedia.Photo -> !media.isSecret
-                        is ChatMedia.Video -> !media.isSecret
-                        is ChatMedia.Expired -> false
-                        else -> true
-                    }
-                } == true
+                val mediaSavable = message.media != null && message.canBeForwarded()
                 if (mediaSavable && message.sendState == MessageSendState.Sent) {
                     DropdownMenuItem(
                         text = {
@@ -4716,6 +4711,14 @@ private fun MediaCaption(
             color = contentColor,
         )
     }
+}
+
+private fun ChatMessage.canBeForwarded(): Boolean = when (val current = media) {
+    null -> true
+    is ChatMedia.Photo -> !current.isSecret
+    is ChatMedia.Video -> !current.isSecret
+    is ChatMedia.Expired -> false
+    else -> true
 }
 
 private fun formatFileSize(bytes: Long): String {

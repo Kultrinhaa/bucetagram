@@ -675,6 +675,17 @@
     <string name="chat_profile_music">Pinned music</string>
     <string name="chat_profile_pinned_channel">Pinned channel</string>
     <string name="chat_profile_media">Media</string>
+    <string name="chat_profile_files">Files</string>
+    <string name="chat_profile_links">Links</string>
+    <string name="chat_profile_voice">Voice</string>
+    <string name="chat_profile_shared_empty">Nothing here yet</string>
+    <string name="chat_profile_file">File</string>
+    <string name="chat_profile_voice_message">Voice message</string>
+    <string name="chat_profile_play_voice">Play voice message</string>
+    <string name="chat_profile_pause_voice">Pause voice message</string>
+    <string name="chat_profile_file_open_failed">Could not open the file</string>
+    <string name="chat_profile_link_open_failed">Could not open the link</string>
+    <string name="chat_profile_media_open_failed">Could not open the media</string>
     <string name="chat_profile_members">Members</string>
     <string name="chat_profile_members_hidden">Member list is not available</string>
     <string name="chat_profile_member_unknown">Unknown user</string>

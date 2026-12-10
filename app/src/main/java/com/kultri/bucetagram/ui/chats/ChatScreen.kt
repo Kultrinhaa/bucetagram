@@ -1547,8 +1547,8 @@ fun ChatScreen(
             chat = chat,
             service = service,
             hidePhoneNumbers = hidePhoneNumbers,
-            mediaMessages = messages,
             onOpenPhoto = ::openPhotoViewer,
+            onOpenVideo = ::openVideoViewer,
             initialViewedUserId = profileInitialUserId,
             onBack = {
                 showProfile = false

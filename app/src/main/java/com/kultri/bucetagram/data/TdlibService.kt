@@ -29,6 +29,7 @@ import com.kultri.bucetagram.model.ChatTextEntity
 import com.kultri.bucetagram.model.ChatTextStyle
 import com.kultri.bucetagram.model.ChatProfile
 import com.kultri.bucetagram.model.ChatProfileMember
+import com.kultri.bucetagram.model.ChatSearchFilter
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.ContactsState
@@ -480,11 +481,12 @@ class TdlibService private constructor(context: Context) {
     fun searchChatMessages(
         chatId: Long,
         query: String,
+        filter: ChatSearchFilter = ChatSearchFilter.All,
         onResult: (List<ChatMessage>) -> Unit,
     ) {
         val trimmed = query.trim()
         val requestId = ++chatSearchRequestId
-        if (trimmed.isEmpty()) {
+        if (trimmed.isEmpty() && filter == ChatSearchFilter.All) {
             mainHandler.post { onResult(emptyList()) }
             return
         }
@@ -498,7 +500,7 @@ class TdlibService private constructor(context: Context) {
                     0L,
                     0,
                     MESSAGE_SEARCH_LIMIT,
-                    TdApi.SearchMessagesFilterEmpty(),
+                    filter.toTdlib(),
                 ),
                 onError = {
                     mainHandler.post {
@@ -2570,6 +2572,15 @@ class TdlibService private constructor(context: Context) {
                 PrivacyAudience.Contacts
             else -> PrivacyAudience.Custom
         }
+    }
+
+    private fun ChatSearchFilter.toTdlib(): TdApi.SearchMessagesFilter = when (this) {
+        ChatSearchFilter.All -> TdApi.SearchMessagesFilterEmpty()
+        ChatSearchFilter.Media -> TdApi.SearchMessagesFilterPhotoAndVideo()
+        ChatSearchFilter.Files -> TdApi.SearchMessagesFilterDocument()
+        ChatSearchFilter.Links -> TdApi.SearchMessagesFilterUrl()
+        ChatSearchFilter.Voice -> TdApi.SearchMessagesFilterVoiceNote()
+        ChatSearchFilter.Music -> TdApi.SearchMessagesFilterAudio()
     }
 
     private fun handleUpdate(update: TdApi.Object) {

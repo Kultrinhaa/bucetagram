@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -13,6 +15,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,12 +34,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -46,22 +54,28 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.TdlibService
@@ -69,9 +83,13 @@ import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatProfile
 import com.kultri.bucetagram.model.ChatProfileMember
+import com.kultri.bucetagram.model.ChatSearchFilter
 import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.model.ChatTextStyle
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import java.io.File
+import java.util.Locale
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,8 +97,8 @@ fun ChatInfoScreen(
     chat: ChatSummary,
     service: TdlibService,
     hidePhoneNumbers: Boolean = false,
-    mediaMessages: List<ChatMessage> = emptyList(),
     onOpenPhoto: (String) -> Unit = {},
+    onOpenVideo: (String) -> Unit = {},
     initialViewedUserId: Long? = null,
     onBack: () -> Unit,
     onLeaveChat: (() -> Unit)? = null,
@@ -209,6 +227,8 @@ fun ChatInfoScreen(
             } else {
                 ProfileContent(
                     profile = currentProfile,
+                    chat = chat,
+                    service = service,
                     hidePhoneNumbers = hidePhoneNumbers,
                     canBlock = viewedUserId == null && !chat.isSavedMessages,
                     isBlocked = isBlocked,
@@ -219,8 +239,8 @@ fun ChatInfoScreen(
                     onMemberClick = { member ->
                         viewedUserId = member.userId
                     },
-                    mediaMessages = mediaMessages,
                     onOpenPhoto = onOpenPhoto,
+                    onOpenVideo = onOpenVideo,
                     onShowInviteLink = ::openInviteLink,
                     canLeave = viewedUserId == null && onLeaveChat != null,
                     onLeaveClick = { showLeaveDialog = true },
@@ -512,14 +532,16 @@ fun ChatInfoScreen(
 @Composable
 private fun ProfileContent(
     profile: ChatProfile,
+    chat: ChatSummary,
+    service: TdlibService,
     hidePhoneNumbers: Boolean,
     canBlock: Boolean,
     isBlocked: Boolean,
     onBlockClick: () -> Unit,
     modifier: Modifier = Modifier,
     onMemberClick: (ChatProfileMember) -> Unit,
-    mediaMessages: List<ChatMessage> = emptyList(),
     onOpenPhoto: (String) -> Unit = {},
+    onOpenVideo: (String) -> Unit = {},
     onShowInviteLink: () -> Unit = {},
     canLeave: Boolean = false,
     onLeaveClick: () -> Unit = {},
@@ -529,11 +551,31 @@ private fun ProfileContent(
     canDelete: Boolean = false,
     onDeleteClick: () -> Unit = {},
 ) {
-    val photoMessages = remember(mediaMessages) {
-        mediaMessages
-            .filter { (it.media as? ChatMedia.Photo)?.isSecret == false }
-            .take(40)
+    val showSharedMedia = profile.key == chat.id && !profile.isDeleted
+    var selectedTabName by rememberSaveable(profile.key) {
+        mutableStateOf(SharedMediaTab.Media.name)
     }
+    val selectedTab = SharedMediaTab.valueOf(selectedTabName)
+    var mediaResults by remember(profile.key) {
+        mutableStateOf<Map<SharedMediaTab, List<ChatMessage>>>(emptyMap())
+    }
+    var mediaLoading by remember(profile.key) { mutableStateOf(false) }
+
+    LaunchedEffect(profile.key, selectedTab, showSharedMedia) {
+        if (!showSharedMedia) {
+            mediaLoading = false
+            return@LaunchedEffect
+        }
+        if (mediaResults.containsKey(selectedTab)) {
+            return@LaunchedEffect
+        }
+        mediaLoading = true
+        service.searchChatMessages(chat.id, "", selectedTab.filter) { results ->
+            mediaResults = mediaResults + (selectedTab to results)
+            mediaLoading = false
+        }
+    }
+
     val messageAction = onMessageClick
     LazyColumn(modifier = modifier) {
         item(key = "header") {
@@ -588,39 +630,86 @@ private fun ProfileContent(
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
         }
-        if (photoMessages.isNotEmpty()) {
-            item(key = "media_header") {
-                Text(
-                    text = stringResource(R.string.chat_profile_media),
-                    style = MaterialTheme.typography.titleSmallEmphasized,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
-                )
-            }
-            item(key = "media_row") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(photoMessages, key = { it.id }) { message ->
-                        val photo = message.media as? ChatMedia.Photo ?: return@items
-                        val path = photo.path
-                        Surface(
+        if (showSharedMedia) {
+            item(key = "media_tabs") {
+                Column {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(SharedMediaTab.entries, key = { it.name }) { tab ->
+                            FilterChip(
+                                selected = selectedTab == tab,
+                                onClick = { selectedTabName = tab.name },
+                                label = { Text(text = stringResource(tab.titleRes)) },
+                            )
+                        }
+                    }
+                    if (mediaLoading) {
+                        Box(
                             modifier = Modifier
-                                .size(92.dp)
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable(enabled = path != null) {
-                                    path?.let(onOpenPhoto)
-                                },
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            if (path != null) {
-                                AsyncImage(
-                                    model = File(path),
-                                    contentDescription = stringResource(R.string.preview_photo),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                            LoadingIndicator(modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
+            val mediaItems = mediaResults[selectedTab].orEmpty()
+            if (!mediaLoading) {
+                if (mediaItems.isEmpty()) {
+                    item(key = "media_empty") {
+                        Text(
+                            text = stringResource(R.string.chat_profile_shared_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                        )
+                    }
+                } else {
+                    when (selectedTab) {
+                        SharedMediaTab.Media -> {
+                            val rows = mediaItems.chunked(3)
+                            items(rows, key = { row -> "media_${row.first().id}" }) { row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 3.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    row.forEach { message ->
+                                        SharedMediaTile(
+                                            message = message,
+                                            service = service,
+                                            onOpenPhoto = onOpenPhoto,
+                                            onOpenVideo = onOpenVideo,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    repeat(3 - row.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
                             }
+                        }
+                        SharedMediaTab.Files -> items(mediaItems, key = { it.id }) { message ->
+                            SharedFileRow(message = message, service = service)
+                        }
+                        SharedMediaTab.Links -> items(mediaItems, key = { it.id }) { message ->
+                            SharedLinkRow(message = message)
+                        }
+                        SharedMediaTab.Voice -> items(mediaItems, key = { it.id }) { message ->
+                            val voice = message.media as? ChatMedia.Voice ?: return@items
+                            SharedVoiceRow(
+                                message = message,
+                                voice = voice,
+                                service = service,
+                            )
                         }
                     }
                 }
@@ -826,6 +915,433 @@ private fun ProfileContent(
             }
         }
     }
+}
+
+private enum class SharedMediaTab(
+    val titleRes: Int,
+    val filter: ChatSearchFilter,
+) {
+    Media(R.string.chat_profile_media, ChatSearchFilter.Media),
+    Files(R.string.chat_profile_files, ChatSearchFilter.Files),
+    Links(R.string.chat_profile_links, ChatSearchFilter.Links),
+    Voice(R.string.chat_profile_voice, ChatSearchFilter.Voice),
+}
+
+@Composable
+private fun SharedMediaTile(
+    message: ChatMessage,
+    service: TdlibService,
+    onOpenPhoto: (String) -> Unit,
+    onOpenVideo: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val photo = message.media as? ChatMedia.Photo
+    val video = message.media as? ChatMedia.Video
+    if (photo == null && video == null) {
+        return
+    }
+    if (photo?.isSecret == true || video?.isSecret == true) {
+        return
+    }
+    val previewPath = photo?.path ?: video?.thumbnailPath ?: video?.path
+
+    fun open() {
+        if (photo != null) {
+            val path = photo.path
+            if (path != null) {
+                onOpenPhoto(path)
+            } else {
+                service.downloadFile(photo.fileId) { downloaded ->
+                    if (downloaded != null) {
+                        onOpenPhoto(downloaded)
+                    }
+                }
+            }
+        } else if (video != null) {
+            val path = video.path
+            if (path != null) {
+                onOpenVideo(path)
+            } else {
+                service.downloadFile(video.fileId) { downloaded ->
+                    if (downloaded != null) {
+                        onOpenVideo(downloaded)
+                    }
+                }
+            }
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { open() },
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (previewPath != null) {
+                AsyncImage(
+                    model = File(previewPath),
+                    contentDescription = stringResource(
+                        if (video != null) R.string.preview_video else R.string.preview_photo,
+                    ),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(
+                        if (video != null) R.drawable.ic_videocam else R.drawable.ic_image,
+                    ),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (video != null) {
+                Surface(
+                    modifier = Modifier.size(34.dp),
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.45f),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_play),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+                if (video.duration > 0) {
+                    Text(
+                        text = formatDuration(video.duration),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .background(
+                                Color.Black.copy(alpha = 0.55f),
+                                RoundedCornerShape(6.dp),
+                            )
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedFileRow(
+    message: ChatMessage,
+    service: TdlibService,
+) {
+    val context = LocalContext.current
+    val media = message.media ?: return
+    val document = media as? ChatMedia.Document
+    val audio = media as? ChatMedia.Audio
+    if (document == null && audio == null) {
+        return
+    }
+    val fileName = document?.fileName
+        ?: audio?.fileName
+        ?: message.text.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.chat_profile_file)
+    val mimeType = document?.mimeType
+    val size = document?.size ?: 0L
+    var loading by remember(message.id) { mutableStateOf(false) }
+
+    fun open(path: String) {
+        openDownloadedFile(context, path, mimeType)
+    }
+
+    fun openFile() {
+        val path = media.path
+        if (path != null) {
+            open(path)
+            return
+        }
+        loading = true
+        service.downloadFile(media.fileId) { downloaded ->
+            loading = false
+            if (downloaded != null) {
+                open(downloaded)
+            } else {
+                Toast.makeText(
+                    context,
+                    R.string.chat_profile_file_open_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    ListItem(
+        headlineContent = {
+            Text(
+                text = fileName,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = listOfNotNull(
+                    formatFileSize(size).takeIf { it.isNotBlank() },
+                    message.time.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
+            )
+        },
+        leadingContent = {
+            Icon(
+                painter = painterResource(R.drawable.ic_insert_drive_file),
+                contentDescription = null,
+            )
+        },
+        trailingContent = {
+            if (loading) {
+                LoadingIndicator(modifier = Modifier.size(20.dp))
+            } else {
+                Icon(
+                    painter = painterResource(
+                        if (media.path != null) {
+                            R.drawable.ic_chevron_right
+                        } else {
+                            R.drawable.ic_download
+                        },
+                    ),
+                    contentDescription = null,
+                )
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(enabled = !loading) { openFile() },
+    )
+    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+}
+
+@Composable
+private fun SharedLinkRow(message: ChatMessage) {
+    val context = LocalContext.current
+    val link = remember(message) { message.firstLink() } ?: return
+    ListItem(
+        headlineContent = {
+            Text(
+                text = link,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(text = message.time)
+        },
+        leadingContent = {
+            Icon(
+                painter = painterResource(R.drawable.ic_link),
+                contentDescription = null,
+            )
+        },
+        trailingContent = {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    R.string.chat_profile_link_open_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+    )
+    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+}
+
+@Composable
+private fun SharedVoiceRow(
+    message: ChatMessage,
+    voice: ChatMedia.Voice,
+    service: TdlibService,
+) {
+    val context = LocalContext.current
+    var player by remember(voice.fileId) { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember(voice.fileId) { mutableStateOf(false) }
+    var loading by remember(voice.fileId) { mutableStateOf(false) }
+    val currentPlayer by rememberUpdatedState(player)
+
+    DisposableEffect(voice.fileId) {
+        onDispose {
+            currentPlayer?.release()
+        }
+    }
+
+    fun start(path: String) {
+        val created = MediaPlayer()
+        runCatching {
+            created.setDataSource(path)
+            created.prepare()
+            created.start()
+        }.onSuccess {
+            created.setOnCompletionListener { completed ->
+                playing = false
+                player = null
+                completed.release()
+            }
+            player?.release()
+            player = created
+            playing = true
+        }.onFailure {
+            created.release()
+            loading = false
+            Toast.makeText(
+                context,
+                R.string.chat_profile_media_open_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun toggle() {
+        val active = player
+        if (active != null) {
+            if (playing) {
+                active.pause()
+                playing = false
+            } else {
+                active.start()
+                playing = true
+            }
+            return
+        }
+        val path = voice.path
+        if (path != null) {
+            start(path)
+            return
+        }
+        loading = true
+        service.downloadFile(voice.fileId) { downloaded ->
+            loading = false
+            if (downloaded != null) {
+                start(downloaded)
+            } else {
+                Toast.makeText(
+                    context,
+                    R.string.chat_profile_media_open_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    ListItem(
+        headlineContent = {
+            Text(text = stringResource(R.string.chat_profile_voice_message))
+        },
+        supportingContent = {
+            Text(
+                text = listOf(formatDuration(voice.duration), message.time)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · "),
+            )
+        },
+        leadingContent = {
+            Icon(
+                painter = painterResource(R.drawable.ic_mic),
+                contentDescription = null,
+            )
+        },
+        trailingContent = {
+            if (loading) {
+                LoadingIndicator(modifier = Modifier.size(20.dp))
+            } else {
+                IconButton(onClick = { toggle() }) {
+                    Icon(
+                        painter = painterResource(
+                            if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                        ),
+                        contentDescription = stringResource(
+                            if (playing) {
+                                R.string.chat_profile_pause_voice
+                            } else {
+                                R.string.chat_profile_play_voice
+                            },
+                        ),
+                    )
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable { toggle() },
+    )
+    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+}
+
+private fun ChatMessage.firstLink(): String? {
+    val entity = textEntities.firstOrNull {
+        it.style == ChatTextStyle.Url || it.style == ChatTextStyle.TextUrl
+    }
+    if (entity != null) {
+        val directUrl = entity.url?.takeIf { it.isNotBlank() }
+        if (directUrl != null) {
+            return directUrl
+        }
+        val start = entity.offset.coerceIn(0, text.length)
+        val end = (entity.offset + entity.length).coerceIn(start, text.length)
+        val entityText = text.substring(start, end).takeIf { it.isNotBlank() }
+        if (entityText != null) {
+            return entityText
+        }
+    }
+    return Regex("https?://[^\\s]+").find(text)?.value
+}
+
+private fun openDownloadedFile(context: Context, path: String, mimeType: String?) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.files",
+            File(path),
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType ?: "*/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(intent)
+    }.onFailure {
+        Toast.makeText(
+            context,
+            R.string.chat_profile_file_open_failed,
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+}
+
+private fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) {
+        return ""
+    }
+    val units = arrayOf("B", "KB", "MB", "GB")
+    var value = bytes.toDouble()
+    var unitIndex = 0
+    while (value >= 1024 && unitIndex < units.lastIndex) {
+        value /= 1024
+        unitIndex++
+    }
+    return if (unitIndex == 0) {
+        "$bytes B"
+    } else {
+        String.format(Locale.getDefault(), "%.1f %s", value, units[unitIndex])
+    }
+}
+
+private fun formatDuration(seconds: Int): String {
+    val safeSeconds = seconds.coerceAtLeast(0)
+    return "%d:%02d".format(safeSeconds / 60, safeSeconds % 60)
 }
 
 @Composable

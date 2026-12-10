@@ -50,7 +50,7 @@ fun StartupScreen() {
         Spacer(modifier = Modifier.height(24.dp))
         Text(
             text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
         )
         Spacer(modifier = Modifier.height(24.dp))
         LoadingIndicator(modifier = Modifier.size(40.dp))

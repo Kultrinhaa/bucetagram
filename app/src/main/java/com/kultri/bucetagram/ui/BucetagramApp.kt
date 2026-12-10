@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -379,7 +378,7 @@ fun BucetagramApp(
                                     scope.launch { drawerState.close() }
                                 },
                                 icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
-                                shape = RoundedCornerShape(24.dp),
+                                shape = MaterialTheme.shapes.large,
                                 colors = NavigationDrawerItemDefaults.colors(
                                     selectedContainerColor =
                                         MaterialTheme.colorScheme.secondaryContainer,
@@ -426,7 +425,7 @@ fun BucetagramApp(
                         if (section == AppSection.Chats) {
                             ExtendedFloatingActionButton(
                                 onClick = { showNewChat = true },
-                                shape = RoundedCornerShape(28.dp),
+                                shape = MaterialTheme.shapes.extraLarge,
                                 icon = {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_add),
@@ -713,7 +712,7 @@ private fun BucetagramTopBar(
         title = {
             Text(
                 text = primaryTitle ?: sectionTitle,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLargeEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -746,7 +745,7 @@ private fun DrawerHeader(profile: UserProfile?) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 16.dp),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Row(
@@ -755,7 +754,7 @@ private fun DrawerHeader(profile: UserProfile?) {
         ) {
             Surface(
                 modifier = Modifier.size(64.dp),
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.primary,
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -770,7 +769,7 @@ private fun DrawerHeader(profile: UserProfile?) {
                     } else if (profile != null) {
                         Text(
                             text = profile.initial,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMediumEmphasized,
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {
@@ -787,7 +786,7 @@ private fun DrawerHeader(profile: UserProfile?) {
                 Text(
                     text = profile?.displayName?.takeIf { it.isNotBlank() }
                         ?: stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLargeEmphasized,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -63,6 +63,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -77,6 +78,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -182,6 +184,7 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.captionText
 import com.kultri.bucetagram.model.ChatPoll
 import com.kultri.bucetagram.model.ChatPollOption
+import com.kultri.bucetagram.model.ChatSearchFilter
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ChatTextEntity
 import com.kultri.bucetagram.model.ChatTextStyle
@@ -282,6 +285,10 @@ fun ChatScreen(
     var showForwardPicker by remember(chat.id) { mutableStateOf(false) }
     var searchOpen by rememberSaveable(chat.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.id) { mutableStateOf("") }
+    var searchFilterName by rememberSaveable(chat.id) {
+        mutableStateOf(ChatSearchFilter.All.name)
+    }
+    val searchFilter = ChatSearchFilter.valueOf(searchFilterName)
     var searchResults by remember(chat.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var searchLoading by remember(chat.id) { mutableStateOf(false) }
     var searchCompleted by remember(chat.id) { mutableStateOf(false) }
@@ -290,6 +297,7 @@ fun ChatScreen(
     fun closeSearch() {
         searchOpen = false
         searchQuery = ""
+        searchFilterName = ChatSearchFilter.All.name
         searchResults = emptyList()
         searchLoading = false
         searchCompleted = false
@@ -903,8 +911,9 @@ fun ChatScreen(
         }
         lastNewestId = newest
     }
-    LaunchedEffect(searchOpen, searchQuery) {
-        if (!searchOpen || searchQuery.isBlank()) {
+    LaunchedEffect(searchOpen, searchQuery, searchFilter) {
+        val trimmedQuery = searchQuery.trim()
+        if (!searchOpen || (trimmedQuery.isEmpty() && searchFilter == ChatSearchFilter.All)) {
             // Invalidate any in-flight search so stale results are ignored.
             service.searchChatMessages(chat.id, "") {}
             searchResults = emptyList()
@@ -914,10 +923,11 @@ fun ChatScreen(
         }
         searchLoading = true
         searchCompleted = false
-        val query = searchQuery.trim()
-        delay(250)
-        service.searchChatMessages(chat.id, query) { results ->
-            if (searchQuery.trim() == query) {
+        if (trimmedQuery.isNotEmpty()) {
+            delay(250)
+        }
+        service.searchChatMessages(chat.id, trimmedQuery, searchFilter) { results ->
+            if (searchQuery.trim() == trimmedQuery && searchFilterName == searchFilter.name) {
                 searchResults = results
                 searchLoading = false
                 searchCompleted = true
@@ -997,6 +1007,8 @@ fun ChatScreen(
                 if (searchOpen) {
                     ChatSearchTopBar(
                         query = searchQuery,
+                        filter = searchFilter,
+                        onFilterChange = { searchFilterName = it.name },
                         onQueryChange = { searchQuery = it },
                         onClose = { closeSearch() },
                         modifier = Modifier,
@@ -1146,7 +1158,10 @@ fun ChatScreen(
                     .padding(innerPadding)
                     .then(backSwipeModifier),
             ) {
-                if (searchOpen && searchQuery.isNotBlank()) {
+                if (
+                    searchOpen &&
+                    (searchQuery.isNotBlank() || searchFilter != ChatSearchFilter.All)
+                ) {
                     ChatSearchResults(
                         chat = chat,
                         query = searchQuery,
@@ -1784,6 +1799,8 @@ private fun ChatTopBar(
 @Composable
 private fun ChatSearchTopBar(
     query: String,
+    filter: ChatSearchFilter,
+    onFilterChange: (ChatSearchFilter) -> Unit,
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1794,52 +1811,83 @@ private fun ChatSearchTopBar(
         focusRequester.requestFocus()
         keyboardController?.show()
     }
-    TopAppBar(
-        modifier = modifier,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-        ),
-        navigationIcon = {
-            FilledTonalIconButton(onClick = onClose) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = stringResource(R.string.cd_back),
+    Column(modifier = modifier) {
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            ),
+            navigationIcon = {
+                FilledTonalIconButton(onClick = onClose) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = stringResource(R.string.cd_back),
+                    )
+                }
+            },
+            title = {
+                TextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                    placeholder = { Text(text = stringResource(R.string.chat_search_hint)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent,
+                    ),
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close),
+                                    contentDescription = stringResource(R.string.cd_close),
+                                )
+                            }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
+                )
+            },
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(chatSearchFilterChips, key = { it.name }) { option ->
+                FilterChip(
+                    selected = filter == option,
+                    onClick = { onFilterChange(option) },
+                    label = { Text(text = stringResource(option.titleRes())) },
                 )
             }
-        },
-        title = {
-            TextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-                placeholder = { Text(text = stringResource(R.string.chat_search_hint)) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = stringResource(R.string.cd_close),
-                            )
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
-            )
-        },
-    )
+        }
+    }
+}
+
+private val chatSearchFilterChips = listOf(
+    ChatSearchFilter.All,
+    ChatSearchFilter.Media,
+    ChatSearchFilter.Files,
+    ChatSearchFilter.Links,
+    ChatSearchFilter.Voice,
+)
+
+private fun ChatSearchFilter.titleRes(): Int = when (this) {
+    ChatSearchFilter.All -> R.string.chat_search_filter_all
+    ChatSearchFilter.Media -> R.string.chat_search_filter_media
+    ChatSearchFilter.Files -> R.string.chat_search_filter_files
+    ChatSearchFilter.Links -> R.string.chat_search_filter_links
+    ChatSearchFilter.Voice -> R.string.chat_search_filter_voice
+    ChatSearchFilter.Music -> R.string.chat_search_filter_audio
 }
 
 @Composable
@@ -1862,7 +1910,13 @@ private fun ChatSearchResults(
         }
         completed && results.isEmpty() -> EmptyState(
             title = stringResource(R.string.chat_search_no_results),
-            description = stringResource(R.string.chat_search_no_results_description),
+            description = stringResource(
+                if (query.isBlank()) {
+                    R.string.chat_search_no_filter_results_description
+                } else {
+                    R.string.chat_search_no_results_description
+                },
+            ),
             modifier = modifier,
             iconRes = R.drawable.ic_search,
         )
@@ -1907,6 +1961,15 @@ private fun ChatSearchResultRow(
     val interactionSource = remember { MutableInteractionSource() }
     val snippet = remember(message.text, query, highlightColor, message.textEntities) {
         highlightSearchQuery(message.text, query, highlightColor, message.textEntities)
+    }
+    val mediaLabel = when (message.media) {
+        is ChatMedia.Photo -> stringResource(R.string.chat_search_media_photo)
+        is ChatMedia.Video, is ChatMedia.Animation ->
+            stringResource(R.string.chat_search_media_video)
+        is ChatMedia.Voice -> stringResource(R.string.chat_search_media_voice)
+        is ChatMedia.Audio -> stringResource(R.string.chat_search_media_audio)
+        is ChatMedia.Document -> stringResource(R.string.chat_search_media_file)
+        else -> null
     }
     Surface(
         modifier = Modifier
@@ -1963,7 +2026,7 @@ private fun ChatSearchResultRow(
                 }
             }
             Text(
-                text = snippet,
+                text = if (message.text.isBlank() && mediaLabel != null) mediaLabel else snippet,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,

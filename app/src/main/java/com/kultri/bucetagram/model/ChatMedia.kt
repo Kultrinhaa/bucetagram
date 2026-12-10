@@ -19,6 +19,7 @@ val ChatMedia.captionText: String?
         is ChatMedia.Audio -> caption
         is ChatMedia.Document -> caption
         is ChatMedia.Sticker -> null
+        is ChatMedia.Expired -> null
     }
 
 val ChatMedia.kind: ChatMediaKind
@@ -30,6 +31,7 @@ val ChatMedia.kind: ChatMediaKind
         is ChatMedia.Animation -> ChatMediaKind.Animation
         is ChatMedia.Audio -> ChatMediaKind.Audio
         is ChatMedia.Document -> ChatMediaKind.Document
+        is ChatMedia.Expired -> if (isVideo) ChatMediaKind.Video else ChatMediaKind.Photo
     }
 
 sealed interface ChatMedia {
@@ -45,6 +47,8 @@ sealed interface ChatMedia {
         val height: Int,
         val caption: String? = null,
         override val captionEntities: List<ChatTextEntity> = emptyList(),
+        val hasSpoiler: Boolean = false,
+        val isSecret: Boolean = false,
     ) : ChatMedia
 
     data class Sticker(
@@ -73,6 +77,8 @@ sealed interface ChatMedia {
         val fileName: String? = null,
         val caption: String? = null,
         override val captionEntities: List<ChatTextEntity> = emptyList(),
+        val hasSpoiler: Boolean = false,
+        val isSecret: Boolean = false,
     ) : ChatMedia
 
     data class Animation(
@@ -85,6 +91,7 @@ sealed interface ChatMedia {
         val fileName: String? = null,
         val caption: String? = null,
         override val captionEntities: List<ChatTextEntity> = emptyList(),
+        val hasSpoiler: Boolean = false,
     ) : ChatMedia
 
     data class Audio(
@@ -107,4 +114,10 @@ sealed interface ChatMedia {
         val caption: String? = null,
         override val captionEntities: List<ChatTextEntity> = emptyList(),
     ) : ChatMedia
+
+    /** Content that was opened and destroyed (view-once media). */
+    data class Expired(val isVideo: Boolean) : ChatMedia {
+        override val fileId: Int = 0
+        override val path: String? = null
+    }
 }

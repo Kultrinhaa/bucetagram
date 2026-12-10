@@ -118,7 +118,7 @@ fun BucetagramApp(
     onLoadMessages: (Long) -> Unit,
     onLoadOlderMessages: (Long) -> Unit,
     onSendMessage: (Long, String, ReplyTarget?, TdApi.InputTextQuote?) -> Unit,
-    onSendMedia: (Long, List<Uri>, String?, ReplyTarget?) -> Unit,
+    onSendMedia: (Long, List<Uri>, String?, ReplyTarget?, Boolean, Boolean) -> Unit,
     onDeleteMessage: (ChatMessage) -> Unit,
     onLogout: () -> Unit,
     service: TdlibService,
@@ -289,8 +289,8 @@ fun BucetagramApp(
                 onSend = { text, reply, quote ->
                     onSendMessage(chat.id, text, reply, quote)
                 },
-                onAttach = { uris, caption, reply ->
-                    onSendMedia(chat.id, uris, caption, reply)
+                onAttach = { uris, caption, reply, viewOnce, spoiler ->
+                    onSendMedia(chat.id, uris, caption, reply, viewOnce, spoiler)
                 },
                 onEdit = { message, text ->
                     service.editMessage(message.chatId, message.id, text)

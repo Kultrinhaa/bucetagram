@@ -143,6 +143,15 @@
     <string name="chat_media_saved">Saved</string>
     <string name="chat_media_save_failed">Could not save media</string>
     <string name="chat_share_failed">Could not share media</string>
+    <string name="chat_media_spoiler_hint">Tap to reveal</string>
+    <string name="chat_media_view_once_hint">Tap to view once</string>
+    <string name="chat_media_view_once_failed">Could not open media</string>
+    <string name="chat_media_expired">Opened</string>
+    <string name="chat_media_fullscreen">Full screen</string>
+    <string name="chat_media_next">Next</string>
+    <string name="chat_media_previous">Previous</string>
+    <string name="chat_send_spoiler">Send with spoiler</string>
+    <string name="chat_send_view_once">Send view once</string>
     <string name="chat_action_attach">Attach</string>
     <string name="chat_attach_file">File</string>
     <string name="chat_attach_gallery">Gallery</string>

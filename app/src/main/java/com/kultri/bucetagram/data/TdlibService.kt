@@ -1199,6 +1199,8 @@ class TdlibService private constructor(context: Context) {
         uri: Uri,
         caption: String?,
         reply: ReplyTarget?,
+        viewOnce: Boolean = false,
+        spoiler: Boolean = false,
     ) {
         cancelTyping(chatId)
         scope.launch {
@@ -1207,7 +1209,7 @@ class TdlibService private constructor(context: Context) {
                 _settingsError.value = appContext.getString(R.string.media_send_failed)
                 return@launch
             }
-            val content = buildInputMessageContent(prepared, caption)
+            val content = buildInputMessageContent(prepared, caption, viewOnce, spoiler)
             val replyTo = inputReplyTo(reply)
             send(
                 TdApi.SendMessage(chatId, null, replyTo, null, null, content),
@@ -1225,12 +1227,14 @@ class TdlibService private constructor(context: Context) {
         uris: List<Uri>,
         caption: String?,
         reply: ReplyTarget?,
+        viewOnce: Boolean = false,
+        spoiler: Boolean = false,
     ) {
         if (uris.isEmpty()) {
             return
         }
-        if (uris.size == 1) {
-            sendMedia(chatId, uris.first(), caption, reply)
+        if (uris.size == 1 || viewOnce) {
+            sendMedia(chatId, uris.first(), caption, reply, viewOnce, spoiler)
             return
         }
         cancelTyping(chatId)
@@ -1243,7 +1247,7 @@ class TdlibService private constructor(context: Context) {
                 return@launch
             }
             val contents = prepared.mapIndexed { index, media ->
-                buildInputMessageContent(media, if (index == 0) caption else null)
+                buildInputMessageContent(media, if (index == 0) caption else null, spoiler = spoiler)
             }.toTypedArray()
             send(
                 TdApi.SendMessageAlbum(
@@ -1528,12 +1532,19 @@ class TdlibService private constructor(context: Context) {
     private fun buildInputMessageContent(
         media: PreparedMedia,
         caption: String?,
+        viewOnce: Boolean = false,
+        spoiler: Boolean = false,
     ): TdApi.InputMessageContent {
         val inputFile = TdApi.InputFileLocal(media.file.absolutePath)
         val formattedCaption = caption
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?.let(MessageMarkup::parse)
+        val selfDestructType = if (viewOnce) {
+            TdApi.MessageSelfDestructTypeImmediately()
+        } else {
+            null
+        }
         return when {
             media.mimeType == "image/gif" -> TdApi.InputMessageAnimation(
                 TdApi.InputAnimation(
@@ -1546,7 +1557,7 @@ class TdlibService private constructor(context: Context) {
                 ),
                 formattedCaption,
                 false,
-                false,
+                spoiler,
             )
             media.mimeType in photoMimeTypes -> TdApi.InputMessagePhoto(
                 TdApi.InputPhoto(
@@ -1559,8 +1570,8 @@ class TdlibService private constructor(context: Context) {
                 ),
                 formattedCaption,
                 false,
-                null,
-                false,
+                selfDestructType,
+                spoiler,
             )
             media.mimeType == "video/mp4" -> TdApi.InputMessageVideo(
                 TdApi.InputVideo(
@@ -1572,12 +1583,12 @@ class TdlibService private constructor(context: Context) {
                     media.duration,
                     media.width,
                     media.height,
-                    true,
+                    !viewOnce,
                 ),
                 formattedCaption,
                 false,
-                null,
-                false,
+                selfDestructType,
+                spoiler,
             )
             media.mimeType in audioMimeTypes -> TdApi.InputMessageAudio(
                 TdApi.InputAudio(
@@ -3319,6 +3330,8 @@ class TdlibService private constructor(context: Context) {
             is TdApi.MessageVideo -> ChatMediaKind.Video
             is TdApi.MessageVideoNote -> ChatMediaKind.Video
             is TdApi.MessageAnimation -> ChatMediaKind.Animation
+            is TdApi.MessageExpiredPhoto -> ChatMediaKind.Photo
+            is TdApi.MessageExpiredVideo -> ChatMediaKind.Video
             is TdApi.MessageAudio -> ChatMediaKind.Audio
             is TdApi.MessageDocument -> ChatMediaKind.Document
             else -> null
@@ -3910,6 +3923,28 @@ class TdlibService private constructor(context: Context) {
         mainHandler.post { callbacks.forEach { callback -> callback(path) } }
     }
 
+    fun openMessageContent(chatId: Long, messageId: Long) {
+        send(TdApi.OpenMessageContent(chatId, messageId), onError = {})
+    }
+
+    /**
+     * Copies view-once media to the app cache before TDLib destroys the message content,
+     * so the viewer still has a readable file while the media is displayed.
+     */
+    fun cacheViewOnceFile(messageId: Long, path: String, onResult: (String?) -> Unit) {
+        scope.launch {
+            val cached = withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = File(path)
+                    val target = File(appContext.cacheDir, "view_once_${messageId}_${source.name}")
+                    source.copyTo(target, overwrite = true)
+                    target.absolutePath
+                }.getOrNull()
+            }
+            mainHandler.post { onResult(cached) }
+        }
+    }
+
     private fun requestFile(file: TdApi.File?, priority: Int = 16): String? {
         if (file == null) {
             return null
@@ -4070,6 +4105,7 @@ class TdlibService private constructor(context: Context) {
         is ChatMedia.Animation -> copy(path = null, thumbnailPath = null)
         is ChatMedia.Audio -> copy(path = null)
         is ChatMedia.Document -> copy(path = null)
+        is ChatMedia.Expired -> this
     }
 
     private fun toActiveSession(session: TdApi.Session): ActiveSession {
@@ -4181,6 +4217,8 @@ class TdlibService private constructor(context: Context) {
                     captionEntities = content.caption?.entities
                         ?.mapNotNull(::toChatTextEntity)
                         .orEmpty(),
+                    hasSpoiler = content.hasSpoiler,
+                    isSecret = content.isSecret,
                 )
             }
             is TdApi.MessageSticker -> {
@@ -4221,6 +4259,8 @@ class TdlibService private constructor(context: Context) {
                     captionEntities = content.caption?.entities
                         ?.mapNotNull(::toChatTextEntity)
                         .orEmpty(),
+                    hasSpoiler = content.hasSpoiler,
+                    isSecret = content.isSecret,
                 )
             }
             is TdApi.MessageAnimation -> {
@@ -4238,6 +4278,7 @@ class TdlibService private constructor(context: Context) {
                     captionEntities = content.caption?.entities
                         ?.mapNotNull(::toChatTextEntity)
                         .orEmpty(),
+                    hasSpoiler = content.hasSpoiler,
                 )
             }
             is TdApi.MessageAudio -> {
@@ -4269,6 +4310,8 @@ class TdlibService private constructor(context: Context) {
                         .orEmpty(),
                 )
             }
+            is TdApi.MessageExpiredPhoto -> ChatMedia.Expired(isVideo = false)
+            is TdApi.MessageExpiredVideo -> ChatMedia.Expired(isVideo = true)
             else -> null
         }
     }
@@ -4355,6 +4398,8 @@ class TdlibService private constructor(context: Context) {
                 appContext.getString(R.string.preview_poll)
             }
             is TdApi.MessageCall -> appContext.getString(R.string.preview_call)
+            is TdApi.MessageExpiredPhoto -> appContext.getString(R.string.preview_photo)
+            is TdApi.MessageExpiredVideo -> appContext.getString(R.string.preview_video)
             else -> ""
         }
     }

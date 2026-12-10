@@ -136,6 +136,7 @@ object MessageCopyFormatter {
         is ChatMedia.Animation -> media.caption
         is ChatMedia.Audio -> media.caption
         is ChatMedia.Document -> media.caption
+        is ChatMedia.Expired -> null
     }
 
     private fun replyShort(context: Context, replySender: String?): String {

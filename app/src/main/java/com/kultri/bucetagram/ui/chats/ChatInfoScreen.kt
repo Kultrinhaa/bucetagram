@@ -528,7 +528,9 @@ private fun ProfileContent(
     onDeleteClick: () -> Unit = {},
 ) {
     val photoMessages = remember(mediaMessages) {
-        mediaMessages.filter { it.media is ChatMedia.Photo }.take(40)
+        mediaMessages
+            .filter { (it.media as? ChatMedia.Photo)?.isSecret == false }
+            .take(40)
     }
     val messageAction = onMessageClick
     LazyColumn(modifier = modifier) {

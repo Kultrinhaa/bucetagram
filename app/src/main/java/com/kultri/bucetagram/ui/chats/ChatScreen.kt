@@ -112,6 +112,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -211,7 +212,7 @@ fun ChatScreen(
     onLoad: () -> Unit,
     onLoadOlder: () -> Unit,
     onSend: (String, ReplyTarget?, TdApi.InputTextQuote?) -> Unit,
-    onAttach: (List<Uri>, String?, ReplyTarget?) -> Unit,
+    onAttach: (List<Uri>, String?, ReplyTarget?, Boolean, Boolean) -> Unit,
     onEdit: (ChatMessage, String) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
@@ -236,7 +237,9 @@ fun ChatScreen(
         messages
             .filter { it.albumId != 0L }
             .groupBy { it.albumId }
-            .filterValues { album -> album.all { it.media is ChatMedia.Photo } }
+            .filterValues { album ->
+                album.all { (it.media as? ChatMedia.Photo)?.isSecret == false }
+            }
             .filterValues { it.size > 1 }
             .mapValues { (_, album) ->
                 album.mapNotNull { (it.media as? ChatMedia.Photo) }
@@ -327,6 +330,8 @@ fun ChatScreen(
     }
     var draft by rememberSaveable(chat.id) { mutableStateOf("") }
     var draftLoaded by remember(chat.id) { mutableStateOf(false) }
+    var mediaSpoiler by remember(chat.id) { mutableStateOf(false) }
+    var mediaViewOnce by remember(chat.id) { mutableStateOf(false) }
     var replyTarget by remember(chat.id) { mutableStateOf<ReplyTarget?>(null) }
     val externalReplyPreviews = remember(chat.id) {
         mutableStateMapOf<Pair<Long, Long>, ReplyTarget>()
@@ -341,6 +346,10 @@ fun ChatScreen(
     var messageInfo by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     var photoViewerPaths by remember(chat.id) { mutableStateOf<List<String>>(emptyList()) }
     var photoViewerIndex by remember(chat.id) { mutableIntStateOf(0) }
+    var videoViewerPaths by remember(chat.id) { mutableStateOf<List<String>>(emptyList()) }
+    var videoViewerIndex by remember(chat.id) { mutableIntStateOf(0) }
+    var viewOncePhotoPath by remember(chat.id) { mutableStateOf<String?>(null) }
+    var viewOnceVideoPath by remember(chat.id) { mutableStateOf<String?>(null) }
     var replyInAnotherChatSource by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     fun startReply(message: ChatMessage) {
         replyTarget = ReplyTarget(
@@ -376,18 +385,34 @@ fun ChatScreen(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         if (uris.isNotEmpty()) {
-            onAttach(uris, draft.trim().takeIf { it.isNotBlank() }, replyTarget)
+            onAttach(
+                uris,
+                draft.trim().takeIf { it.isNotBlank() },
+                replyTarget,
+                mediaViewOnce,
+                mediaSpoiler,
+            )
             draft = ""
             clearReply()
+            mediaViewOnce = false
+            mediaSpoiler = false
         }
     }
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(10),
     ) { uris ->
         if (uris.isNotEmpty()) {
-            onAttach(uris, draft.trim().takeIf { it.isNotBlank() }, replyTarget)
+            onAttach(
+                uris,
+                draft.trim().takeIf { it.isNotBlank() },
+                replyTarget,
+                mediaViewOnce,
+                mediaSpoiler,
+            )
             draft = ""
             clearReply()
+            mediaViewOnce = false
+            mediaSpoiler = false
         }
     }
     fun startVoiceRecording() {
@@ -678,10 +703,47 @@ fun ChatScreen(
 
     fun openPhotoViewer(path: String) {
         val paths = messages.mapNotNull { message ->
-            (message.media as? ChatMedia.Photo)?.path
+            (message.media as? ChatMedia.Photo)
+                ?.takeIf { !it.isSecret }
+                ?.path
         }.distinct()
         photoViewerPaths = paths.ifEmpty { listOf(path) }
         photoViewerIndex = photoViewerPaths.indexOf(path).coerceAtLeast(0)
+    }
+
+    fun openVideoViewer(path: String) {
+        val paths = messages.mapNotNull { message ->
+            (message.media as? ChatMedia.Video)
+                ?.takeIf { !it.isSecret }
+                ?.path
+        }.distinct()
+        videoViewerPaths = paths.ifEmpty { listOf(path) }
+        videoViewerIndex = videoViewerPaths.indexOf(path).coerceAtLeast(0)
+    }
+
+    fun openViewOnceMedia(message: ChatMessage, media: ChatMedia) {
+        val fileId = when (media) {
+            is ChatMedia.Photo -> media.fileId
+            is ChatMedia.Video -> media.fileId
+            else -> return
+        }
+        val isVideo = media is ChatMedia.Video
+        service.downloadFile(fileId) { path ->
+            if (path == null) {
+                Toast.makeText(context, R.string.chat_media_view_once_failed, Toast.LENGTH_SHORT)
+                    .show()
+                return@downloadFile
+            }
+            service.cacheViewOnceFile(message.id, path) { cached ->
+                val playable = cached ?: path
+                service.openMessageContent(message.chatId, message.id)
+                if (isVideo) {
+                    viewOnceVideoPath = playable
+                } else {
+                    viewOncePhotoPath = playable
+                }
+            }
+        }
     }
 
     fun pressBotButton(message: ChatMessage, button: BotButton) {
@@ -1027,6 +1089,11 @@ fun ChatScreen(
                             onShareContact = { showContactPicker = true },
                             onCreatePoll = { showPollDialog = true },
                             onShareLocation = { requestLocation() },
+                            sendSpoiler = mediaSpoiler,
+                            sendViewOnce = mediaViewOnce,
+                            canSendViewOnce = !chat.isGroup,
+                            onToggleSpoiler = { mediaSpoiler = !mediaSpoiler },
+                            onToggleViewOnce = { mediaViewOnce = !mediaViewOnce },
                             isRecording = voiceRecorder != null,
                             recordingDurationSeconds = recordingSeconds,
                             onStartRecording = { requestVoiceRecording() },
@@ -1139,6 +1206,8 @@ fun ChatScreen(
                                     pressBotButton(target, button)
                                 },
                                 onOpenPhoto = ::openPhotoViewer,
+                                onOpenVideo = ::openVideoViewer,
+                                onOpenViewOnce = ::openViewOnceMedia,
                                 onOpenSender = { userId ->
                                     profileInitialUserId = userId
                                     showProfile = true
@@ -1465,6 +1534,38 @@ fun ChatScreen(
             paths = photoViewerPaths,
             initialIndex = photoViewerIndex,
             onDismiss = { photoViewerPaths = emptyList() },
+        )
+    }
+
+    if (videoViewerPaths.isNotEmpty()) {
+        FullScreenVideoViewer(
+            paths = videoViewerPaths,
+            initialIndex = videoViewerIndex,
+            onDismiss = { videoViewerPaths = emptyList() },
+        )
+    }
+
+    viewOncePhotoPath?.let { path ->
+        FullScreenImageViewer(
+            paths = listOf(path),
+            initialIndex = 0,
+            allowActions = false,
+            onDismiss = {
+                viewOncePhotoPath = null
+                File(path).delete()
+            },
+        )
+    }
+
+    viewOnceVideoPath?.let { path ->
+        FullScreenVideoViewer(
+            paths = listOf(path),
+            initialIndex = 0,
+            allowNavigation = false,
+            onDismiss = {
+                viewOnceVideoPath = null
+                File(path).delete()
+            },
         )
     }
 }
@@ -2241,6 +2342,8 @@ private fun MessageBubble(
     onVotePoll: (ChatMessage, List<Int>) -> Unit,
     onBotButton: (ChatMessage, BotButton) -> Unit,
     onOpenPhoto: (String) -> Unit,
+    onOpenVideo: (String) -> Unit,
+    onOpenViewOnce: (ChatMessage, ChatMedia) -> Unit,
     onOpenSender: (Long) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
@@ -2565,6 +2668,7 @@ private fun MessageBubble(
                             albumPhotos = albumPhotos,
                             contentColor = contentColor,
                             onOpenPhoto = onOpenPhoto,
+                            onOpenViewOnce = { onOpenViewOnce(message, media) },
                         )
                         is ChatMedia.Sticker -> StickerMessage(
                             media = media,
@@ -2577,6 +2681,8 @@ private fun MessageBubble(
                         is ChatMedia.Video -> VideoMessage(
                             media = media,
                             contentColor = contentColor,
+                            onOpenVideo = onOpenVideo,
+                            onOpenViewOnce = { onOpenViewOnce(message, media) },
                         )
                         is ChatMedia.Animation -> AnimationMessage(
                             media = media,
@@ -2587,6 +2693,10 @@ private fun MessageBubble(
                             contentColor = contentColor,
                         )
                         is ChatMedia.Document -> DocumentMessage(
+                            media = media,
+                            contentColor = contentColor,
+                        )
+                        is ChatMedia.Expired -> ExpiredMediaMessage(
                             media = media,
                             contentColor = contentColor,
                         )
@@ -2898,7 +3008,15 @@ private fun MessageBubble(
                         },
                     )
                 }
-                if (message.media != null && message.sendState == MessageSendState.Sent) {
+                val mediaSavable = message.media?.let { media ->
+                    when (media) {
+                        is ChatMedia.Photo -> !media.isSecret
+                        is ChatMedia.Video -> !media.isSecret
+                        is ChatMedia.Expired -> false
+                        else -> true
+                    }
+                } == true
+                if (mediaSavable && message.sendState == MessageSendState.Sent) {
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -3345,6 +3463,9 @@ private fun AlbumPhotoGrid(
             ) {
                 row.forEach { photo ->
                     val path = photo.path
+                    var revealed by remember(photo.fileId) {
+                        mutableStateOf(!photo.hasSpoiler)
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -3353,7 +3474,9 @@ private fun AlbumPhotoGrid(
                             .background(contentColor.copy(alpha = 0.08f))
                             .then(
                                 if (path != null) {
-                                    Modifier.clickable { onOpenPhoto(path) }
+                                    Modifier.clickable {
+                                        if (revealed) onOpenPhoto(path) else revealed = true
+                                    }
                                 } else {
                                     Modifier
                                 },
@@ -3364,9 +3487,14 @@ private fun AlbumPhotoGrid(
                             AsyncImage(
                                 model = File(path),
                                 contentDescription = stringResource(R.string.preview_photo),
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .blur(if (revealed) 0.dp else 24.dp),
                                 contentScale = ContentScale.Crop,
                             )
+                            if (!revealed) {
+                                SpoilerOverlay(onReveal = { revealed = true })
+                            }
                         } else {
                             MediaLoading(contentColor)
                         }
@@ -3381,12 +3509,132 @@ private fun AlbumPhotoGrid(
 }
 
 @Composable
+private fun SpoilerOverlay(onReveal: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f))
+            .clickable(onClick = onReveal),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                painter = painterResource(R.drawable.ic_visibility),
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+                tint = Color.White,
+            )
+            Spacer(modifier = Modifier.size(4.dp))
+            Text(
+                text = stringResource(R.string.chat_media_spoiler_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewOncePlaceholder(
+    isVideo: Boolean,
+    contentColor: Color,
+    onOpen: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .width(220.dp)
+            .clickable(onClick = onOpen),
+        shape = RoundedCornerShape(18.dp),
+        color = contentColor.copy(alpha = 0.10f),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_visibility),
+                contentDescription = null,
+                modifier = Modifier.size(30.dp),
+                tint = contentColor,
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+                text = stringResource(
+                    if (isVideo) R.string.preview_video else R.string.preview_photo,
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                color = contentColor,
+            )
+            Text(
+                text = stringResource(R.string.chat_media_view_once_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.7f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpiredMediaMessage(
+    media: ChatMedia.Expired,
+    contentColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = contentColor.copy(alpha = 0.10f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_visibility_off),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = contentColor.copy(alpha = 0.8f),
+            )
+            Spacer(modifier = Modifier.size(8.dp))
+            Column {
+                Text(
+                    text = stringResource(
+                        if (media.isVideo) R.string.preview_video else R.string.preview_photo,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentColor,
+                )
+                Text(
+                    text = stringResource(R.string.chat_media_expired),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.7f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PhotoMessage(
     media: ChatMedia.Photo,
     albumPhotos: List<ChatMedia.Photo>,
     contentColor: Color,
     onOpenPhoto: (String) -> Unit,
+    onOpenViewOnce: () -> Unit,
 ) {
+    if (media.isSecret) {
+        Column {
+            ViewOncePlaceholder(
+                isVideo = false,
+                contentColor = contentColor,
+                onOpen = onOpenViewOnce,
+            )
+            MediaCaption(
+                caption = media.caption,
+                contentColor = contentColor,
+                entities = media.captionEntities,
+            )
+        }
+        return
+    }
     val ratio = if (media.width > 0 && media.height > 0) {
         media.width.toFloat() / media.height.toFloat()
     } else {
@@ -3410,17 +3658,29 @@ private fun PhotoMessage(
         )
     } else {
         val photoPath = media.path
+        var revealed by remember(media.fileId) { mutableStateOf(!media.hasSpoiler) }
         if (photoPath != null) {
-            AsyncImage(
-                model = File(photoPath),
-                contentDescription = stringResource(R.string.preview_photo),
+            Box(
                 modifier = Modifier
                     .width(width)
                     .height(height)
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable { onOpenPhoto(photoPath) },
-                contentScale = ContentScale.Crop,
-            )
+                    .clickable {
+                        if (revealed) onOpenPhoto(photoPath) else revealed = true
+                    },
+            ) {
+                AsyncImage(
+                    model = File(photoPath),
+                    contentDescription = stringResource(R.string.preview_photo),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .blur(if (revealed) 0.dp else 24.dp),
+                    contentScale = ContentScale.Crop,
+                )
+                if (!revealed) {
+                    SpoilerOverlay(onReveal = { revealed = true })
+                }
+            }
         } else {
             Box(
                 modifier = Modifier
@@ -3459,6 +3719,7 @@ private fun PhotoMessage(
 private fun FullScreenImageViewer(
     paths: List<String>,
     initialIndex: Int,
+    allowActions: Boolean = true,
     onDismiss: () -> Unit,
 ) {
     if (paths.isEmpty()) {
@@ -3470,6 +3731,7 @@ private fun FullScreenImageViewer(
     val path = paths[index]
     var scale by remember(path) { mutableFloatStateOf(1f) }
     var offset by remember(path) { mutableStateOf(Offset.Zero) }
+    val context = LocalContext.current
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -3495,6 +3757,41 @@ private fun FullScreenImageViewer(
                             offset = if (newScale > 1f) offset + pan else Offset.Zero
                         }
                     }
+                    .pointerInput(paths.size, index, scale) {
+                        if (paths.size < 2 || scale > 1.01f) {
+                            return@pointerInput
+                        }
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var totalX = 0f
+                            var totalY = 0f
+                            var maxPointers = 1
+                            var pressed = true
+                            while (pressed) {
+                                val event = awaitPointerEvent()
+                                maxPointers = maxOf(
+                                    maxPointers,
+                                    event.changes.count { it.pressed },
+                                )
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change != null) {
+                                    totalX += change.position.x - change.previousPosition.x
+                                    totalY += change.position.y - change.previousPosition.y
+                                }
+                                pressed = event.changes.any { it.pressed }
+                            }
+                            val threshold = size.width * 0.18f
+                            if (maxPointers == 1 && abs(totalX) > threshold &&
+                                abs(totalX) > abs(totalY) * 1.2f
+                            ) {
+                                if (totalX < 0 && index < paths.lastIndex) {
+                                    index++
+                                } else if (totalX > 0 && index > 0) {
+                                    index--
+                                }
+                            }
+                        }
+                    }
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
@@ -3511,12 +3808,11 @@ private fun FullScreenImageViewer(
                     enabled = index > 0,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(8.dp),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = stringResource(R.string.cd_back),
+                        contentDescription = stringResource(R.string.chat_media_previous),
                         tint = if (index > 0) Color.White else Color.White.copy(alpha = 0.3f),
                     )
                 }
@@ -3527,12 +3823,11 @@ private fun FullScreenImageViewer(
                     enabled = index < paths.lastIndex,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(8.dp),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_arrow_forward),
-                        contentDescription = stringResource(R.string.chat_forward_title),
+                        contentDescription = stringResource(R.string.chat_media_next),
                         tint = if (index < paths.lastIndex) {
                             Color.White
                         } else {
@@ -3540,86 +3835,274 @@ private fun FullScreenImageViewer(
                         },
                     )
                 }
-                Text(
-                    text = "${index + 1} / ${paths.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(top = 20.dp),
-                )
             }
-            Row(
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent),
+                        ),
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
             ) {
-                val context = LocalContext.current
-                IconButton(
-                    onClick = {
-                        val photo = ChatMedia.Photo(
-                            fileId = 0,
-                            path = path,
-                            width = 0,
-                            height = 0,
-                        )
-                        val saved = MediaSaver.save(context, path, photo)
-                        Toast.makeText(
-                            context,
-                            if (saved) R.string.chat_media_saved
-                            else R.string.chat_media_save_failed,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    },
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_download),
-                        contentDescription = stringResource(R.string.chat_action_save_media),
-                        tint = Color.White,
+                if (paths.size > 1) {
+                    Text(
+                        text = "${index + 1} / ${paths.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
-                IconButton(
-                    onClick = {
-                        runCatching {
-                            val file = File(path)
-                            val uri = FileProvider.getUriForFile(
-                                context,
-                                "${context.packageName}.files",
-                                file,
-                            )
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = MediaSaver.mimeType(
-                                    ChatMedia.Photo(
-                                        fileId = 0,
-                                        path = path,
-                                        width = 0,
-                                        height = 0,
-                                    ),
-                                    file,
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (allowActions) {
+                        IconButton(
+                            onClick = {
+                                val photo = ChatMedia.Photo(
+                                    fileId = 0,
+                                    path = path,
+                                    width = 0,
+                                    height = 0,
                                 )
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                val saved = MediaSaver.save(context, path, photo)
+                                Toast.makeText(
+                                    context,
+                                    if (saved) {
+                                        R.string.chat_media_saved
+                                    } else {
+                                        R.string.chat_media_save_failed
+                                    },
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_download),
+                                contentDescription = stringResource(R.string.chat_action_save_media),
+                                tint = Color.White,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                runCatching {
+                                    val file = File(path)
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.files",
+                                        file,
+                                    )
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = MediaSaver.mimeType(
+                                            ChatMedia.Photo(
+                                                fileId = 0,
+                                                path = path,
+                                                width = 0,
+                                                height = 0,
+                                            ),
+                                            file,
+                                        )
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, null))
+                                }.onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        R.string.chat_share_failed,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_share),
+                                contentDescription = stringResource(R.string.chat_action_share),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.cd_close),
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullScreenVideoViewer(
+    paths: List<String>,
+    initialIndex: Int,
+    allowNavigation: Boolean = true,
+    onDismiss: () -> Unit,
+) {
+    if (paths.isEmpty()) {
+        return
+    }
+    var index by remember(paths) {
+        mutableIntStateOf(initialIndex.coerceIn(0, paths.lastIndex))
+    }
+    val path = paths[index]
+    var videoView by remember(path) { mutableStateOf<VideoView?>(null) }
+    var playing by remember(path) { mutableStateOf(true) }
+
+    DisposableEffect(path) {
+        onDispose {
+            videoView?.stopPlayback()
+            videoView = null
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            AndroidView(
+                factory = { context ->
+                    VideoView(context).apply {
+                        tag = path
+                        setVideoPath(path)
+                        val controller = MediaController(context)
+                        controller.setAnchorView(this)
+                        setMediaController(controller)
+                        setOnPreparedListener { player ->
+                            player.start()
+                            playing = true
+                        }
+                        setOnCompletionListener { playing = false }
+                        videoView = this
+                    }
+                },
+                update = { view ->
+                    if (view.tag != path) {
+                        view.tag = path
+                        view.setVideoPath(path)
+                        view.start()
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable {
+                        val view = videoView ?: return@clickable
+                        runCatching {
+                            if (view.isPlaying) {
+                                view.pause()
+                                playing = false
+                            } else {
+                                view.start()
+                                playing = true
                             }
-                            context.startActivity(Intent.createChooser(intent, null))
-                        }.onFailure {
-                            Toast.makeText(
-                                context,
-                                R.string.chat_share_failed,
-                                Toast.LENGTH_SHORT,
-                            ).show()
                         }
                     },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!playing) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.45f),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_play),
+                            contentDescription = stringResource(R.string.preview_video),
+                            modifier = Modifier
+                                .padding(16.dp)
+                                .size(40.dp),
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+            if (allowNavigation && paths.size > 1) {
+                IconButton(
+                    onClick = { index = (index - 1).coerceAtLeast(0) },
+                    enabled = index > 0,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.35f), CircleShape),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_share),
-                        contentDescription = stringResource(R.string.chat_action_share),
-                        tint = Color.White,
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = stringResource(R.string.chat_media_previous),
+                        tint = if (index > 0) Color.White else Color.White.copy(alpha = 0.3f),
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(
+                    onClick = { index = (index + 1).coerceAtMost(paths.lastIndex) },
+                    enabled = index < paths.lastIndex,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.35f), CircleShape),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_forward),
+                        contentDescription = stringResource(R.string.chat_media_next),
+                        tint = if (index < paths.lastIndex) {
+                            Color.White
+                        } else {
+                            Color.White.copy(alpha = 0.3f)
+                        },
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent),
+                        ),
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
+                if (paths.size > 1) {
+                    Text(
+                        text = "${index + 1} / ${paths.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.cd_close),
@@ -3773,10 +4256,28 @@ private fun VoiceMessage(
 private fun VideoMessage(
     media: ChatMedia.Video,
     contentColor: Color,
+    onOpenVideo: (String) -> Unit,
+    onOpenViewOnce: () -> Unit,
 ) {
+    if (media.isSecret) {
+        Column {
+            ViewOncePlaceholder(
+                isVideo = true,
+                contentColor = contentColor,
+                onOpen = onOpenViewOnce,
+            )
+            MediaCaption(
+                caption = media.caption,
+                contentColor = contentColor,
+                entities = media.captionEntities,
+            )
+        }
+        return
+    }
     val videoPath = media.path
     var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
     var playing by remember(videoPath) { mutableStateOf(false) }
+    var revealed by remember(media.fileId) { mutableStateOf(!media.hasSpoiler) }
 
     DisposableEffect(videoPath) {
         onDispose {
@@ -3794,7 +4295,20 @@ private fun VideoMessage(
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
-            if (videoPath != null) {
+            if (!revealed) {
+                val thumbnailPath = media.thumbnailPath
+                if (thumbnailPath != null) {
+                    AsyncImage(
+                        model = File(thumbnailPath),
+                        contentDescription = stringResource(R.string.preview_video),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(24.dp),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                SpoilerOverlay(onReveal = { revealed = true })
+            } else if (videoPath != null) {
                 AndroidView(
                     factory = { context ->
                         VideoView(context).apply {
@@ -3848,6 +4362,27 @@ private fun VideoMessage(
                         }
                     }
                 }
+                IconButton(
+                    onClick = {
+                        runCatching {
+                            videoView?.pause()
+                        }
+                        playing = false
+                        onOpenVideo(videoPath)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(32.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_fullscreen),
+                        contentDescription = stringResource(R.string.chat_media_fullscreen),
+                        modifier = Modifier.size(20.dp),
+                        tint = Color.White,
+                    )
+                }
             } else {
                 val thumbnailPath = media.thumbnailPath
                 if (thumbnailPath != null) {
@@ -3877,6 +4412,7 @@ private fun AnimationMessage(
 ) {
     val videoPath = media.path
     var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
+    var revealed by remember(media.fileId) { mutableStateOf(!media.hasSpoiler) }
     DisposableEffect(videoPath) {
         onDispose {
             videoView?.stopPlayback()
@@ -3884,6 +4420,28 @@ private fun AnimationMessage(
         }
     }
     when {
+        !revealed -> {
+            Box(
+                modifier = Modifier
+                    .size(220.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                val thumbnailPath = media.thumbnailPath
+                if (thumbnailPath != null) {
+                    AsyncImage(
+                        model = File(thumbnailPath),
+                        contentDescription = stringResource(R.string.preview_animation),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(24.dp),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                SpoilerOverlay(onReveal = { revealed = true })
+            }
+        }
         videoPath != null -> {
             AndroidView(
                 factory = { context ->
@@ -4249,6 +4807,11 @@ private fun MessageComposer(
     onShareContact: () -> Unit,
     onCreatePoll: () -> Unit,
     onShareLocation: () -> Unit,
+    sendSpoiler: Boolean,
+    sendViewOnce: Boolean,
+    canSendViewOnce: Boolean,
+    onToggleSpoiler: () -> Unit,
+    onToggleViewOnce: () -> Unit,
     isRecording: Boolean,
     recordingDurationSeconds: Int,
     onStartRecording: () -> Unit,
@@ -4433,6 +4996,44 @@ private fun MessageComposer(
                                     onAttachGallery()
                                 },
                             )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_send_spoiler)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_format_spoiler),
+                                        contentDescription = null,
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (sendSpoiler) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_check),
+                                            contentDescription = null,
+                                        )
+                                    }
+                                },
+                                onClick = onToggleSpoiler,
+                            )
+                            if (canSendViewOnce) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_send_view_once)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_visibility),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        if (sendViewOnce) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_check),
+                                                contentDescription = null,
+                                            )
+                                        }
+                                    },
+                                    onClick = onToggleViewOnce,
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.chat_attach_file)) },
                                 leadingIcon = {

@@ -230,6 +230,8 @@
     <string name="chat_action_unpin">Unpin</string>
     <string name="chat_action_forward">Forward</string>
     <string name="chat_action_select">Select</string>
+    <string name="chat_action_see_more">See more</string>
+    <string name="chat_action_show_less">Show less</string>
     <string name="chat_selected_count">%1$d selected</string>
     <string name="chat_forward_title">Forward to</string>
     <string name="chat_reply_another_chat_title">Reply in</string>

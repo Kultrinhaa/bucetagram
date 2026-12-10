@@ -2428,6 +2428,12 @@ private fun MessageBubble(
     onMenuExpandedChange: (Boolean) -> Unit,
     onBubblePositioned: ((Rect) -> Unit)? = null,
 ) {
+    var menuShowMore by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(menuExpanded) {
+        if (!menuExpanded) {
+            menuShowMore = false
+        }
+    }
     val outgoing = message.outgoing
     val containerColor = if (outgoing) {
         MaterialTheme.colorScheme.primaryContainer
@@ -3011,46 +3017,6 @@ private fun MessageBubble(
                         onReply(message)
                     },
                 )
-                if (message.canBeQuoted) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.chat_action_quote),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_format_quote),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onQuote(message)
-                        },
-                    )
-                }
-                if (message.sendState == MessageSendState.Sent) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.chat_action_reply_another_chat),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_reply),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onReplyInAnotherChat(message)
-                        },
-                    )
-                }
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -3069,150 +3035,220 @@ private fun MessageBubble(
                         onCopy(message)
                     },
                 )
-                if (message.sendState == MessageSendState.Sent) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.chat_action_copy_link),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_link),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onCopyLink(message)
-                        },
-                    )
-                }
-                val mediaSavable = message.media != null && message.canBeForwarded()
-                if (mediaSavable && message.sendState == MessageSendState.Sent) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.chat_action_save_media),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_download),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onSaveMedia(message)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.chat_action_share),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_share),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onShareMedia(message)
-                        },
-                    )
-                    if (message.media is ChatMedia.Animation) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.chat_action_save_gif),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_gif_box),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                onMenuExpandedChange(false)
-                                onSaveAnimation(message)
-                            },
-                        )
-                    }
-                }
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = stringResource(R.string.chat_action_info),
+                            text = stringResource(
+                                if (menuShowMore) {
+                                    R.string.chat_action_show_less
+                                } else {
+                                    R.string.chat_action_see_more
+                                },
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     },
                     leadingIcon = {
                         Icon(
-                            painter = painterResource(R.drawable.ic_info),
+                            painter = painterResource(
+                                if (menuShowMore) {
+                                    R.drawable.ic_close
+                                } else {
+                                    R.drawable.ic_more_vert
+                                },
+                            ),
                             contentDescription = null,
                         )
                     },
-                    onClick = {
-                        onMenuExpandedChange(false)
-                        onShowInfo(message)
-                    },
+                    onClick = { menuShowMore = !menuShowMore },
                 )
-                if (
-                    message.outgoing &&
-                    message.sendState == MessageSendState.Sent &&
-                    (message.media != null || message.text.isNotBlank())
-                ) {
+                if (menuShowMore) {
+                    if (message.canBeQuoted) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_action_quote),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_format_quote),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onQuote(message)
+                            },
+                        )
+                    }
+                    if (message.sendState == MessageSendState.Sent) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_action_reply_another_chat),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_reply),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onReplyInAnotherChat(message)
+                            },
+                        )
+                    }
+                    if (message.sendState == MessageSendState.Sent) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_action_copy_link),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_link),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onCopyLink(message)
+                            },
+                        )
+                    }
+                    val mediaSavable = message.media != null && message.canBeForwarded()
+                    if (mediaSavable && message.sendState == MessageSendState.Sent) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_action_save_media),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_download),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onSaveMedia(message)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_action_share),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_share),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onShareMedia(message)
+                            },
+                        )
+                        if (message.media is ChatMedia.Animation) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.chat_action_save_gif),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_gif_box),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    onMenuExpandedChange(false)
+                                    onSaveAnimation(message)
+                                },
+                            )
+                        }
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = stringResource(R.string.chat_action_edit),
+                                text = stringResource(R.string.chat_action_info),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         },
                         leadingIcon = {
                             Icon(
-                                painter = painterResource(R.drawable.ic_edit),
+                                painter = painterResource(R.drawable.ic_info),
                                 contentDescription = null,
                             )
                         },
                         onClick = {
                             onMenuExpandedChange(false)
-                            onEdit(message)
+                            onShowInfo(message)
                         },
                     )
+                    if (
+                        message.outgoing &&
+                        message.sendState == MessageSendState.Sent &&
+                        (message.media != null || message.text.isNotBlank())
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_action_edit),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_edit),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onEdit(message)
+                            },
+                        )
+                    }
+                    if (message.sendState == MessageSendState.Sent) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(
+                                        if (message.isPinned) R.string.chat_action_unpin
+                                        else R.string.chat_action_pin,
+                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_push_pin),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onPinToggle(message, !message.isPinned)
+                            },
+                        )
+                    }
                 }
-                if (message.sendState == MessageSendState.Sent) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(
-                                    if (message.isPinned) R.string.chat_action_unpin
-                                    else R.string.chat_action_pin,
-                                ),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_push_pin),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onPinToggle(message, !message.isPinned)
-                        },
-                    )
-                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 DropdownMenuItem(
                     text = {
                         Text(

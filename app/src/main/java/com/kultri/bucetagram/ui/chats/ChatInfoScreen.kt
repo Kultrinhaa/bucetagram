@@ -1031,6 +1031,24 @@ private fun SharedMediaTile(
 }
 
 @Composable
+private fun SharedMediaLeadingIcon(iconRes: Int) {
+    Surface(
+        modifier = Modifier.size(40.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
 private fun SharedFileRow(
     message: ChatMessage,
     service: TdlibService,
@@ -1092,10 +1110,7 @@ private fun SharedFileRow(
             )
         },
         leadingContent = {
-            Icon(
-                painter = painterResource(R.drawable.ic_insert_drive_file),
-                contentDescription = null,
-            )
+            SharedMediaLeadingIcon(R.drawable.ic_insert_drive_file)
         },
         trailingContent = {
             if (loading) {
@@ -1116,7 +1131,7 @@ private fun SharedFileRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(enabled = !loading) { openFile() },
     )
-    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+    HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
 }
 
 @Composable
@@ -1135,10 +1150,7 @@ private fun SharedLinkRow(message: ChatMessage) {
             Text(text = message.time)
         },
         leadingContent = {
-            Icon(
-                painter = painterResource(R.drawable.ic_link),
-                contentDescription = null,
-            )
+            SharedMediaLeadingIcon(R.drawable.ic_link)
         },
         trailingContent = {
             Icon(
@@ -1159,7 +1171,7 @@ private fun SharedLinkRow(message: ChatMessage) {
             }
         },
     )
-    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+    HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
 }
 
 @Composable
@@ -1250,10 +1262,7 @@ private fun SharedVoiceRow(
             )
         },
         leadingContent = {
-            Icon(
-                painter = painterResource(R.drawable.ic_mic),
-                contentDescription = null,
-            )
+            SharedMediaLeadingIcon(R.drawable.ic_mic)
         },
         trailingContent = {
             if (loading) {
@@ -1278,7 +1287,7 @@ private fun SharedVoiceRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable { toggle() },
     )
-    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+    HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
 }
 
 private fun ChatMessage.firstLink(): String? {

@@ -13,11 +13,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -39,6 +42,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -66,10 +70,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -102,6 +108,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -125,16 +132,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -160,13 +166,18 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
@@ -213,7 +224,6 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 private val quickReactions = listOf("👍", "❤️", "😂", "🔥", "😮", "😢")
 
@@ -573,25 +583,11 @@ fun ChatScreen(
     val hazeState = remember { HazeState() }
     val hazeStyle = HazeStyle(
         backgroundColor = MaterialTheme.colorScheme.background,
-        tint = HazeTint(Color.Black.copy(alpha = 0.18f)),
-        blurRadius = 18.dp,
+        tint = HazeTint(Color.Black.copy(alpha = 0.24f)),
+        blurRadius = 16.dp,
         noiseFactor = 0f,
-        fallbackTint = HazeTint(Color.Black.copy(alpha = 0.35f)),
+        fallbackTint = HazeTint(Color.Black.copy(alpha = 0.42f)),
     )
-    var menuMessageBounds by remember(chat.id) { mutableStateOf<Rect?>(null) }
-    val density = LocalDensity.current
-    val focusMask: Brush? = remember(menuMessageBounds, density) {
-        val bounds = menuMessageBounds ?: return@remember null
-        val halfWidth = bounds.width / 2f
-        val halfHeight = bounds.height / 2f
-        val radius = sqrt(halfWidth * halfWidth + halfHeight * halfHeight) +
-            with(density) { 24.dp.toPx() }
-        Brush.radialGradient(
-            colors = listOf(Color.Transparent, Color.Transparent, Color.White),
-            center = bounds.center,
-            radius = radius,
-        )
-    }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -1286,13 +1282,7 @@ fun ChatScreen(
                                 },
                                 menuExpanded = menuMessageId == message.id,
                                 onMenuExpandedChange = { expanded ->
-                                    menuMessageBounds = null
                                     menuMessageId = if (expanded) message.id else null
-                                },
-                                onBubblePositioned = if (menuMessageId == message.id) {
-                                    { bounds -> menuMessageBounds = bounds }
-                                } else {
-                                    null
                                 },
                             )
                         }
@@ -1331,13 +1321,15 @@ fun ChatScreen(
                 }
             }
         }
-        if (chatBlurred) {
+        AnimatedVisibility(
+            visible = chatBlurred,
+            enter = fadeIn(animationSpec = tween(140)),
+            exit = fadeOut(animationSpec = tween(140)),
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeEffect(hazeState, hazeStyle) {
-                        mask = focusMask
-                    },
+                    .hazeEffect(hazeState, hazeStyle),
             )
         }
     }
@@ -2507,7 +2499,6 @@ private fun MessageBubble(
     onOpenSender: (Long) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
-    onBubblePositioned: ((Rect) -> Unit)? = null,
 ) {
     var menuShowMore by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(menuExpanded) {
@@ -2665,16 +2656,7 @@ private fun MessageBubble(
             Box(
                 modifier = Modifier
                     .widthIn(max = if (selectionMode) 260.dp else 300.dp)
-                    .offset { IntOffset(animatedOffset.roundToInt(), 0) }
-                    .then(
-                        if (onBubblePositioned != null) {
-                            Modifier.onGloballyPositioned { coordinates ->
-                                onBubblePositioned(coordinates.boundsInRoot())
-                            }
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .offset { IntOffset(animatedOffset.roundToInt(), 0) },
             ) {
             Surface(
                 shape = RoundedCornerShape(
@@ -2968,12 +2950,10 @@ private fun MessageBubble(
                 Spacer(modifier = Modifier.width(8.dp))
                 SelectionCheck(selected = selected)
             }
-            DropdownMenu(
+            MessageContextMenuPopup(
                 expanded = menuExpanded,
                 onDismissRequest = { onMenuExpandedChange(false) },
                 modifier = Modifier.widthIn(min = 280.dp),
-                offset = DpOffset(x = 0.dp, y = 16.dp),
-                shape = MaterialTheme.shapes.medium,
             ) {
                 Row(
                     modifier = Modifier
@@ -3353,6 +3333,136 @@ private fun MessageBubble(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun MessageContextMenuPopup(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val expandedState = remember { MutableTransitionState(false) }
+    expandedState.targetState = expanded
+    if (expandedState.currentState || expandedState.targetState) {
+        val density = LocalDensity.current
+        val transformOriginState = remember { mutableStateOf(TransformOrigin.Center) }
+        val gapPx = remember(density) { with(density) { 14.dp.roundToPx() } }
+        val marginPx = remember(density) { with(density) { 12.dp.roundToPx() } }
+        val positionProvider = remember(gapPx, marginPx) {
+            MessageContextMenuPositionProvider(
+                gapPx = gapPx,
+                marginPx = marginPx,
+                transformOriginState = transformOriginState,
+            )
+        }
+        Popup(
+            onDismissRequest = onDismissRequest,
+            popupPositionProvider = positionProvider,
+            properties = PopupProperties(focusable = true),
+        ) {
+            MessageContextMenuContent(
+                expandedState = expandedState,
+                transformOriginState = transformOriginState,
+                modifier = modifier,
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageContextMenuContent(
+    expandedState: MutableTransitionState<Boolean>,
+    transformOriginState: MutableState<TransformOrigin>,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val transition = updateTransition(expandedState, label = "messageContextMenu")
+    val scale by transition.animateFloat(
+        transitionSpec = {
+            if (targetState) {
+                spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                )
+            } else {
+                tween(90)
+            }
+        },
+        label = "messageContextMenuScale",
+    ) { visible -> if (visible) 1f else 0.92f }
+    val alpha by transition.animateFloat(
+        transitionSpec = { tween(120) },
+        label = "messageContextMenuAlpha",
+    ) { visible -> if (visible) 1f else 0f }
+    val scrollState = rememberScrollState()
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.68f)
+        .dp
+        .coerceAtLeast(260.dp)
+    Surface(
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            this.alpha = alpha
+            transformOrigin = transformOriginState.value
+        },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp,
+    ) {
+        Column(
+            modifier = modifier
+                .padding(vertical = 8.dp)
+                .width(IntrinsicSize.Max)
+                .heightIn(max = maxHeight)
+                .verticalScroll(scrollState),
+            content = content,
+        )
+    }
+}
+
+private class MessageContextMenuPositionProvider(
+    private val gapPx: Int,
+    private val marginPx: Int,
+    private val transformOriginState: MutableState<TransformOrigin>,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - marginPx)
+            .coerceAtLeast(marginPx)
+        val preferredX = if (anchorBounds.center.x <= windowSize.width / 2) {
+            anchorBounds.left
+        } else {
+            anchorBounds.right - popupContentSize.width
+        }
+        val x = preferredX.coerceIn(marginPx, maxX)
+
+        val below = anchorBounds.bottom + gapPx
+        val above = anchorBounds.top - gapPx - popupContentSize.height
+        val fitsBelow = below + popupContentSize.height + marginPx <= windowSize.height
+        val fitsAbove = above >= marginPx
+        val placeBelow = when {
+            fitsBelow -> true
+            fitsAbove -> false
+            else -> anchorBounds.center.y <= windowSize.height / 2
+        }
+        val maxY = (windowSize.height - popupContentSize.height - marginPx)
+            .coerceAtLeast(marginPx)
+        val y = (if (placeBelow) below else above).coerceIn(marginPx, maxY)
+
+        val menuCenterX = x + popupContentSize.width / 2f
+        transformOriginState.value = TransformOrigin(
+            pivotFractionX = if (menuCenterX < anchorBounds.center.x) 1f else 0f,
+            pivotFractionY = if (placeBelow) 0f else 1f,
+        )
+        return IntOffset(x, y)
     }
 }
 
@@ -4856,7 +4966,7 @@ private fun DocumentMessage(
             .clickable(enabled = path != null) { openDocument() }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_insert_drive_file),
@@ -5347,6 +5457,7 @@ private fun MessageComposer(
                                 },
                             )
                         }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         CompositionLocalProvider(LocalTextToolbar provides textToolbar) {
                         TextField(

@@ -1369,6 +1369,8 @@ fun ChatScreen(
                                         externalReplyPreviews[it to (message.replyToMessageId ?: 0L)]
                                     },
                                 replyTextScale = replyTextScale,
+                                groupedWithOlder = item.groupedWithOlder,
+                                groupedWithNewer = item.groupedWithNewer,
                                 modifier = Modifier.animateItem(),
                                 selectionMode = selectedMessageIds.isNotEmpty(),
                                 selected = message.id in selectedMessageIds,
@@ -2753,6 +2755,8 @@ private fun MessageBubble(
     replyTarget: ChatMessage? = null,
     externalReplyPreview: ReplyTarget? = null,
     replyTextScale: Float = 1f,
+    groupedWithOlder: Boolean = false,
+    groupedWithNewer: Boolean = false,
     modifier: Modifier = Modifier,
     selectionMode: Boolean,
     selected: Boolean,
@@ -2925,17 +2929,24 @@ private fun MessageBubble(
                         },
                     )
                 }
-                .padding(vertical = 4.dp),
+                .padding(
+                    top = if (groupedWithOlder) 0.dp else 4.dp,
+                    bottom = if (groupedWithNewer) 0.dp else 4.dp,
+                ),
             horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.Bottom,
         ) {
             if (!outgoing && chat.isGroup) {
-                SenderAvatar(
-                    message = message,
-                    onClick = message.senderId?.let { senderId ->
-                        { onOpenSender(senderId) }
-                    },
-                )
+                if (groupedWithNewer) {
+                    Spacer(modifier = Modifier.size(28.dp))
+                } else {
+                    SenderAvatar(
+                        message = message,
+                        onClick = message.senderId?.let { senderId ->
+                            { onOpenSender(senderId) }
+                        },
+                    )
+                }
                 Spacer(modifier = Modifier.width(6.dp))
             }
             if (selectionMode && outgoing) {
@@ -2967,8 +2978,18 @@ private fun MessageBubble(
             ) {
             Surface(
                 shape = RoundedCornerShape(
-                    topStart = 26.dp,
-                    topEnd = 26.dp,
+                    topStart = if (outgoing) {
+                        26.dp
+                    } else if (groupedWithOlder) {
+                        8.dp
+                    } else {
+                        26.dp
+                    },
+                    topEnd = if (outgoing) {
+                        if (groupedWithOlder) 8.dp else 26.dp
+                    } else {
+                        26.dp
+                    },
                     bottomStart = if (outgoing) 26.dp else 8.dp,
                     bottomEnd = if (outgoing) 8.dp else 26.dp,
                 ),
@@ -3098,7 +3119,7 @@ private fun MessageBubble(
                     Spacer(modifier = Modifier.size(4.dp))
                 }
 
-                if (chat.isGroup && !outgoing && message.senderName != null) {
+                if (chat.isGroup && !outgoing && !groupedWithOlder && message.senderName != null) {
                     Text(
                         text = message.senderName,
                         style = MaterialTheme.typography.labelMedium,

@@ -3132,6 +3132,30 @@ private fun MessageBubble(
                     )
                 }
 
+                if (message.isForwarded) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_forward),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = message.forwardedFrom?.let {
+                                stringResource(R.string.chat_forwarded_from, it)
+                            } ?: stringResource(R.string.chat_forwarded),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
                 val poll = message.poll
                 if (poll != null) {
                     PollMessage(

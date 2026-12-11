@@ -57,6 +57,8 @@ data class ChatMessage(
     val outgoing: Boolean,
     val read: Boolean,
     val dateSeconds: Int = 0,
+    val isForwarded: Boolean = false,
+    val forwardedFrom: String? = null,
     val replyToSender: String? = null,
     val replyToText: String? = null,
     val replyToMediaKind: ChatMediaKind? = null,

@@ -3807,6 +3807,10 @@ class TdlibService private constructor(context: Context) {
             text = messagePreview(message.content),
             time = formatTime(message.date),
             dateSeconds = message.date,
+            isForwarded = message.forwardInfo != null,
+            forwardedFrom = message.forwardInfo?.origin
+                ?.let(::replySenderName)
+                ?.takeIf { it.isNotBlank() },
             outgoing = outgoing,
             read = outgoing && message.id <= lastReadOutbox,
             replyToSender = reply?.origin?.let { replySenderName(it) },

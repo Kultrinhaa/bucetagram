@@ -8,6 +8,9 @@ data class ChatProfileMember(
     val photoFileId: Int? = null,
     val photoPath: String? = null,
     val isDeleted: Boolean = false,
+    val isAdministrator: Boolean = false,
+    val isOwner: Boolean = false,
+    val canBeEdited: Boolean = false,
 )
 
 data class ChatProfile(
@@ -24,6 +27,16 @@ data class ChatProfile(
     val music: String? = null,
     val pinnedChannel: String? = null,
     val members: List<ChatProfileMember> = emptyList(),
+    val administrators: List<ChatProfileMember> = emptyList(),
+    val permissions: ChatPermissionsState? = null,
+    val canManage: Boolean = false,
+    val canManageMembers: Boolean = false,
+    val canPromoteMembers: Boolean = false,
+    val canPinMessages: Boolean = false,
+    val canCreateTopics: Boolean = false,
+    val canPostMessages: Boolean = false,
+    val isForum: Boolean = false,
+    val linkedChatId: Long? = null,
     val isGroup: Boolean = false,
     val isChannel: Boolean = false,
     val isDeleted: Boolean = false,

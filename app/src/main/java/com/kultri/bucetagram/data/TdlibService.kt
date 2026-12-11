@@ -26,6 +26,7 @@ import com.kultri.bucetagram.model.ChatMediaKind
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatPoll
 import com.kultri.bucetagram.model.ChatPollOption
+import com.kultri.bucetagram.model.ChatPermissionsState
 import com.kultri.bucetagram.model.ChatTextEntity
 import com.kultri.bucetagram.model.ChatTextStyle
 import com.kultri.bucetagram.model.ChatProfile
@@ -518,6 +519,22 @@ class TdlibService private constructor(context: Context) {
                         onResult(found)
                     }
                 }
+            }
+        }
+    }
+
+    fun openMessageThread(
+        chatId: Long,
+        messageId: Long,
+        onResult: (Long, Long) -> Unit,
+        onError: (String) -> Unit = {},
+    ) {
+        scope.launch {
+            send(
+                TdApi.GetMessageThread(chatId, messageId),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { thread ->
+                mainHandler.post { onResult(thread.chatId, thread.messageThreadId) }
             }
         }
     }
@@ -1143,6 +1160,150 @@ class TdlibService private constructor(context: Context) {
             TdApi.AddChatMembers(chatId, userIds.toLongArray()),
             onError = { error -> mainHandler.post { onError(mapError(error)) } },
         )
+    }
+
+    fun setChatTitle(
+        chatId: Long,
+        title: String,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) {
+            return
+        }
+        send(
+            TdApi.SetChatTitle(chatId, trimmed),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            updateChatProfile(chatId) { profile -> profile.copy(title = trimmed) }
+            send(TdApi.GetChat(chatId), onError = {}) { chat -> updateChat(chat) }
+            mainHandler.post(onResult)
+        }
+    }
+
+    fun setChatDescription(
+        chatId: Long,
+        description: String,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        val trimmed = description.trim()
+        send(
+            TdApi.SetChatDescription(chatId, trimmed),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            updateChatProfile(chatId) { profile ->
+                profile.copy(description = trimmed.takeIf { it.isNotBlank() })
+            }
+            mainHandler.post(onResult)
+        }
+    }
+
+    fun setChatPhoto(
+        chatId: Long,
+        uri: Uri,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val directory = File(appContext.cacheDir, "chat_photos").apply { mkdirs() }
+                    val output = File(directory, "chat_$chatId.jpg")
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        output.outputStream().use { target -> input.copyTo(target) }
+                    }
+                    output.takeIf { it.exists() && it.length() > 0L }
+                }.getOrNull()
+            }
+            if (file == null) {
+                mainHandler.post {
+                    onError(appContext.getString(R.string.chat_photo_update_failed))
+                }
+                return@launch
+            }
+            send(
+                TdApi.SetChatPhoto(
+                    chatId,
+                    TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(file.absolutePath)),
+                ),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) {
+                send(TdApi.GetChat(chatId), onError = {}) { chat -> updateChat(chat) }
+                send(TdApi.GetChat(chatId), onError = {}) { chat ->
+                    val photoFile = chat.photo?.big ?: chat.photo?.small
+                    updateChatProfile(chatId) { profile ->
+                        profile.copy(
+                            photoFileId = photoFile?.id,
+                            photoPath = requestFile(photoFile, priority = 8),
+                        )
+                    }
+                }
+                mainHandler.post(onResult)
+            }
+        }
+    }
+
+    fun setChatPermissions(
+        chatId: Long,
+        permissions: ChatPermissionsState,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        val tdPermissions = TdApi.ChatPermissions(
+            permissions.canSendBasicMessages,
+            permissions.canSendMedia,
+            permissions.canSendMedia,
+            permissions.canSendMedia,
+            permissions.canSendMedia,
+            permissions.canSendMedia,
+            permissions.canSendMedia,
+            permissions.canSendPolls,
+            permissions.canSendMedia,
+            permissions.canAddLinkPreviews,
+            permissions.canReactToMessages,
+            false,
+            permissions.canChangeInfo,
+            permissions.canInviteUsers,
+            permissions.canPinMessages,
+            permissions.canCreateTopics,
+        )
+        send(
+            TdApi.SetChatPermissions(chatId, tdPermissions),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            updateChatProfile(chatId) { profile ->
+                profile.copy(permissions = permissions)
+            }
+            send(TdApi.GetChat(chatId), onError = {}) { chat -> updateChat(chat) }
+            mainHandler.post(onResult)
+        }
+    }
+
+    fun setChatMemberRights(
+        chatId: Long,
+        userId: Long,
+        rights: TdApi.ChatAdministratorRights?,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        val status = if (rights == null) {
+            TdApi.ChatMemberStatusMember(0)
+        } else {
+            TdApi.ChatMemberStatusAdministrator(true, rights)
+        }
+        send(
+            TdApi.SetChatMemberStatus(
+                chatId,
+                TdApi.MessageSenderUser(userId),
+                status,
+            ),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            loadChatAdministrators(chatId)
+            mainHandler.post(onResult)
+        }
     }
 
     fun checkInviteLink(
@@ -3901,6 +4062,9 @@ class TdlibService private constructor(context: Context) {
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
             isPinned = message.isPinned,
             reactions = toMessageReactions(message.interactionInfo),
+            viewCount = message.interactionInfo?.viewCount ?: 0,
+            forwardCount = message.interactionInfo?.forwardCount ?: 0,
+            commentCount = message.interactionInfo?.replyInfo?.replyCount ?: 0,
             sendState = when (message.sendingState) {
                 is TdApi.MessageSendingStatePending -> MessageSendState.Sending
                 is TdApi.MessageSendingStateFailed -> MessageSendState.Failed
@@ -4327,7 +4491,12 @@ class TdlibService private constructor(context: Context) {
             is TdApi.ChatTypeBasicGroup -> {
                 val groupId = type.basicGroupId
                 updateChatProfile(chatId) {
-                    it.copy(identifier = "ID $groupId", isGroup = true, isChannel = false)
+                    it.copy(
+                        identifier = "ID $groupId",
+                        isGroup = true,
+                        isChannel = false,
+                        permissions = toPermissionsState(chat.permissions),
+                    )
                 }
                 send(
                     TdApi.GetBasicGroup(groupId),
@@ -4336,6 +4505,7 @@ class TdlibService private constructor(context: Context) {
                     updateChatProfile(chatId) {
                         it.copy(memberCount = group.memberCount)
                     }
+                    applyCurrentUserStatus(chatId, group.status, basicGroup = true)
                     send(
                         TdApi.GetBasicGroupFullInfo(groupId),
                         onError = { finishProfile(chatId) },
@@ -4344,13 +4514,23 @@ class TdlibService private constructor(context: Context) {
                             it.copy(
                                 description = info.description.takeIf { text -> text.isNotBlank() },
                                 memberCount = info.members?.size ?: group.memberCount,
+                                canManage = it.canManage ||
+                                    info.creatorUserId == currentUserId,
+                                isForum = false,
+                                linkedChatId = null,
                             )
                         }
                         info.members?.forEach { member ->
                             (member.memberId as? TdApi.MessageSenderUser)?.let { sender ->
-                                addProfileMember(chatId, sender.userId)
+                                addProfileMember(
+                                    chatId = chatId,
+                                    userId = sender.userId,
+                                    status = member.status,
+                                    tag = member.tag,
+                                )
                             }
                         }
+                        loadChatAdministrators(chatId)
                         finishProfile(chatId)
                     }
                 }
@@ -4358,7 +4538,11 @@ class TdlibService private constructor(context: Context) {
             is TdApi.ChatTypeSupergroup -> {
                 val supergroupId = type.supergroupId
                 updateChatProfile(chatId) {
-                    it.copy(identifier = "ID $supergroupId", isGroup = true)
+                    it.copy(
+                        identifier = "ID $supergroupId",
+                        isGroup = true,
+                        permissions = toPermissionsState(chat.permissions),
+                    )
                 }
                 send(
                     TdApi.GetSupergroup(supergroupId),
@@ -4374,8 +4558,11 @@ class TdlibService private constructor(context: Context) {
                             memberCount = supergroup.memberCount,
                             isChannel = supergroup.isChannel,
                             isGroup = !supergroup.isChannel,
+                            isForum = supergroup.isForum,
                         )
                     }
+                    applyCurrentUserStatus(chatId, supergroup.status)
+                    loadChatAdministrators(chatId)
                     send(
                         TdApi.GetSupergroupFullInfo(supergroupId),
                         onError = { finishProfile(chatId) },
@@ -4384,6 +4571,8 @@ class TdlibService private constructor(context: Context) {
                             it.copy(
                                 description = info.description.takeIf { text -> text.isNotBlank() },
                                 memberCount = info.memberCount,
+                                linkedChatId = info.linkedChatId.takeIf { id -> id != 0L },
+                                isForum = supergroup.isForum,
                             )
                         }
                         if (info.canGetMembers) {
@@ -4398,7 +4587,12 @@ class TdlibService private constructor(context: Context) {
                             ) { members ->
                                 members.members?.forEach { member ->
                                     (member.memberId as? TdApi.MessageSenderUser)?.let { sender ->
-                                        addProfileMember(chatId, sender.userId)
+                                        addProfileMember(
+                                            chatId = chatId,
+                                            userId = sender.userId,
+                                            status = member.status,
+                                            tag = member.tag,
+                                        )
                                     }
                                 }
                                 finishProfile(chatId)
@@ -4495,8 +4689,16 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
-    private fun addProfileMember(chatId: Long, userId: Long) {
+    private fun addProfileMember(
+        chatId: Long,
+        userId: Long,
+        status: TdApi.ChatMemberStatus? = null,
+        tag: String? = null,
+    ) {
         val existing = _chatProfiles.value[chatId]?.members?.any { it.userId == userId } == true
+        val isOwner = status is TdApi.ChatMemberStatusCreator
+        val isAdministrator = status is TdApi.ChatMemberStatusAdministrator
+        val canBeEdited = (status as? TdApi.ChatMemberStatusAdministrator)?.canBeEdited == true
         if (!existing) {
             val cached = userCache[userId]
             val photoFile = cached?.profilePhoto?.big ?: cached?.profilePhoto?.small
@@ -4505,13 +4707,25 @@ class TdlibService private constructor(context: Context) {
                     members = it.members + ChatProfileMember(
                         userId = userId,
                         displayName = userNames[userId]?.takeIf { name -> name.isNotBlank() }
+                            ?: cached?.let(::displayName)
                             ?: appContext.getString(R.string.chat_profile_member_unknown),
                         username = cached?.let { usernameFor(it) },
                         phoneNumber = cached?.phoneNumber?.takeIf { phone -> phone.isNotBlank() },
                         photoFileId = photoFile?.id,
                         photoPath = cached?.let { requestFile(photoFile, priority = 12) },
                         isDeleted = cached?.let(::isDeletedUser) ?: false,
+                        isAdministrator = isAdministrator,
+                        isOwner = isOwner,
+                        canBeEdited = canBeEdited,
                     ),
+                )
+            }
+        } else if (status != null) {
+            updateProfileMember(chatId, userId) {
+                it.copy(
+                    isAdministrator = isAdministrator,
+                    isOwner = isOwner,
+                    canBeEdited = canBeEdited,
                 )
             }
         }
@@ -4521,6 +4735,89 @@ class TdlibService private constructor(context: Context) {
             send(TdApi.GetUser(userId), onError = {}) { user ->
                 cacheUserName(user)
             }
+        }
+    }
+
+    private fun updateProfileMember(
+        chatId: Long,
+        userId: Long,
+        transform: (ChatProfileMember) -> ChatProfileMember,
+    ) {
+        updateChatProfile(chatId) { profile ->
+            profile.copy(
+                members = profile.members.map { member ->
+                    if (member.userId == userId) transform(member) else member
+                },
+            )
+        }
+    }
+
+    private fun applyCurrentUserStatus(
+        chatId: Long,
+        status: TdApi.ChatMemberStatus?,
+        basicGroup: Boolean = false,
+    ) {
+        val rights = (status as? TdApi.ChatMemberStatusAdministrator)?.rights
+        val isCreator = status is TdApi.ChatMemberStatusCreator
+        val isAdministrator = status is TdApi.ChatMemberStatusAdministrator
+        val admin = basicGroup && (isCreator || isAdministrator)
+        updateChatProfile(chatId) {
+            it.copy(
+                canManage = isCreator || admin || rights?.canChangeInfo == true,
+                canManageMembers = isCreator || admin || rights?.canInviteUsers == true,
+                canPromoteMembers = isCreator || admin || rights?.canPromoteMembers == true,
+                canPinMessages = isCreator || admin || rights?.canPinMessages == true,
+                canCreateTopics = isCreator || admin || rights?.canManageTopics == true,
+                canPostMessages = isCreator || admin || rights?.canPostMessages == true,
+            )
+        }
+    }
+
+    private fun loadChatAdministrators(chatId: Long) {
+        send(TdApi.GetChatAdministrators(chatId), onError = {}) { result ->
+            val administrators = result.administrators.mapNotNull { admin ->
+                addProfileMember(chatId, admin.userId)
+                val member = _chatProfiles.value[chatId]
+                    ?.members
+                    ?.firstOrNull { it.userId == admin.userId }
+                    ?: return@mapNotNull null
+                member.copy(
+                    isAdministrator = true,
+                    isOwner = admin.isOwner,
+                    canBeEdited = admin.canBeEdited,
+                )
+            }
+            updateChatProfile(chatId) {
+                it.copy(administrators = administrators)
+            }
+            result.administrators.forEach { admin ->
+                updateProfileMember(chatId, admin.userId) { member ->
+                    member.copy(
+                        isAdministrator = true,
+                        isOwner = admin.isOwner,
+                        canBeEdited = admin.canBeEdited,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun toPermissionsState(permissions: TdApi.ChatPermissions?): ChatPermissionsState? {
+        return permissions?.let {
+            ChatPermissionsState(
+                canSendBasicMessages = it.canSendBasicMessages,
+                canSendMedia = it.canSendAudios || it.canSendDocuments ||
+                    it.canSendPhotos || it.canSendVideos ||
+                    it.canSendVideoNotes || it.canSendVoiceNotes ||
+                    it.canSendOtherMessages,
+                canSendPolls = it.canSendPolls,
+                canAddLinkPreviews = it.canAddLinkPreviews,
+                canReactToMessages = it.canReactToMessages,
+                canChangeInfo = it.canChangeInfo,
+                canInviteUsers = it.canInviteUsers,
+                canPinMessages = it.canPinMessages,
+                canCreateTopics = it.canCreateTopics,
+            )
         }
     }
 

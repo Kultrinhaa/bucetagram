@@ -7,6 +7,8 @@ import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -48,8 +50,10 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -81,12 +85,14 @@ import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatPermissionsState
 import com.kultri.bucetagram.model.ChatProfile
 import com.kultri.bucetagram.model.ChatProfileMember
 import com.kultri.bucetagram.model.ChatSearchFilter
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ChatTextStyle
 import com.kultri.bucetagram.ui.components.expressivePressScale
+import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.Locale
 
@@ -119,9 +125,34 @@ fun ChatInfoScreen(
     var showAddMembers by remember(chat.id) { mutableStateOf(false) }
     var selectedNewMembers by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
     var showDeleteDialog by remember(chat.id) { mutableStateOf(false) }
+    var showEditInfo by remember(chat.id) { mutableStateOf(false) }
+    var showPermissions by remember(chat.id) { mutableStateOf(false) }
+    var memberRightsTarget by remember(chat.id) {
+        mutableStateOf<ChatProfileMember?>(null)
+    }
     val contactsState by service.contacts.collectAsState()
     val profileKey = viewedUserId?.let { -it } ?: chat.id
     val isBlocked = blockedOverride ?: chat.isBlocked
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            service.setChatPhoto(
+                chatId = chat.id,
+                uri = uri,
+                onResult = {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_photo_updated,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                onError = { message ->
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+    }
 
     LaunchedEffect(chat.isBlocked) {
         blockedOverride = null
@@ -251,6 +282,9 @@ fun ChatInfoScreen(
                         { onShareContact?.invoke(userId) }
                     },
                     onAddMembersClick = { showAddMembers = true },
+                    onEditInfoClick = { showEditInfo = true },
+                    onPermissionsClick = { showPermissions = true },
+                    onMemberAdminClick = { member -> memberRightsTarget = member },
                     canDelete = viewedUserId == null && onDeleteChat != null &&
                         !chat.isSavedMessages,
                     onDeleteClick = { showDeleteDialog = true },
@@ -527,10 +561,406 @@ fun ChatInfoScreen(
             },
         )
     }
+
+    val currentProfile = profiles[chat.id]
+    if (showEditInfo && currentProfile != null) {
+        EditChatInfoDialog(
+            profile = currentProfile,
+            onDismiss = { showEditInfo = false },
+            onChangePhoto = { photoPicker.launch("image/*") },
+            onSave = { title, description ->
+                showEditInfo = false
+                service.setChatTitle(
+                    chatId = chat.id,
+                    title = title,
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+                service.setChatDescription(
+                    chatId = chat.id,
+                    description = description,
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+        )
+    }
+    if (showPermissions && currentProfile != null) {
+        ChatPermissionsDialog(
+            permissions = currentProfile.permissions ?: ChatPermissionsState(),
+            isForum = currentProfile.isForum,
+            onDismiss = { showPermissions = false },
+            onSave = { permissions ->
+                showPermissions = false
+                service.setChatPermissions(
+                    chatId = chat.id,
+                    permissions = permissions,
+                    onResult = {
+                        Toast.makeText(
+                            context,
+                            R.string.chat_permissions_updated,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+        )
+    }
+    memberRightsTarget?.let { member ->
+        MemberRightsDialog(
+            member = member,
+            isChannel = currentProfile?.isChannel == true,
+            isForum = currentProfile?.isForum == true,
+            onDismiss = { memberRightsTarget = null },
+            onSave = { rights ->
+                memberRightsTarget = null
+                service.setChatMemberRights(
+                    chatId = chat.id,
+                    userId = member.userId,
+                    rights = rights,
+                    onResult = {
+                        Toast.makeText(
+                            context,
+                            R.string.chat_manage_member_updated,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+        )
+    }
 }
 
 @Composable
-private fun ProfileContent(
+private fun EditChatInfoDialog(
+    profile: ChatProfile,
+    onDismiss: () -> Unit,
+    onChangePhoto: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var title by remember(profile.key) { mutableStateOf(profile.title) }
+    var description by remember(profile.key) {
+        mutableStateOf(profile.description.orEmpty())
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(
+                    if (profile.isChannel) {
+                        R.string.chat_manage_edit_channel
+                    } else {
+                        R.string.chat_manage_edit_group
+                    },
+                ),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(text = stringResource(R.string.chat_manage_title)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = {
+                        Text(text = stringResource(R.string.chat_manage_description))
+                    },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = onChangePhoto) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_photo_camera),
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.chat_manage_change_photo))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank(),
+                onClick = { onSave(title.trim(), description.trim()) },
+            ) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChatPermissionsDialog(
+    permissions: ChatPermissionsState,
+    isForum: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (ChatPermissionsState) -> Unit,
+) {
+    var state by remember(permissions) { mutableStateOf(permissions) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.chat_manage_permissions)) },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_permission_send_messages),
+                        checked = state.canSendBasicMessages,
+                        onCheckedChange = {
+                            state = state.copy(canSendBasicMessages = it)
+                        },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_permission_send_media),
+                        checked = state.canSendMedia,
+                        onCheckedChange = { state = state.copy(canSendMedia = it) },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_permission_send_polls),
+                        checked = state.canSendPolls,
+                        onCheckedChange = { state = state.copy(canSendPolls = it) },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_permission_link_previews),
+                        checked = state.canAddLinkPreviews,
+                        onCheckedChange = {
+                            state = state.copy(canAddLinkPreviews = it)
+                        },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_permission_react),
+                        checked = state.canReactToMessages,
+                        onCheckedChange = {
+                            state = state.copy(canReactToMessages = it)
+                        },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_permission_change_info),
+                        checked = state.canChangeInfo,
+                        onCheckedChange = { state = state.copy(canChangeInfo = it) },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_permission_invite),
+                        checked = state.canInviteUsers,
+                        onCheckedChange = { state = state.copy(canInviteUsers = it) },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_permission_pin),
+                        checked = state.canPinMessages,
+                        onCheckedChange = { state = state.copy(canPinMessages = it) },
+                    )
+                }
+                if (isForum) {
+                    item {
+                        PermissionToggleRow(
+                            label = stringResource(R.string.chat_permission_topics),
+                            checked = state.canCreateTopics,
+                            onCheckedChange = {
+                                state = state.copy(canCreateTopics = it)
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(state) }) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun MemberRightsDialog(
+    member: ChatProfileMember,
+    isChannel: Boolean,
+    isForum: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (TdApi.ChatAdministratorRights?) -> Unit,
+) {
+    var changeInfo by remember(member.userId) { mutableStateOf(true) }
+    var deleteMessages by remember(member.userId) { mutableStateOf(true) }
+    var inviteUsers by remember(member.userId) { mutableStateOf(true) }
+    var pinMessages by remember(member.userId) { mutableStateOf(true) }
+    var manageTopics by remember(member.userId) { mutableStateOf(isForum) }
+    var postMessages by remember(member.userId) { mutableStateOf(isChannel) }
+    var promoteMembers by remember(member.userId) { mutableStateOf(false) }
+    var anonymous by remember(member.userId) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = member.displayName) },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_right_change_info),
+                        checked = changeInfo,
+                        onCheckedChange = { changeInfo = it },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_right_delete_messages),
+                        checked = deleteMessages,
+                        onCheckedChange = { deleteMessages = it },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_right_invite_users),
+                        checked = inviteUsers,
+                        onCheckedChange = { inviteUsers = it },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_right_pin_messages),
+                        checked = pinMessages,
+                        onCheckedChange = { pinMessages = it },
+                    )
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_right_promote_members),
+                        checked = promoteMembers,
+                        onCheckedChange = { promoteMembers = it },
+                    )
+                }
+                if (isForum) {
+                    item {
+                        PermissionToggleRow(
+                            label = stringResource(R.string.chat_right_manage_topics),
+                            checked = manageTopics,
+                            onCheckedChange = { manageTopics = it },
+                        )
+                    }
+                }
+                if (isChannel) {
+                    item {
+                        PermissionToggleRow(
+                            label = stringResource(R.string.chat_right_post_messages),
+                            checked = postMessages,
+                            onCheckedChange = { postMessages = it },
+                        )
+                    }
+                }
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_right_anonymous),
+                        checked = anonymous,
+                        onCheckedChange = { anonymous = it },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(
+                        TdApi.ChatAdministratorRights(
+                            true,
+                            changeInfo,
+                            isChannel && postMessages,
+                            false,
+                            deleteMessages,
+                            inviteUsers,
+                            false,
+                            pinMessages,
+                            manageTopics,
+                            promoteMembers,
+                            false,
+                            false,
+                            false,
+                            false,
+                            false,
+                            false,
+                            false,
+                            anonymous,
+                        ),
+                    )
+                },
+            ) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            if (member.isAdministrator && member.canBeEdited) {
+                TextButton(onClick = { onSave(null) }) {
+                    Text(
+                        text = stringResource(R.string.chat_right_dismiss_admin),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun PermissionToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
     profile: ChatProfile,
     chat: ChatSummary,
     service: TdlibService,
@@ -547,6 +977,9 @@ private fun ProfileContent(
     onLeaveClick: () -> Unit = {},
     onMessageClick: (() -> Unit)? = null,
     onAddMembersClick: () -> Unit = {},
+    onEditInfoClick: () -> Unit = {},
+    onPermissionsClick: () -> Unit = {},
+    onMemberAdminClick: (ChatProfileMember) -> Unit = {},
     onShareContactClick: (() -> Unit)? = null,
     canDelete: Boolean = false,
     onDeleteClick: () -> Unit = {},
@@ -808,6 +1241,110 @@ private fun ProfileContent(
             }
         }
         if (profile.isGroup || profile.isChannel) {
+            item(key = "management_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (profile.isChannel) {
+                                R.string.chat_manage_channel
+                            } else {
+                                R.string.chat_manage_group
+                            },
+                        ),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                    )
+                }
+            }
+            if (profile.canManage) {
+                item(key = "edit_info") {
+                    ListItem(
+                        headlineContent = {
+                            Text(text = stringResource(R.string.chat_manage_edit))
+                        },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_edit),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                        ),
+                        modifier = Modifier.clickable(onClick = onEditInfoClick),
+                    )
+                }
+                item(key = "permissions") {
+                    ListItem(
+                        headlineContent = {
+                            Text(text = stringResource(R.string.chat_manage_permissions))
+                        },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(
+                                    R.string.chat_manage_permissions_description,
+                                ),
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lock),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                        ),
+                        modifier = Modifier.clickable(onClick = onPermissionsClick),
+                    )
+                }
+            }
+            if (profile.administrators.isNotEmpty()) {
+                item(key = "administrators_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_manage_administrators),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                        )
+                        Text(
+                            text = profile.administrators.size.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(profile.administrators, key = { "admin_${it.userId}" }) { admin ->
+                    MemberRow(
+                        member = admin,
+                        hidePhoneNumbers = hidePhoneNumbers,
+                        onClick = { onMemberClick(admin) },
+                        onAdminClick = if (
+                            profile.canPromoteMembers &&
+                            !admin.isOwner &&
+                            admin.canBeEdited
+                        ) {
+                            { onMemberAdminClick(admin) }
+                        } else {
+                            null
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
+                }
+            }
+        }
+        if (profile.isGroup || profile.isChannel) {
             item(key = "invite_link") {
                 ListItem(
                     headlineContent = {
@@ -909,6 +1446,15 @@ private fun ProfileContent(
                         member = member,
                         hidePhoneNumbers = hidePhoneNumbers,
                         onClick = { onMemberClick(member) },
+                        onAdminClick = if (
+                            profile.canPromoteMembers &&
+                            !member.isOwner &&
+                            !member.isAdministrator
+                        ) {
+                            { onMemberAdminClick(member) }
+                        } else {
+                            null
+                        },
                     )
                     HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
                 }
@@ -1483,6 +2029,7 @@ private fun MemberRow(
     member: ChatProfileMember,
     hidePhoneNumbers: Boolean,
     onClick: () -> Unit,
+    onAdminClick: (() -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Row(
@@ -1540,6 +2087,7 @@ private fun MemberRow(
                 stringResource(R.string.chat_profile_deleted_user)
             } else {
                 listOfNotNull(
+                    member.roleLabel(),
                     member.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
                     member.phoneNumber?.takeIf { !hidePhoneNumbers && it.isNotBlank() },
                 ).joinToString(" · ")
@@ -1554,10 +2102,29 @@ private fun MemberRow(
                 )
             }
         }
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (onAdminClick != null) {
+            IconButton(onClick = onAdminClick) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_more_vert),
+                    contentDescription = stringResource(R.string.chat_manage_member_options),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatProfileMember.roleLabel(): String? {
+    return when {
+        isOwner -> stringResource(R.string.chat_manage_owner)
+        isAdministrator -> stringResource(R.string.chat_manage_admin)
+        else -> null
     }
 }

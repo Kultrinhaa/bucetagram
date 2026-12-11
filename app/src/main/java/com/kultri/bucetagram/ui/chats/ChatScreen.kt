@@ -547,6 +547,22 @@ fun ChatScreen(
             text = message.text,
         )
     }
+    fun openComments(message: ChatMessage) {
+        service.openMessageThread(
+            chatId = chat.id,
+            messageId = message.id,
+            onResult = { threadChatId, threadMessageId ->
+                onOpenExternalMessage(threadChatId, threadMessageId)
+            },
+            onError = {
+                Toast.makeText(
+                    context,
+                    R.string.chat_comments_open_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+        )
+    }
     fun clearReply() {
         replyTarget = null
     }
@@ -1474,6 +1490,7 @@ fun ChatScreen(
                                 onCopy = { copyMessages(listOf(it)) },
                                 onCopyLink = { copyMessageLink(it) },
                                 onShowInfo = { messageInfo = it },
+                                onOpenComments = { target -> openComments(target) },
                                 onSaveMedia = { saveMedia(it) },
                                 onShareMedia = { shareMedia(it) },
                                 onSaveAnimation = { target ->
@@ -3080,6 +3097,7 @@ private fun MessageBubble(
     onCopy: (ChatMessage) -> Unit,
     onCopyLink: (ChatMessage) -> Unit,
     onShowInfo: (ChatMessage) -> Unit,
+    onOpenComments: (ChatMessage) -> Unit,
     onSaveMedia: (ChatMessage) -> Unit,
     onShareMedia: (ChatMessage) -> Unit,
     onSaveAnimation: (ChatMessage) -> Unit,
@@ -3586,6 +3604,68 @@ private fun MessageBubble(
                         .padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (message.commentCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { onOpenComments(message) }
+                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chat),
+                                contentDescription = stringResource(
+                                    R.string.chat_message_comments,
+                                    formatCompactCount(message.commentCount),
+                                ),
+                                modifier = Modifier.size(13.dp),
+                                tint = contentColor.copy(alpha = 0.72f),
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = formatCompactCount(message.commentCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentColor.copy(alpha = 0.72f),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    if (message.viewCount > 0) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_visibility),
+                            contentDescription = stringResource(
+                                R.string.chat_message_views,
+                                formatCompactCount(message.viewCount),
+                            ),
+                            modifier = Modifier.size(13.dp),
+                            tint = contentColor.copy(alpha = 0.72f),
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = formatCompactCount(message.viewCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentColor.copy(alpha = 0.72f),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    if (message.forwardCount > 0) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_forward),
+                            contentDescription = stringResource(
+                                R.string.chat_message_forwards,
+                                formatCompactCount(message.forwardCount),
+                            ),
+                            modifier = Modifier.size(13.dp),
+                            tint = contentColor.copy(alpha = 0.72f),
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = formatCompactCount(message.forwardCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentColor.copy(alpha = 0.72f),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     Text(
                         text = message.time,
                         style = MaterialTheme.typography.labelSmall,
@@ -3733,6 +3813,29 @@ private fun MessageBubble(
                         onClick = {
                             onMenuExpandedChange(false)
                             onForward()
+                        },
+                    )
+                }
+                if (message.commentCount > 0) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(
+                                    R.string.chat_message_comments,
+                                    message.commentCount.toString(),
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chat),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onOpenComments(message)
                         },
                     )
                 }
@@ -5831,6 +5934,16 @@ private fun TextStyle.withFontScale(scale: Float): TextStyle = copy(
     fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
     lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
 )
+
+private fun formatCompactCount(value: Int): String {
+    if (value < 1_000) {
+        return value.toString()
+    }
+    val divisor = if (value >= 1_000_000) 1_000_000f else 1_000f
+    val suffix = if (value >= 1_000_000) "M" else "K"
+    return String.format(Locale.getDefault(), "%.1f", value / divisor)
+        .removeSuffix(".0") + suffix
+}
 
 private fun bubbleOuterCorner(style: BubbleStyle): Dp = when (style) {
     BubbleStyle.Rounded -> 26.dp

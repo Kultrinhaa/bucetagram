@@ -89,6 +89,9 @@ data class ChatMessage(
     val senderPhotoPath: String? = null,
     val isPinned: Boolean = false,
     val reactions: List<MessageReaction> = emptyList(),
+    val viewCount: Int = 0,
+    val forwardCount: Int = 0,
+    val commentCount: Int = 0,
     val sendState: MessageSendState = MessageSendState.Sent,
     val canRetry: Boolean = true,
 )

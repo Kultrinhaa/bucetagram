@@ -281,6 +281,7 @@
     <string name="chat_group_join_failed">Could not join this group</string>
     <string name="chat_group_join_guard_required">This group requires approval from a guard bot</string>
     <string name="chat_group_join_to_comment">Join group to comment</string>
+    <string name="chat_join_request_declined">Your join request was declined</string>
     <string name="forum_topics_all">All topics</string>
     <string name="forum_topic_create">Create topic</string>
     <string name="forum_topic_name">Topic name</string>
@@ -805,6 +806,9 @@
     <string name="chat_profile_media_open_failed">Could not open the media</string>
     <string name="chat_profile_members">Members</string>
     <string name="chat_profile_members_hidden">Member list is not available</string>
+    <string name="chat_profile_search_members">Search members</string>
+    <string name="chat_profile_search_empty">No members found</string>
+    <string name="chat_profile_load_more">Load more</string>
     <string name="chat_profile_member_unknown">Unknown user</string>
     <string name="chat_profile_send_message">Send message</string>
     <string name="chat_profile_share_contact">Share contact</string>

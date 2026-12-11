@@ -82,6 +82,9 @@ import java.util.concurrent.Executors
 
 private const val MESSAGE_PAGE_SIZE = 50
 private const val MESSAGE_SEARCH_LIMIT = 100
+private const val MEMBER_PAGE_SIZE = 30
+private const val MEMBER_SEARCH_LIMIT = 50
+private const val JOIN_REQUEST_SENT_WINDOW_MS = 2 * 60 * 1000L
 private const val RECENT_STICKER_PACK_ID = -1L
 private const val FAVORITE_STICKER_PACK_ID = -2L
 private const val STICKER_SEARCH_LIMIT = 60
@@ -143,9 +146,11 @@ class TdlibService private constructor(context: Context) {
     private val chatIsForum = mutableMapOf<Long, Boolean>()
     private val chatIsMember = mutableMapOf<Long, Boolean>()
     private val chatJoinByRequest = mutableMapOf<Long, Boolean>()
-    private val pendingJoinRequests = mutableSetOf<Long>()
+    private val pendingJoinRequests =
+        AppPreferences(context).pendingJoinRequests().toMutableMap()
     private val chatCanSendMessages = mutableMapOf<Long, Boolean>()
     private val supergroupChatIds = mutableMapOf<Long, Long>()
+    private val basicGroupChatIds = mutableMapOf<Long, Long>()
     private val chatLinkedChatIds = mutableMapOf<Long, Long>()
     private val userCache = mutableMapOf<Long, TdApi.User>()
     private val userNames = mutableMapOf<Long, String>()
@@ -884,8 +889,14 @@ class TdlibService private constructor(context: Context) {
             TdApi.JoinChat(chatId),
             onError = { error ->
                 if (error.message.startsWith("USER_ALREADY_PARTICIPANT")) {
+                    clearPendingJoinRequest(chatId)
                     refreshChatState(chatId) {
                         mainHandler.post(onSuccess)
+                    }
+                } else if (error.message.startsWith("INVITE_REQUEST_DECLINED")) {
+                    clearPendingJoinRequest(chatId)
+                    mainHandler.post {
+                        onError(appContext.getString(R.string.chat_join_request_declined))
                     }
                 } else {
                     mainHandler.post { onError(mapError(error)) }
@@ -894,15 +905,20 @@ class TdlibService private constructor(context: Context) {
         ) { result ->
             when (result) {
                 is TdApi.ChatJoinResultSuccess -> {
-                    pendingJoinRequests.remove(chatId)
+                    clearPendingJoinRequest(chatId)
                     refreshChatState(chatId) {
                         mainHandler.post(onSuccess)
                     }
                 }
                 is TdApi.ChatJoinResultRequestSent -> {
-                    pendingJoinRequests.add(chatId)
-                    chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+                    rememberPendingJoinRequest(chatId)
                     mainHandler.post(onSuccess)
+                }
+                is TdApi.ChatJoinResultDeclined -> {
+                    clearPendingJoinRequest(chatId)
+                    mainHandler.post {
+                        onError(appContext.getString(R.string.chat_join_request_declined))
+                    }
                 }
                 is TdApi.ChatJoinResultGuardBotApprovalRequired -> mainHandler.post {
                     onError(
@@ -922,6 +938,33 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    private fun rememberPendingJoinRequest(chatId: Long) {
+        pendingJoinRequests[chatId] = System.currentTimeMillis()
+        persistPendingJoinRequests()
+        chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+    }
+
+    private fun clearPendingJoinRequest(chatId: Long) {
+        if (pendingJoinRequests.remove(chatId) != null) {
+            persistPendingJoinRequests()
+        }
+        chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+    }
+
+    private fun persistPendingJoinRequests() {
+        AppPreferences(appContext).setPendingJoinRequests(pendingJoinRequests)
+    }
+
+    private fun isJoinRequestPending(chatId: Long): Boolean {
+        val sentAt = pendingJoinRequests[chatId] ?: return false
+        if (System.currentTimeMillis() - sentAt > JOIN_REQUEST_SENT_WINDOW_MS) {
+            pendingJoinRequests.remove(chatId)
+            persistPendingJoinRequests()
+            return false
+        }
+        return true
+    }
+
     private fun isChannelChat(chatId: Long): Boolean {
         return (chatCache[chatId]?.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
     }
@@ -932,11 +975,8 @@ class TdlibService private constructor(context: Context) {
             onError = { onDone() },
         ) { chat ->
             updateChat(chat)
-            val type = chat.type as? TdApi.ChatTypeSupergroup
-            if (type == null) {
-                onDone()
-            } else {
-                send(
+            when (val type = chat.type) {
+                is TdApi.ChatTypeSupergroup -> send(
                     TdApi.GetSupergroup(type.supergroupId),
                     onError = { onDone() },
                 ) { supergroup ->
@@ -944,6 +984,16 @@ class TdlibService private constructor(context: Context) {
                     chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
                     onDone()
                 }
+                is TdApi.ChatTypeBasicGroup -> send(
+                    TdApi.GetBasicGroup(type.basicGroupId),
+                    onError = { onDone() },
+                ) { group ->
+                    groupMemberCounts[chatId] = group.memberCount
+                    applyCurrentUserStatus(chatId, group.status, basicGroup = true)
+                    chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+                    onDone()
+                }
+                else -> onDone()
             }
         }
     }
@@ -3067,6 +3117,25 @@ class TdlibService private constructor(context: Context) {
                 applySupergroupState(chatId, supergroup)
                 chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
             }
+            is TdApi.UpdateBasicGroup -> {
+                val group = update.basicGroup
+                val chatId = basicGroupChatIds[group.id] ?: return
+                groupMemberCounts[chatId] = group.memberCount
+                applyCurrentUserStatus(chatId, group.status, basicGroup = true)
+                chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+            }
+            is TdApi.UpdateChatJoinResult -> {
+                val chatId = update.chatId
+                when (update.result) {
+                    is TdApi.ChatJoinRequestResultApproved -> {
+                        clearPendingJoinRequest(chatId)
+                        refreshChatState(chatId)
+                    }
+                    is TdApi.ChatJoinRequestResultQueued -> rememberPendingJoinRequest(chatId)
+                    is TdApi.ChatJoinRequestResultDeclined -> clearPendingJoinRequest(chatId)
+                    else -> Unit
+                }
+            }
             is TdApi.UpdateChatPermissions -> {
                 val chat = chatCache[update.chatId] ?: return
                 chat.permissions = update.permissions
@@ -3782,7 +3851,7 @@ class TdlibService private constructor(context: Context) {
     private fun cacheChat(chat: TdApi.Chat) {
         chatCache[chat.id] = chat
         chatTitles[chat.id] = chat.title
-        rememberSupergroupChat(chat)
+        rememberGroupChat(chat)
     }
 
     private fun addSearchChat(chatId: Long, query: String) {
@@ -3905,7 +3974,7 @@ class TdlibService private constructor(context: Context) {
     private fun updateChat(chat: TdApi.Chat) {
         chatCache[chat.id] = chat
         chatTitles[chat.id] = chat.title
-        rememberSupergroupChat(chat)
+        rememberGroupChat(chat)
         (chat.type as? TdApi.ChatTypePrivate)?.userId?.let(::requestUserName)
         upsertChat(toChatSummary(chat))
     }
@@ -3988,10 +4057,15 @@ class TdlibService private constructor(context: Context) {
             chat.type is TdApi.ChatTypeSupergroup
     }
 
-    private fun rememberSupergroupChat(chat: TdApi.Chat) {
-        val type = chat.type as? TdApi.ChatTypeSupergroup ?: return
-        supergroupChatIds[type.supergroupId] = chat.id
-        chatIsChannel[chat.id] = type.isChannel
+    private fun rememberGroupChat(chat: TdApi.Chat) {
+        when (val type = chat.type) {
+            is TdApi.ChatTypeSupergroup -> {
+                supergroupChatIds[type.supergroupId] = chat.id
+                chatIsChannel[chat.id] = type.isChannel
+            }
+            is TdApi.ChatTypeBasicGroup -> basicGroupChatIds[type.basicGroupId] = chat.id
+            else -> Unit
+        }
     }
 
     private fun applySupergroupState(chatId: Long, supergroup: TdApi.Supergroup) {
@@ -4019,9 +4093,12 @@ class TdlibService private constructor(context: Context) {
         } else {
             chatCanSendMessages[chatId] = canSend
         }
+        val wasJoinByRequest = chatJoinByRequest[chatId] == true
         chatJoinByRequest[chatId] = supergroup.joinByRequest
-        if (chatIsMember[chatId] == true) {
-            pendingJoinRequests.remove(chatId)
+        val shouldClearPending = chatIsMember[chatId] == true ||
+            (wasJoinByRequest && !supergroup.joinByRequest)
+        if (shouldClearPending && pendingJoinRequests.remove(chatId) != null) {
+            persistPendingJoinRequests()
         }
     }
 
@@ -4202,9 +4279,11 @@ class TdlibService private constructor(context: Context) {
         val supergroupType = chat.type as? TdApi.ChatTypeSupergroup
         val isSupergroup = supergroupType != null
         val isChannel = supergroupType?.isChannel == true || chatIsChannel[chat.id] == true
+        val isBasicGroup = chat.type is TdApi.ChatTypeBasicGroup
+        val hasListPosition = chat.positions?.any { it.order != 0L } == true
         val membershipKnown = chatIsMember.containsKey(chat.id) ||
-            (isSupergroup && chat.positions?.any { it.order != 0L } == true)
-        val isMember = chatIsMember[chat.id] ?: (isSupergroup && membershipKnown)
+            ((isSupergroup || isBasicGroup) && hasListPosition)
+        val isMember = chatIsMember[chat.id] ?: ((isSupergroup || isBasicGroup) && membershipKnown)
         val canSendMessages = chatCanSendMessages[chat.id]
             ?: if (isSupergroup && !membershipKnown) {
                 false
@@ -4228,7 +4307,7 @@ class TdlibService private constructor(context: Context) {
             isMember = isMember,
             membershipKnown = membershipKnown,
             joinByRequest = chatJoinByRequest[chat.id] == true,
-            joinRequestPending = chat.id in pendingJoinRequests,
+            joinRequestPending = isJoinRequestPending(chat.id),
             isForum = chatIsForum[chat.id] == true,
             isSavedMessages = savedMessages,
             memberCount = groupMemberCounts[chat.id] ?: 0,
@@ -4685,8 +4764,10 @@ class TdlibService private constructor(context: Context) {
         chatIsMember.clear()
         chatJoinByRequest.clear()
         pendingJoinRequests.clear()
+        persistPendingJoinRequests()
         chatCanSendMessages.clear()
         supergroupChatIds.clear()
+        basicGroupChatIds.clear()
         chatLinkedChatIds.clear()
         loadedMessageChats.clear()
         currentUserId = 0L
@@ -4757,7 +4838,13 @@ class TdlibService private constructor(context: Context) {
                     title = summary.title,
                     photoFileId = summary.photoFileId,
                     photoPath = summary.photoPath,
-                    isGroup = summary.isGroup,
+                    isGroup = summary.isGroup && !summary.isChannel,
+                    isChannel = summary.isChannel,
+                    isMember = summary.isMember,
+                    membershipKnown = summary.membershipKnown,
+                    joinByRequest = summary.joinByRequest,
+                    joinRequestPending = summary.joinRequestPending,
+                    isMuted = summary.isMuted,
                     isSavedMessages = summary.isSavedMessages,
                 ))
                 )
@@ -4798,20 +4885,14 @@ class TdlibService private constructor(context: Context) {
                                 memberCount = info.members?.size ?: group.memberCount,
                                 canManage = it.canManage ||
                                     info.creatorUserId == currentUserId,
+                                canGetMembers = info.members != null,
+                                membersOffset = info.members?.size ?: 0,
+                                membersHasMore = false,
                                 isForum = false,
                                 linkedChatId = null,
                             )
                         }
-                        info.members?.forEach { member ->
-                            (member.memberId as? TdApi.MessageSenderUser)?.let { sender ->
-                                addProfileMember(
-                                    chatId = chatId,
-                                    userId = sender.userId,
-                                    status = member.status,
-                                    tag = member.tag,
-                                )
-                            }
-                        }
+                        addProfileMembers(chatId, info.members)
                         loadChatAdministrators(chatId)
                         finishProfile(chatId)
                     }
@@ -4855,6 +4936,8 @@ class TdlibService private constructor(context: Context) {
                                 memberCount = info.memberCount,
                                 linkedChatId = info.linkedChatId.takeIf { id -> id != 0L },
                                 isForum = supergroup.isForum,
+                                canGetMembers = info.canGetMembers,
+                                membersLoading = info.canGetMembers,
                             )
                         }
                         chatLinkedChatIds[chatId] = info.linkedChatId
@@ -4864,19 +4947,23 @@ class TdlibService private constructor(context: Context) {
                                     supergroupId,
                                     TdApi.SupergroupMembersFilterRecent(),
                                     0,
-                                    30,
+                                    MEMBER_PAGE_SIZE,
                                 ),
-                                onError = { finishProfile(chatId) },
-                            ) { members ->
-                                members.members?.forEach { member ->
-                                    (member.memberId as? TdApi.MessageSenderUser)?.let { sender ->
-                                        addProfileMember(
-                                            chatId = chatId,
-                                            userId = sender.userId,
-                                            status = member.status,
-                                            tag = member.tag,
-                                        )
+                                onError = {
+                                    updateChatProfile(chatId) {
+                                        it.copy(membersLoading = false)
                                     }
+                                    finishProfile(chatId)
+                                },
+                            ) { members ->
+                                val loaded = members.members.orEmpty()
+                                addProfileMembers(chatId, loaded)
+                                updateChatProfile(chatId) {
+                                    it.copy(
+                                        membersLoading = false,
+                                        membersOffset = loaded.size,
+                                        membersHasMore = loaded.size >= MEMBER_PAGE_SIZE,
+                                    )
                                 }
                                 finishProfile(chatId)
                             }
@@ -4887,6 +4974,79 @@ class TdlibService private constructor(context: Context) {
                 }
             }
             else -> finishProfile(chatId)
+        }
+    }
+
+    fun loadMoreChatMembers(chatId: Long) {
+        val profile = _chatProfiles.value[chatId] ?: return
+        if (!profile.canGetMembers || profile.membersLoading || !profile.membersHasMore) {
+            return
+        }
+        val chat = chatCache[chatId] ?: return
+        val type = chat.type as? TdApi.ChatTypeSupergroup ?: return
+        val offset = profile.membersOffset
+        updateChatProfile(chatId) { it.copy(membersLoading = true) }
+        send(
+            TdApi.GetSupergroupMembers(
+                type.supergroupId,
+                TdApi.SupergroupMembersFilterRecent(),
+                offset,
+                MEMBER_PAGE_SIZE,
+            ),
+            onError = {
+                updateChatProfile(chatId) { it.copy(membersLoading = false) }
+            },
+        ) { members ->
+            val loaded = members.members.orEmpty()
+            addProfileMembers(chatId, loaded)
+            updateChatProfile(chatId) {
+                it.copy(
+                    membersLoading = false,
+                    membersOffset = offset + loaded.size,
+                    membersHasMore = loaded.size >= MEMBER_PAGE_SIZE,
+                )
+            }
+        }
+    }
+
+    fun searchChatMembers(
+        chatId: Long,
+        query: String,
+        onResult: (List<Long>) -> Unit,
+    ) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            mainHandler.post { onResult(emptyList()) }
+            return
+        }
+        val chat = chatCache[chatId]
+        if (chat == null) {
+            mainHandler.post { onResult(emptyList()) }
+            return
+        }
+        fun deliver(members: Array<out TdApi.ChatMember>?) {
+            addProfileMembers(chatId, members)
+            mainHandler.post { onResult(chatMemberUserIds(members)) }
+        }
+        when (val type = chat.type) {
+            is TdApi.ChatTypeSupergroup -> send(
+                TdApi.GetSupergroupMembers(
+                    type.supergroupId,
+                    TdApi.SupergroupMembersFilterSearch(trimmed),
+                    0,
+                    MEMBER_SEARCH_LIMIT,
+                ),
+                onError = { mainHandler.post { onResult(emptyList()) } },
+            ) { result ->
+                deliver(result.members)
+            }
+            is TdApi.ChatTypeBasicGroup -> send(
+                TdApi.SearchChatMembers(chatId, trimmed, MEMBER_SEARCH_LIMIT, null),
+                onError = { mainHandler.post { onResult(emptyList()) } },
+            ) { result ->
+                deliver(result.members)
+            }
+            else -> mainHandler.post { onResult(emptyList()) }
         }
     }
 
@@ -4972,6 +5132,25 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    private fun addProfileMembers(chatId: Long, members: Array<out TdApi.ChatMember>?) {
+        members.orEmpty().forEach { member ->
+            (member.memberId as? TdApi.MessageSenderUser)?.let { sender ->
+                addProfileMember(
+                    chatId = chatId,
+                    userId = sender.userId,
+                    status = member.status,
+                    tag = member.tag,
+                )
+            }
+        }
+    }
+
+    private fun chatMemberUserIds(members: Array<out TdApi.ChatMember>?): List<Long> {
+        return members.orEmpty().mapNotNull { member ->
+            (member.memberId as? TdApi.MessageSenderUser)?.userId
+        }
+    }
+
     private fun addProfileMember(
         chatId: Long,
         userId: Long,
@@ -5044,6 +5223,17 @@ class TdlibService private constructor(context: Context) {
         val isCreator = status is TdApi.ChatMemberStatusCreator
         val isAdministrator = status is TdApi.ChatMemberStatusAdministrator
         val admin = basicGroup && (isCreator || isAdministrator)
+        val isMember = when (status) {
+            is TdApi.ChatMemberStatusCreator -> status.isMember
+            is TdApi.ChatMemberStatusAdministrator -> true
+            is TdApi.ChatMemberStatusMember -> true
+            is TdApi.ChatMemberStatusRestricted -> status.isMember
+            else -> false
+        }
+        chatIsMember[chatId] = isMember
+        if (isMember && pendingJoinRequests.remove(chatId) != null) {
+            persistPendingJoinRequests()
+        }
         updateChatProfile(chatId) {
             it.copy(
                 canManage = isCreator || admin || rights?.canChangeInfo == true,
@@ -5052,6 +5242,10 @@ class TdlibService private constructor(context: Context) {
                 canPinMessages = isCreator || admin || rights?.canPinMessages == true,
                 canCreateTopics = isCreator || admin || rights?.canManageTopics == true,
                 canPostMessages = isCreator || admin || rights?.canPostMessages == true,
+                isMember = isMember,
+                membershipKnown = true,
+                joinByRequest = chatJoinByRequest[chatId] == true,
+                joinRequestPending = !isMember && isJoinRequestPending(chatId),
             )
         }
     }
@@ -5238,6 +5432,7 @@ class TdlibService private constructor(context: Context) {
                 onError = { loadedChatDetails.remove(chatId) },
             ) { group ->
                 groupMemberCounts[chatId] = group.memberCount
+                applyCurrentUserStatus(chatId, group.status, basicGroup = true)
                 chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
             }
             is TdApi.ChatTypeSupergroup -> send(

@@ -20,6 +20,8 @@ data class ChatSummary(
     val isMarkedAsUnread: Boolean = false,
     val isMuted: Boolean = false,
     val muteForSeconds: Int = 0,
+    val showPreview: Boolean = true,
+    val disableMentionNotifications: Boolean = false,
     val isBlocked: Boolean = false,
     val isArchived: Boolean = false,
     val order: Long = 0L,

@@ -92,7 +92,18 @@ class NotificationSyncService : Service() {
         serviceScope.launch {
             if (awaitReady()) {
                 if (text.isNotEmpty()) {
-                    service.sendMessage(chatId, text, null)
+                    service.sendMessage(
+                        chatId = chatId,
+                        text = text,
+                        reply = null,
+                        onError = { error ->
+                            NotificationCenter.showSendError(
+                                this@NotificationSyncService,
+                                chatId,
+                                error,
+                            )
+                        },
+                    )
                 }
                 service.markChatRead(chatId)
                 NotificationCenter.clearChat(this@NotificationSyncService, chatId)

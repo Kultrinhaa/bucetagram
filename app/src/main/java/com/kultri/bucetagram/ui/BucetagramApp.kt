@@ -557,6 +557,14 @@ fun BucetagramApp(
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                     }
                                 },
+                                onChatPreviewChange = { chat, showPreview ->
+                                    service.setChatNotificationPreview(
+                                        chat.id,
+                                        showPreview,
+                                    ) { message ->
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                                 onChatLeave = service::leaveChat,
                                 onChatDelete = service::deleteChat,
                             )
@@ -596,6 +604,14 @@ fun BucetagramApp(
                                 onChatArchiveToggle = service::setChatArchived,
                                 onChatMute = { chat, seconds ->
                                     service.setChatMuted(chat.id, seconds) { message ->
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onChatPreviewChange = { chat, showPreview ->
+                                    service.setChatNotificationPreview(
+                                        chat.id,
+                                        showPreview,
+                                    ) { message ->
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                     }
                                 },

@@ -2019,6 +2019,12 @@ private fun NotificationsScreen(onBack: () -> Unit) {
     var backgroundSyncEnabled by remember {
         mutableStateOf(preferences.backgroundSyncEnabled)
     }
+    var notificationsEnabled by remember {
+        mutableStateOf(preferences.notificationsEnabled)
+    }
+    var notificationPreviews by remember {
+        mutableStateOf(preferences.notificationPreviews)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(
@@ -2069,37 +2075,78 @@ private fun NotificationsScreen(onBack: () -> Unit) {
             Spacer(modifier = Modifier.height(24.dp))
             HorizontalDivider(modifier = Modifier.fillMaxWidth())
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            NotificationOptionRow(
+                title = stringResource(R.string.notifications_master),
+                description = stringResource(R.string.notifications_master_description),
+                checked = notificationsEnabled,
+                onCheckedChange = { checked ->
+                    preferences.notificationsEnabled = checked
+                    notificationsEnabled = checked
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            NotificationOptionRow(
+                title = stringResource(R.string.notifications_preview),
+                description = stringResource(R.string.notifications_preview_description),
+                checked = notificationPreviews,
+                onCheckedChange = { checked ->
+                    preferences.notificationPreviews = checked
+                    notificationPreviews = checked
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            NotificationOptionRow(
+                title = stringResource(R.string.notifications_background_sync),
+                description = stringResource(R.string.notifications_background_sync_description),
+                checked = backgroundSyncEnabled,
+                onCheckedChange = { checked ->
+                    preferences.backgroundSyncEnabled = checked
+                    backgroundSyncEnabled = checked
+                    if (checked) {
+                        NotificationSyncService.start(context)
+                    } else {
+                        NotificationSyncService.stop(context)
+                    }
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.notifications_per_chat_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.notifications_background_sync),
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.notifications_background_sync_description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Switch(
-                    checked = backgroundSyncEnabled,
-                    onCheckedChange = { checked ->
-                        preferences.backgroundSyncEnabled = checked
-                        backgroundSyncEnabled = checked
-                        if (checked) {
-                            NotificationSyncService.start(context)
-                        } else {
-                            NotificationSyncService.stop(context)
-                        }
-                    },
-                )
-            }
+            )
         }
+    }
+}
+
+@Composable
+private fun NotificationOptionRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(modifier = Modifier.width(16.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

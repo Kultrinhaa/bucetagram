@@ -81,6 +81,7 @@ fun ArchivedChatsScreen(
     onChatMarkUnread: (ChatSummary) -> Unit = {},
     onChatArchiveToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
     onChatMute: (ChatSummary, Int) -> Unit = { _, _ -> },
+    onChatPreviewChange: (ChatSummary, Boolean) -> Unit = { _, _ -> },
     onChatLeave: (ChatSummary) -> Unit = {},
     onChatDelete: (ChatSummary) -> Unit = {},
 ) {
@@ -114,6 +115,7 @@ fun ArchivedChatsScreen(
         onChatMarkUnread = onChatMarkUnread,
         onChatArchiveToggle = onChatArchiveToggle,
         onChatMute = onChatMute,
+        onChatPreviewChange = onChatPreviewChange,
         onChatLeave = onChatLeave,
         onChatDelete = onChatDelete,
     )
@@ -141,6 +143,7 @@ fun ChatsScreen(
     onChatMarkUnread: (ChatSummary) -> Unit = {},
     onChatArchiveToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
     onChatMute: (ChatSummary, Int) -> Unit = { _, _ -> },
+    onChatPreviewChange: (ChatSummary, Boolean) -> Unit = { _, _ -> },
     onChatLeave: (ChatSummary) -> Unit = {},
     onChatDelete: (ChatSummary) -> Unit = {},
 ) {
@@ -260,8 +263,10 @@ fun ChatsScreen(
             chatTitle = chat.title,
             isMuted = chat.isMuted,
             muteForSeconds = chat.muteForSeconds,
+            showPreview = chat.showPreview,
             onDismiss = { notificationTarget = null },
             onSelectMute = { seconds -> onChatMute(chat, seconds) },
+            onTogglePreview = { showPreview -> onChatPreviewChange(chat, showPreview) },
         )
     }
 

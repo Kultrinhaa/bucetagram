@@ -333,6 +333,9 @@
     <string name="chat_notifications_subtitle">Choose how long to mute this chat.</string>
     <string name="chat_notifications_on">On</string>
     <string name="chat_notifications_muted">Muted</string>
+    <string name="chat_notifications_muted_label">Notifications · muted</string>
+    <string name="chat_notifications_preview">Show message preview</string>
+    <string name="chat_notifications_preview_description">Hide message text in notifications for this chat.</string>
     <string name="chat_notifications_muted_forever">Muted forever</string>
     <string name="chat_notifications_for_1h">For 1 hour</string>
     <string name="chat_notifications_for_8h">For 8 hours</string>
@@ -463,6 +466,13 @@
     <string name="notifications_action_mark_read">Mark as read</string>
     <string name="notifications_action_mark_all_read">Mark all as read</string>
     <string name="notifications_reply_hint">Reply…</string>
+    <string name="notifications_master">Message notifications</string>
+    <string name="notifications_master_description">Show notifications for new messages.</string>
+    <string name="notifications_preview">Message previews</string>
+    <string name="notifications_preview_description">Show message text and sender details in notifications.</string>
+    <string name="notifications_per_chat_hint">Open a chat menu to mute it or change its preview settings.</string>
+    <string name="notifications_hidden_preview">New message</string>
+    <string name="notifications_send_failed">Message not sent</string>
     <string name="notifications_background_sync">Background sync</string>
     <string name="notifications_background_sync_description">Keeps messages syncing when the app is closed. Android shows a persistent notification while this is on.</string>
     <string name="notifications_service_channel">Background sync</string>

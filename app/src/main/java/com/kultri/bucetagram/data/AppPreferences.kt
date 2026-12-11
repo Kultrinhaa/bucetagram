@@ -67,6 +67,18 @@ class AppPreferences(context: Context) {
             preferences.edit().putBoolean(KEY_BACKGROUND_SYNC_ENABLED, value).apply()
         }
 
+    var notificationsEnabled: Boolean
+        get() = preferences.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        set(value) {
+            preferences.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, value).apply()
+        }
+
+    var notificationPreviews: Boolean
+        get() = preferences.getBoolean(KEY_NOTIFICATION_PREVIEWS, true)
+        set(value) {
+            preferences.edit().putBoolean(KEY_NOTIFICATION_PREVIEWS, value).apply()
+        }
+
     var rememberChatScrollPosition: Boolean
         get() = preferences.getBoolean(KEY_REMEMBER_CHAT_SCROLL_POSITION, true)
         set(value) {
@@ -207,6 +219,8 @@ class AppPreferences(context: Context) {
         const val KEY_BUBBLE_STYLE = "bubble_style"
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_CHAT_WALLPAPER_PREFIX = "chat_wallpaper_"
+        const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+        const val KEY_NOTIFICATION_PREVIEWS = "notification_previews"
         const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"
         const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
         const val KEY_LOGGED_IN = "logged_in"

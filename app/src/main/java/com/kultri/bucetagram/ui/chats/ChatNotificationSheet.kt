@@ -20,11 +20,15 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,11 +56,14 @@ fun ChatNotificationSheet(
     chatTitle: String,
     isMuted: Boolean,
     muteForSeconds: Int,
+    showPreview: Boolean = true,
     onDismiss: () -> Unit,
     onSelectMute: (Int) -> Unit,
+    onTogglePreview: (Boolean) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    var previewEnabled by remember(showPreview) { mutableStateOf(showPreview) }
 
     fun choose(seconds: Int) {
         scope.launch { sheetState.hide() }.invokeOnCompletion {
@@ -166,6 +173,32 @@ fun ChatNotificationSheet(
                 labelRes = R.string.chat_notifications_forever,
                 onClick = { choose(Int.MAX_VALUE) },
             )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.chat_notifications_preview),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_notifications_preview_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = previewEnabled,
+                    onCheckedChange = { checked ->
+                        previewEnabled = checked
+                        onTogglePreview(checked)
+                    },
+                )
+            }
         }
     }
 }

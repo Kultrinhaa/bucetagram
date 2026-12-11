@@ -807,6 +807,7 @@ fun ChatScreen(
         mutableStateOf(preferences.chatWallpaper(chat.id))
     }
     var showWallpaperDialog by remember(chat.id) { mutableStateOf(false) }
+    var showNotificationDialog by remember(chat.id) { mutableStateOf(false) }
 
     LaunchedEffect(chat.id) {
         onLoad()
@@ -1334,6 +1335,7 @@ fun ChatScreen(
                         onClearHistory = { service.clearChatHistory(chat.id) },
                         onDeleteChat = { showDeleteChatDialog = true },
                         onWallpaper = { showWallpaperDialog = true },
+                        onOpenNotifications = { showNotificationDialog = true },
                         onOpenScheduled = if (chat.hasScheduledMessages) {
                             {
                                 showScheduledMessages = true
@@ -1824,6 +1826,30 @@ fun ChatScreen(
         )
     }
 
+    if (showNotificationDialog) {
+        ChatNotificationSheet(
+            chatTitle = chat.title,
+            isMuted = chat.isMuted,
+            muteForSeconds = chat.muteForSeconds,
+            showPreview = chat.showPreview,
+            onDismiss = { showNotificationDialog = false },
+            onSelectMute = { seconds ->
+                service.setChatMuted(chat.id, seconds) { message ->
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onTogglePreview = { showPreview ->
+                service.setChatNotificationPreview(
+                    chatId = chat.id,
+                    showPreview = showPreview,
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+        )
+    }
+
     if (showCreateTopicDialog) {
         CreateForumTopicDialog(
             onDismiss = { showCreateTopicDialog = false },
@@ -2219,6 +2245,7 @@ private fun ChatTopBar(
     onDeleteChat: (() -> Unit)? = null,
     onOpenScheduled: (() -> Unit)? = null,
     onWallpaper: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -2323,6 +2350,34 @@ private fun ChatTopBar(
                         onClick = {
                             showMenu = false
                             onWallpaper()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (chat.isMuted) {
+                                    stringResource(R.string.chat_notifications_muted_label)
+                                } else {
+                                    stringResource(R.string.chat_notifications)
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(
+                                    if (chat.isMuted) {
+                                        R.drawable.ic_notifications_off
+                                    } else {
+                                        R.drawable.ic_notifications
+                                    },
+                                ),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            onOpenNotifications()
                         },
                     )
                     DropdownMenuItem(

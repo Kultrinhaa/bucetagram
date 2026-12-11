@@ -920,6 +920,41 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun setChatNotificationPreview(
+        chatId: Long,
+        showPreview: Boolean,
+        onError: (String) -> Unit = {},
+    ) {
+        val chat = chatCache[chatId] ?: return
+        val current = chat.notificationSettings ?: return
+        val updated = TdApi.ChatNotificationSettings(
+            current.useDefaultMuteFor,
+            current.muteFor,
+            current.useDefaultSound,
+            current.soundId,
+            false,
+            showPreview,
+            current.useDefaultMuteStories,
+            current.muteStories,
+            current.useDefaultStorySound,
+            current.storySoundId,
+            current.useDefaultShowStoryPoster,
+            current.showStoryPoster,
+            current.useDefaultDisablePinnedMessageNotifications,
+            current.disablePinnedMessageNotifications,
+            current.useDefaultDisableMentionNotifications,
+            current.disableMentionNotifications,
+        )
+        chat.notificationSettings = updated
+        upsertChat(toChatSummary(chat))
+        scope.launch {
+            send(
+                TdApi.SetChatNotificationSettings(chatId, updated),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            )
+        }
+    }
+
     fun loadBlockedUsers(force: Boolean = false, onError: (String) -> Unit = {}) {
         if (_blockedUsersLoading.value || (blockedUsersLoaded && !force)) {
             return
@@ -2229,6 +2264,8 @@ class TdlibService private constructor(context: Context) {
         reply: ReplyTarget?,
         quote: TdApi.InputTextQuote? = null,
         topicId: Int? = null,
+        onSent: () -> Unit = {},
+        onError: (String) -> Unit = {},
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
@@ -2245,10 +2282,12 @@ class TdlibService private constructor(context: Context) {
             val replyTo = inputReplyTo(reply, quote)
             send(
                 TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
+                onError = { error -> onError(mapError(error)) },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
                     upsertMessage(message)
                 }
+                onSent()
             }
         }
     }
@@ -2971,28 +3010,57 @@ class TdlibService private constructor(context: Context) {
             markChatRead(message.chatId)
             return
         }
+        val preferences = AppPreferences(appContext)
+        if (!preferences.notificationsEnabled) {
+            return
+        }
         val chat = chatCache[message.chatId]
+        val notificationSettings = chat?.notificationSettings
+        val muteFor = notificationSettings?.takeIf { !it.useDefaultMuteFor }?.muteFor ?: 0
+        if (muteFor > 0) {
+            return
+        }
+        val mentionNotificationsDisabled = notificationSettings?.let {
+            if (it.useDefaultDisableMentionNotifications) {
+                false
+            } else {
+                it.disableMentionNotifications
+            }
+        } ?: false
+        val mention = message.containsUnreadMention && !mentionNotificationsDisabled
+        val chatPreviewEnabled = notificationSettings?.let {
+            if (it.useDefaultShowPreview) true else it.showPreview
+        } ?: true
+        val showPreview = preferences.notificationPreviews && chatPreviewEnabled
         val title = chatTitles[message.chatId]
             ?: chat?.title
             ?: appContext.getString(R.string.app_name)
-        val text = messagePreview(message.content)
-            .takeIf { it.isNotBlank() }
-            ?: appContext.getString(R.string.notifications_new_message)
+        val text = if (showPreview) {
+            messagePreview(message.content)
+                .takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.notifications_new_message)
+        } else {
+            appContext.getString(R.string.notifications_hidden_preview)
+        }
         val type = chat?.type
         val category = when {
-            message.containsUnreadMention -> NotificationCenter.MessageCategory.Mention
+            mention -> NotificationCenter.MessageCategory.Mention
             type is TdApi.ChatTypeSupergroup && type.isChannel ->
                 NotificationCenter.MessageCategory.Channel
             type is TdApi.ChatTypeBasicGroup || type is TdApi.ChatTypeSupergroup ->
                 NotificationCenter.MessageCategory.Group
             else -> NotificationCenter.MessageCategory.Private
         }
-        val senderName = when (val sender = message.senderId) {
-            is TdApi.MessageSenderUser -> userNames[sender.userId]
-            is TdApi.MessageSenderChat ->
-                message.authorSignature?.takeIf { it.isNotBlank() }
-                    ?: chatTitles[sender.chatId]
-            else -> null
+        val senderName = if (showPreview) {
+            when (val sender = message.senderId) {
+                is TdApi.MessageSenderUser -> userNames[sender.userId]
+                is TdApi.MessageSenderChat ->
+                    message.authorSignature?.takeIf { it.isNotBlank() }
+                        ?: chatTitles[sender.chatId]
+                else -> null
+            }
+        } else {
+            null
         }
         val avatarPath = chat?.photo?.big?.local?.path?.takeIf { it.isNotBlank() }
         NotificationCenter.showMessage(
@@ -3990,6 +4058,16 @@ class TdlibService private constructor(context: Context) {
         val userStatus = privateUserId?.let { userStatuses[it] ?: userCache[it]?.status }
         val notificationSettings = chat.notificationSettings
         val muteFor = notificationSettings?.takeIf { !it.useDefaultMuteFor }?.muteFor ?: 0
+        val showPreview = notificationSettings?.let {
+            if (it.useDefaultShowPreview) true else it.showPreview
+        } ?: true
+        val disableMentionNotifications = notificationSettings?.let {
+            if (it.useDefaultDisableMentionNotifications) {
+                false
+            } else {
+                it.disableMentionNotifications
+            }
+        } ?: false
         val savedMessages = isSavedMessagesChat(chat)
         return ChatSummary(
             id = chat.id,
@@ -4015,6 +4093,8 @@ class TdlibService private constructor(context: Context) {
             isMarkedAsUnread = chat.isMarkedAsUnread,
             isMuted = muteFor > 0,
             muteForSeconds = muteFor,
+            showPreview = showPreview,
+            disableMentionNotifications = disableMentionNotifications,
             isBlocked = chat.blockList != null,
             isArchived = (archivePosition?.order ?: 0L) != 0L,
             order = position?.order ?: 0L,

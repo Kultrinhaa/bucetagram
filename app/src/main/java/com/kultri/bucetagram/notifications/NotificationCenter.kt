@@ -216,6 +216,33 @@ object NotificationCenter {
         }
     }
 
+    fun showSendError(context: Context, chatId: Long, message: String) {
+        ensureChannels(context)
+        val notificationManager = NotificationManagerCompat.from(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(EXTRA_CHAT_ID, chatId)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            chatId.hashCode() xor 0x91,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, PRIVATE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_chat)
+            .setContentTitle(context.getString(R.string.notifications_send_failed))
+            .setContentText(message)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        runCatching {
+            notificationManager.notify(chatId.hashCode() xor 0x91, builder.build())
+        }
+    }
+
     @Synchronized
     fun summaryChatIds(): List<Long> = summaryEntries.keys.toList()
 
@@ -263,6 +290,9 @@ object NotificationCenter {
                 style.addLine("$label: ${entry.text}")
             }
         val openIntent = Intent(context, MainActivity::class.java).apply {
+            summaryEntries.maxByOrNull { it.value.timestamp }?.key?.let { chatId ->
+                putExtra(EXTRA_CHAT_ID, chatId)
+            }
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingIntent = PendingIntent.getActivity(

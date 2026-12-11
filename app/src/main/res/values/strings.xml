@@ -543,7 +543,7 @@
     <string name="themes_header_position_bottom">Bottom</string>
     <string name="themes_custom_header">Custom header</string>
     <string name="themes_blur_menu">Blur background</string>
-    <string name="themes_blur_menu_description">Blur the chat behind the message menu.</string>
+    <string name="themes_blur_menu_description">Blur the chat behind the message menu and keep the selected message in focus.</string>
     <string name="themes_reply_text_size">Reply text size</string>
     <string name="themes_reply_text_size_description">Choose how large quoted replies appear in messages and in the composer.</string>
     <string name="reply_text_size_small">Small</string>

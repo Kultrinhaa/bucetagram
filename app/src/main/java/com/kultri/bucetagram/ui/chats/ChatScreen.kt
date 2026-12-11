@@ -28,6 +28,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -126,20 +127,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -578,6 +588,10 @@ fun ChatScreen(
     val chatBlurred = blurMenuBackground && menuMessageId != null
     val darkBackground = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val menuScrim = Color.Black.copy(alpha = if (darkBackground) 0.28f else 0.16f)
+    val focusLayer = rememberGraphicsLayer()
+    var focusBounds by remember(chat.id) { mutableStateOf<Rect?>(null) }
+    var focusOrigin by remember { mutableStateOf(Offset.Zero) }
+    var chatListBounds by remember { mutableStateOf<Rect?>(null) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -980,7 +994,16 @@ fun ChatScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coordinates ->
+                val origin = coordinates.boundsInRoot().topLeft
+                if (focusOrigin != origin) {
+                    focusOrigin = origin
+                }
+            },
+    ) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -1171,7 +1194,14 @@ fun ChatScreen(
                         )
                     }
                     LazyColumn(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onGloballyPositioned { coordinates ->
+                                val bounds = coordinates.boundsInRoot()
+                                if (chatListBounds != bounds) {
+                                    chatListBounds = bounds
+                                }
+                            },
                         state = listState,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1272,7 +1302,25 @@ fun ChatScreen(
                                 },
                                 menuExpanded = menuMessageId == message.id,
                                 onMenuExpandedChange = { expanded ->
-                                    menuMessageId = if (expanded) message.id else null
+                                    if (expanded) {
+                                        focusBounds = null
+                                        menuMessageId = message.id
+                                    } else {
+                                        menuMessageId = null
+                                        focusBounds = null
+                                    }
+                                },
+                                focusLayer = focusLayer.takeIf {
+                                    menuMessageId == message.id
+                                },
+                                onFocusBoundsChange = if (menuMessageId == message.id) {
+                                    { bounds ->
+                                        if (focusBounds != bounds) {
+                                            focusBounds = bounds
+                                        }
+                                    }
+                                } else {
+                                    null
                                 },
                             )
                         }
@@ -1316,11 +1364,41 @@ fun ChatScreen(
             enter = fadeIn(animationSpec = tween(140)),
             exit = fadeOut(animationSpec = tween(140)),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(menuScrim),
-            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(menuScrim),
+                )
+                val bounds = focusBounds
+                val listBounds = chatListBounds
+                if (bounds != null && listBounds != null) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val focusLeft = bounds.left - focusOrigin.x
+                        val focusTop = bounds.top - focusOrigin.y
+                        val clipLeft = (listBounds.left - focusOrigin.x)
+                            .coerceAtLeast(0f)
+                        val clipTop = (listBounds.top - focusOrigin.y)
+                            .coerceAtLeast(0f)
+                        val clipRight = (listBounds.right - focusOrigin.x)
+                            .coerceAtMost(size.width)
+                        val clipBottom = (listBounds.bottom - focusOrigin.y)
+                            .coerceAtMost(size.height)
+                        if (clipRight > clipLeft && clipBottom > clipTop) {
+                            clipRect(
+                                left = clipLeft,
+                                top = clipTop,
+                                right = clipRight,
+                                bottom = clipBottom,
+                            ) {
+                                translate(left = focusLeft, top = focusTop) {
+                                    drawLayer(focusLayer)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -2489,6 +2567,8 @@ private fun MessageBubble(
     onOpenSender: (Long) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
+    focusLayer: GraphicsLayer? = null,
+    onFocusBoundsChange: ((Rect) -> Unit)? = null,
 ) {
     var menuShowMore by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(menuExpanded) {
@@ -2646,7 +2726,25 @@ private fun MessageBubble(
             Box(
                 modifier = Modifier
                     .widthIn(max = if (selectionMode) 260.dp else 300.dp)
-                    .offset { IntOffset(animatedOffset.roundToInt(), 0) },
+                    .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                    .then(
+                        if (focusLayer != null) {
+                            // Record the bubble before the parent's blur is applied so it can
+                            // be drawn sharp on top of the blurred chat.
+                            Modifier
+                                .onGloballyPositioned { coordinates ->
+                                    onFocusBoundsChange?.invoke(coordinates.boundsInRoot())
+                                }
+                                .drawWithContent {
+                                    focusLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    drawContent()
+                                }
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
             Surface(
                 shape = RoundedCornerShape(

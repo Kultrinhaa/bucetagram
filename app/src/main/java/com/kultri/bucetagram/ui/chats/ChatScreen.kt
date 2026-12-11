@@ -80,6 +80,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -808,6 +809,7 @@ fun ChatScreen(
     }
     var showWallpaperDialog by remember(chat.id) { mutableStateOf(false) }
     var showNotificationDialog by remember(chat.id) { mutableStateOf(false) }
+    var joiningChannel by remember(chat.id) { mutableStateOf(false) }
 
     LaunchedEffect(chat.id) {
         onLoad()
@@ -1350,99 +1352,142 @@ fun ChatScreen(
             },
             bottomBar = {
                 if (selectedMessageIds.isEmpty() && !searchOpen) {
-                    if (chat.isBlocked && !chat.isGroup) {
-                        BlockedChatBar(
-                            modifier = Modifier,
-                            onUnblock = {
-                                service.setChatBlocked(
-                                    chatId = chat.id,
-                                    blocked = false,
-                                    onError = { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    },
-                                    onSuccess = {
-                                        Toast.makeText(
-                                            context,
-                                            context.getString(R.string.chat_unblock_success),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
-                                )
-                            },
-                            onDeleteChat = { showDeleteChatDialog = true },
-                        )
-                    } else {
-                        MessageComposer(
-                            modifier = Modifier,
-                            service = service,
-                            draft = draft,
-                            editingMessage = editingMessage,
-                            replyTarget = replyTarget,
-                            replyTextScale = replyTextScale,
-                            onDraftChange = { newDraft ->
-                                if (editingMessage == null) {
-                                    if (newDraft.isNotBlank()) {
-                                        service.sendTyping(chat.id)
-                                    } else if (draft.isNotBlank()) {
-                                        service.cancelTyping(chat.id)
-                                    }
-                                }
-                                draft = newDraft
-                            },
-                            onSend = sendMessage,
-                            onSchedule = { showScheduleDialog = true },
-                            onEditSave = saveEditedMessage,
-                            onCancelEdit = { cancelEditing() },
-                            onAttachFile = { attachLauncher.launch(arrayOf("*/*")) },
-                            onAttachGallery = {
-                                runCatching {
-                                    galleryLauncher.launch(
-                                        PickVisualMediaRequest(
-                                            ActivityResultContracts.PickVisualMedia.ImageAndVideo,
-                                        ),
+                    when {
+                        chat.isChannel && (!chat.isChannelMember || !chat.canSendMessages) -> {
+                            ChannelActionBar(
+                                isMember = chat.isChannelMember,
+                                membershipKnown = chat.channelMembershipKnown,
+                                joinByRequest = chat.channelJoinByRequest,
+                                joinRequestPending = chat.channelJoinRequestPending,
+                                isMuted = chat.isMuted,
+                                joining = joiningChannel,
+                                onJoin = {
+                                    joiningChannel = true
+                                    service.joinChat(
+                                        chatId = chat.id,
+                                        onSuccess = { joiningChannel = false },
+                                        onError = { message ->
+                                            joiningChannel = false
+                                            Toast.makeText(
+                                                context,
+                                                message,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        },
                                     )
-                                }.onFailure {
-                                    attachLauncher.launch(arrayOf("image/*", "video/*"))
-                                }
-                            },
-                            onShareContact = { showContactPicker = true },
-                            onCreatePoll = { showPollDialog = true },
-                            onShareLocation = { requestLocation() },
-                            sendSpoiler = mediaSpoiler,
-                            sendViewOnce = mediaViewOnce,
-                            canSendViewOnce = !chat.isGroup,
-                            onToggleSpoiler = { mediaSpoiler = !mediaSpoiler },
-                            onToggleViewOnce = { mediaViewOnce = !mediaViewOnce },
-                            isRecording = voiceRecorder != null,
-                            recordingDurationSeconds = recordingSeconds,
-                            onStartRecording = { requestVoiceRecording() },
-                            onCancelRecording = { cancelVoiceRecording() },
-                            onSendRecording = { sendVoiceRecording() },
-                            onSendSticker = { sticker ->
-                                service.sendSticker(
-                                    chat.id,
-                                    sticker,
-                                    replyTarget,
-                                    topicId = selectedTopicId,
-                                ) { error ->
-                                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                                }
-                                clearReply()
-                            },
-                            onSendAnimation = { animation ->
-                                service.sendSavedAnimation(
-                                    chatId = chat.id,
-                                    animation = animation,
-                                    reply = replyTarget,
-                                    topicId = selectedTopicId,
-                                    onError = { error ->
+                                },
+                                onToggleMute = {
+                                    service.setChatMuted(
+                                        chatId = chat.id,
+                                        muteForSeconds = if (chat.isMuted) 0 else Int.MAX_VALUE,
+                                        onError = { message ->
+                                            Toast.makeText(
+                                                context,
+                                                message,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        },
+                                    )
+                                },
+                                modifier = Modifier,
+                            )
+                        }
+                        chat.isBlocked && !chat.isGroup -> {
+                            BlockedChatBar(
+                                modifier = Modifier,
+                                onUnblock = {
+                                    service.setChatBlocked(
+                                        chatId = chat.id,
+                                        blocked = false,
+                                        onError = { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT)
+                                                .show()
+                                        },
+                                        onSuccess = {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.chat_unblock_success),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        },
+                                    )
+                                },
+                                onDeleteChat = { showDeleteChatDialog = true },
+                            )
+                        }
+                        else -> {
+                            MessageComposer(
+                                modifier = Modifier,
+                                service = service,
+                                draft = draft,
+                                editingMessage = editingMessage,
+                                replyTarget = replyTarget,
+                                replyTextScale = replyTextScale,
+                                onDraftChange = { newDraft ->
+                                    if (editingMessage == null) {
+                                        if (newDraft.isNotBlank()) {
+                                            service.sendTyping(chat.id)
+                                        } else if (draft.isNotBlank()) {
+                                            service.cancelTyping(chat.id)
+                                        }
+                                    }
+                                    draft = newDraft
+                                },
+                                onSend = sendMessage,
+                                onSchedule = { showScheduleDialog = true },
+                                onEditSave = saveEditedMessage,
+                                onCancelEdit = { cancelEditing() },
+                                onAttachFile = { attachLauncher.launch(arrayOf("*/*")) },
+                                onAttachGallery = {
+                                    runCatching {
+                                        galleryLauncher.launch(
+                                            PickVisualMediaRequest(
+                                                ActivityResultContracts.PickVisualMedia.ImageAndVideo,
+                                            ),
+                                        )
+                                    }.onFailure {
+                                        attachLauncher.launch(arrayOf("image/*", "video/*"))
+                                    }
+                                },
+                                onShareContact = { showContactPicker = true },
+                                onCreatePoll = { showPollDialog = true },
+                                onShareLocation = { requestLocation() },
+                                sendSpoiler = mediaSpoiler,
+                                sendViewOnce = mediaViewOnce,
+                                canSendViewOnce = !chat.isGroup,
+                                onToggleSpoiler = { mediaSpoiler = !mediaSpoiler },
+                                onToggleViewOnce = { mediaViewOnce = !mediaViewOnce },
+                                isRecording = voiceRecorder != null,
+                                recordingDurationSeconds = recordingSeconds,
+                                onStartRecording = { requestVoiceRecording() },
+                                onCancelRecording = { cancelVoiceRecording() },
+                                onSendRecording = { sendVoiceRecording() },
+                                onSendSticker = { sticker ->
+                                    service.sendSticker(
+                                        chat.id,
+                                        sticker,
+                                        replyTarget,
+                                        topicId = selectedTopicId,
+                                    ) { error ->
                                         Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                                clearReply()
-                            },
-                            onCancelReply = { clearReply() },
-                        )
+                                    }
+                                    clearReply()
+                                },
+                                onSendAnimation = { animation ->
+                                    service.sendSavedAnimation(
+                                        chatId = chat.id,
+                                        animation = animation,
+                                        reply = replyTarget,
+                                        topicId = selectedTopicId,
+                                        onError = { error ->
+                                            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                                        },
+                                    )
+                                    clearReply()
+                                },
+                                onCancelReply = { clearReply() },
+                            )
+                        }
                     }
                 }
             },
@@ -6197,6 +6242,107 @@ private fun formatPlaybackSpeed(speed: Float): String = when (speed) {
     1.5f -> "1.5x"
     2f -> "2x"
     else -> "1x"
+}
+
+@Composable
+private fun ChannelActionBar(
+    isMember: Boolean,
+    membershipKnown: Boolean,
+    joinByRequest: Boolean,
+    joinRequestPending: Boolean,
+    isMuted: Boolean,
+    joining: Boolean,
+    onJoin: () -> Unit,
+    onToggleMute: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            when {
+                joinRequestPending -> Button(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.chat_channel_request_sent))
+                }
+                !membershipKnown || joining -> FilledTonalButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    LoadingIndicator(modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = if (joining) {
+                            stringResource(R.string.chat_channel_joining)
+                        } else {
+                            stringResource(R.string.chat_channel_loading)
+                        },
+                    )
+                }
+                !isMember -> Button(
+                    onClick = onJoin,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_person_add),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (joinByRequest) {
+                            stringResource(R.string.chat_channel_request_join)
+                        } else {
+                            stringResource(R.string.chat_channel_join)
+                        },
+                    )
+                }
+                else -> FilledTonalButton(
+                    onClick = onToggleMute,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (isMuted) R.drawable.ic_volume_up else R.drawable.ic_volume_off,
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isMuted) {
+                            stringResource(R.string.chat_channel_unmute)
+                        } else {
+                            stringResource(R.string.chat_channel_mute)
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

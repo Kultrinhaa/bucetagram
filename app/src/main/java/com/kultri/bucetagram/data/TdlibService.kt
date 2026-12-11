@@ -141,6 +141,10 @@ class TdlibService private constructor(context: Context) {
     private val chatUsernames = mutableMapOf<Long, String>()
     private val chatIsChannel = mutableMapOf<Long, Boolean>()
     private val chatIsForum = mutableMapOf<Long, Boolean>()
+    private val chatIsChannelMember = mutableMapOf<Long, Boolean>()
+    private val chatJoinByRequest = mutableMapOf<Long, Boolean>()
+    private val pendingChannelJoinRequests = mutableSetOf<Long>()
+    private val supergroupChatIds = mutableMapOf<Long, Long>()
     private val chatLinkedChatIds = mutableMapOf<Long, Long>()
     private val userCache = mutableMapOf<Long, TdApi.User>()
     private val userNames = mutableMapOf<Long, String>()
@@ -860,6 +864,59 @@ class TdlibService private constructor(context: Context) {
         scope.launch {
             send(TdApi.LeaveChat(chat.id)) {
                 removeChat(chat.id)
+            }
+        }
+    }
+
+    fun joinChat(
+        chatId: Long,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        send(
+            TdApi.JoinChat(chatId),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { result ->
+            when (result) {
+                is TdApi.ChatJoinResultSuccess -> {
+                    pendingChannelJoinRequests.remove(chatId)
+                    refreshChannelState(chatId) {
+                        mainHandler.post(onSuccess)
+                    }
+                }
+                is TdApi.ChatJoinResultRequestSent -> {
+                    pendingChannelJoinRequests.add(chatId)
+                    chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+                    mainHandler.post(onSuccess)
+                }
+                is TdApi.ChatJoinResultGuardBotApprovalRequired -> mainHandler.post {
+                    onError(appContext.getString(R.string.chat_channel_join_guard_required))
+                }
+                else -> mainHandler.post {
+                    onError(appContext.getString(R.string.chat_channel_join_failed))
+                }
+            }
+        }
+    }
+
+    private fun refreshChannelState(chatId: Long, onDone: () -> Unit = {}) {
+        send(
+            TdApi.GetChat(chatId),
+            onError = { onDone() },
+        ) { chat ->
+            updateChat(chat)
+            val type = chat.type as? TdApi.ChatTypeSupergroup
+            if (type == null) {
+                onDone()
+            } else {
+                send(
+                    TdApi.GetSupergroup(type.supergroupId),
+                    onError = { onDone() },
+                ) { supergroup ->
+                    applySupergroupState(chatId, supergroup)
+                    chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+                    onDone()
+                }
             }
         }
     }
@@ -2981,6 +3038,17 @@ class TdlibService private constructor(context: Context) {
             is TdApi.UpdateUser -> cacheUserName(update.user)
             is TdApi.UpdateUserStatus -> updateUserStatus(update)
             is TdApi.UpdateChatAction -> updateChatAction(update)
+            is TdApi.UpdateSupergroup -> {
+                val supergroup = update.supergroup
+                val chatId = supergroupChatIds[supergroup.id] ?: return
+                applySupergroupState(chatId, supergroup)
+                chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+            }
+            is TdApi.UpdateChatPermissions -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.permissions = update.permissions
+                upsertChat(toChatSummary(chat))
+            }
             is TdApi.UpdateChatPhoto -> {
                 val chat = chatCache[update.chatId] ?: return
                 chat.photo = update.photo
@@ -3691,6 +3759,7 @@ class TdlibService private constructor(context: Context) {
     private fun cacheChat(chat: TdApi.Chat) {
         chatCache[chat.id] = chat
         chatTitles[chat.id] = chat.title
+        rememberSupergroupChat(chat)
     }
 
     private fun addSearchChat(chatId: Long, query: String) {
@@ -3742,8 +3811,8 @@ class TdlibService private constructor(context: Context) {
                 val username = supergroup.usernames?.activeUsernames
                     ?.firstOrNull { it.isNotBlank() }
                 chatUsernames[chat.id] = username.orEmpty()
-                chatIsChannel[chat.id] = supergroup.isChannel
-                addSearchPublicSummary(summary, supergroup.isChannel, query)
+                applySupergroupState(chat.id, supergroup)
+                addSearchPublicSummary(toChatSummary(chat), supergroup.isChannel, query)
             }
             is TdApi.ChatTypePrivate -> {
                 val user = userCache[type.userId]
@@ -3813,6 +3882,7 @@ class TdlibService private constructor(context: Context) {
     private fun updateChat(chat: TdApi.Chat) {
         chatCache[chat.id] = chat
         chatTitles[chat.id] = chat.title
+        rememberSupergroupChat(chat)
         (chat.type as? TdApi.ChatTypePrivate)?.userId?.let(::requestUserName)
         upsertChat(toChatSummary(chat))
     }
@@ -3893,6 +3963,28 @@ class TdlibService private constructor(context: Context) {
     private fun chatIsGroup(chat: TdApi.Chat): Boolean {
         return chat.type is TdApi.ChatTypeBasicGroup ||
             chat.type is TdApi.ChatTypeSupergroup
+    }
+
+    private fun rememberSupergroupChat(chat: TdApi.Chat) {
+        val type = chat.type as? TdApi.ChatTypeSupergroup ?: return
+        supergroupChatIds[type.supergroupId] = chat.id
+        chatIsChannel[chat.id] = type.isChannel
+    }
+
+    private fun applySupergroupState(chatId: Long, supergroup: TdApi.Supergroup) {
+        chatIsChannel[chatId] = supergroup.isChannel
+        chatIsForum[chatId] = supergroup.isForum
+        chatIsChannelMember[chatId] = when (val status = supergroup.status) {
+            is TdApi.ChatMemberStatusCreator -> status.isMember
+            is TdApi.ChatMemberStatusAdministrator -> true
+            is TdApi.ChatMemberStatusMember -> true
+            is TdApi.ChatMemberStatusRestricted -> status.isMember
+            else -> false
+        }
+        chatJoinByRequest[chatId] = supergroup.joinByRequest
+        if (chatIsChannelMember[chatId] == true) {
+            pendingChannelJoinRequests.remove(chatId)
+        }
     }
 
     private fun userStatusText(status: TdApi.UserStatus?): String? {
@@ -4069,6 +4161,11 @@ class TdlibService private constructor(context: Context) {
             }
         } ?: false
         val savedMessages = isSavedMessagesChat(chat)
+        val supergroupType = chat.type as? TdApi.ChatTypeSupergroup
+        val isChannel = supergroupType?.isChannel == true || chatIsChannel[chat.id] == true
+        val channelMembershipKnown = chatIsChannelMember.containsKey(chat.id) ||
+            (isChannel && chat.positions?.any { it.order != 0L } == true)
+        val isChannelMember = chatIsChannelMember[chat.id] ?: (isChannel && channelMembershipKnown)
         return ChatSummary(
             id = chat.id,
             title = if (savedMessages) {
@@ -4080,7 +4177,12 @@ class TdlibService private constructor(context: Context) {
             time = formatTime(lastMessage?.date ?: 0),
             unreadCount = chat.unreadCount,
             isGroup = isGroup,
-            isChannel = chatIsChannel[chat.id] == true,
+            isChannel = isChannel,
+            canSendMessages = chat.permissions.canSendBasicMessages,
+            isChannelMember = isChannelMember,
+            channelMembershipKnown = channelMembershipKnown,
+            channelJoinByRequest = chatJoinByRequest[chat.id] == true,
+            channelJoinRequestPending = chat.id in pendingChannelJoinRequests,
             isForum = chatIsForum[chat.id] == true,
             isSavedMessages = savedMessages,
             memberCount = groupMemberCounts[chat.id] ?: 0,
@@ -4510,6 +4612,10 @@ class TdlibService private constructor(context: Context) {
         chatUsernames.clear()
         chatIsChannel.clear()
         chatIsForum.clear()
+        chatIsChannelMember.clear()
+        chatJoinByRequest.clear()
+        pendingChannelJoinRequests.clear()
+        supergroupChatIds.clear()
         chatLinkedChatIds.clear()
         loadedMessageChats.clear()
         currentUserId = 0L
@@ -4656,8 +4762,7 @@ class TdlibService private constructor(context: Context) {
                     val username = supergroup.usernames?.activeUsernames
                         ?.firstOrNull { it.isNotBlank() }
                     chatUsernames[chatId] = username.orEmpty()
-                    chatIsChannel[chatId] = supergroup.isChannel
-                    chatIsForum[chatId] = supergroup.isForum
+                    applySupergroupState(chatId, supergroup)
                     updateChatProfile(chatId) {
                         it.copy(
                             username = username,
@@ -5069,8 +5174,7 @@ class TdlibService private constructor(context: Context) {
                 onError = {},
             ) { group ->
                 groupMemberCounts[chatId] = group.memberCount
-                chatIsChannel[chatId] = group.isChannel
-                chatIsForum[chatId] = group.isForum
+                applySupergroupState(chatId, group)
                 chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
                 send(
                     TdApi.GetSupergroupFullInfo(type.supergroupId),

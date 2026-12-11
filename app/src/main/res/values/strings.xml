@@ -262,6 +262,15 @@
     <string name="chat_message_forwards">%1$s forwards</string>
     <string name="chat_message_comments">%1$s comments</string>
     <string name="chat_comments_open_failed">Could not open comments</string>
+    <string name="chat_channel_join">Join channel</string>
+    <string name="chat_channel_request_join">Request to join</string>
+    <string name="chat_channel_request_sent">Request sent</string>
+    <string name="chat_channel_joining">Joining…</string>
+    <string name="chat_channel_loading">Loading channel…</string>
+    <string name="chat_channel_mute">Mute</string>
+    <string name="chat_channel_unmute">Unmute</string>
+    <string name="chat_channel_join_failed">Could not join this channel</string>
+    <string name="chat_channel_join_guard_required">This channel requires approval from a guard bot</string>
     <string name="forum_topics_all">All topics</string>
     <string name="forum_topic_create">Create topic</string>
     <string name="forum_topic_name">Topic name</string>

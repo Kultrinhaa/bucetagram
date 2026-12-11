@@ -233,6 +233,15 @@
     <string name="chat_editing_message">Editando mensagem</string>
     <string name="chat_editing_caption">Editando legenda</string>
     <string name="cd_more">Mais opções</string>
+    <string name="chat_channel_join">Entrar no canal</string>
+    <string name="chat_channel_request_join">Solicitar entrada</string>
+    <string name="chat_channel_request_sent">Entrada pendente</string>
+    <string name="chat_channel_joining">Entrando…</string>
+    <string name="chat_channel_loading">Carregando canal…</string>
+    <string name="chat_channel_mute">Silenciar</string>
+    <string name="chat_channel_unmute">Reativar notificações</string>
+    <string name="chat_channel_join_failed">Não foi possível entrar no canal</string>
+    <string name="chat_channel_join_guard_required">Este canal exige aprovação de um bot de segurança</string>
     <string name="chat_forward_failed">Não foi possível encaminhar</string>
 
     <!-- Settings -->

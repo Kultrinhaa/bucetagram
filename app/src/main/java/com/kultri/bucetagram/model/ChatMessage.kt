@@ -30,6 +30,18 @@ data class ChatPoll(
     val canVote: Boolean = true,
 )
 
+data class ChatLinkPreview(
+    val url: String,
+    val displayUrl: String = "",
+    val siteName: String = "",
+    val title: String = "",
+    val description: String = "",
+    val imageFileId: Int? = null,
+    val imagePath: String? = null,
+    val hasLargeMedia: Boolean = false,
+    val showAboveText: Boolean = false,
+)
+
 enum class BotButtonKind {
     Callback,
     Url,
@@ -71,6 +83,7 @@ data class ChatMessage(
     val media: ChatMedia? = null,
     val albumId: Long = 0L,
     val poll: ChatPoll? = null,
+    val linkPreview: ChatLinkPreview? = null,
     val botKeyboard: List<List<BotButton>> = emptyList(),
     val senderPhotoFileId: Int? = null,
     val senderPhotoPath: String? = null,

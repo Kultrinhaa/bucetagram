@@ -201,6 +201,7 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.data.VoiceNoteRecorder
 import com.kultri.bucetagram.model.BotButton
 import com.kultri.bucetagram.model.BotButtonKind
+import com.kultri.bucetagram.model.ChatLinkPreview
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.captionText
@@ -2683,6 +2684,100 @@ private fun rememberBackSwipeModifier(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun LinkPreviewCard(
+    preview: ChatLinkPreview,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val openLabel = stringResource(R.string.chat_link_preview_open)
+    val imagePath = preview.imagePath
+    val hasCaption = preview.siteName.isNotBlank() ||
+        preview.title.isNotBlank() ||
+        preview.description.isNotBlank()
+    val largeImagePath = imagePath?.takeIf { preview.hasLargeMedia || !hasCaption }
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClickLabel = openLabel) {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(preview.url)))
+                }
+            },
+        shape = RoundedCornerShape(14.dp),
+        color = contentColor.copy(alpha = 0.08f),
+    ) {
+        Column {
+            if (largeImagePath != null) {
+                AsyncImage(
+                    model = File(largeImagePath),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp, max = 180.dp),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Row(
+                modifier = Modifier.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (imagePath != null && largeImagePath == null) {
+                    AsyncImage(
+                        model = File(imagePath),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    if (preview.siteName.isNotBlank()) {
+                        Text(
+                            text = preview.siteName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (preview.title.isNotBlank()) {
+                        Text(
+                            text = preview.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (preview.description.isNotBlank()) {
+                        Text(
+                            text = preview.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentColor.copy(alpha = 0.75f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else if (preview.title.isBlank() && preview.displayUrl.isNotBlank()) {
+                        Text(
+                            text = preview.displayUrl,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DateSeparatorRow(
     dateSeconds: Int,
     modifier: Modifier = Modifier,
@@ -3156,6 +3251,15 @@ private fun MessageBubble(
                     }
                 }
 
+                val linkPreview = message.linkPreview
+                if (linkPreview != null && linkPreview.showAboveText) {
+                    LinkPreviewCard(
+                        preview = linkPreview,
+                        contentColor = contentColor,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
                 val poll = message.poll
                 if (poll != null) {
                     PollMessage(
@@ -3213,6 +3317,14 @@ private fun MessageBubble(
                             color = contentColor,
                         )
                     }
+                }
+
+                if (linkPreview != null && !linkPreview.showAboveText) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinkPreviewCard(
+                        preview = linkPreview,
+                        contentColor = contentColor,
+                    )
                 }
 
                 if (message.botKeyboard.isNotEmpty()) {

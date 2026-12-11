@@ -20,6 +20,7 @@ import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.model.BotButton
 import com.kultri.bucetagram.model.BotButtonKind
 import com.kultri.bucetagram.model.ChatFolderSummary
+import com.kultri.bucetagram.model.ChatLinkPreview
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMediaKind
 import com.kultri.bucetagram.model.ChatMessage
@@ -3799,6 +3800,9 @@ class TdlibService private constructor(context: Context) {
             is TdApi.MessageText -> content.text
             else -> messageContentCaption(content)
         }
+        val linkPreview = (message.content as? TdApi.MessageText)
+            ?.linkPreview
+            ?.let(::toChatLinkPreview)
         return ChatMessage(
             id = message.id,
             chatId = message.chatId,
@@ -3830,6 +3834,7 @@ class TdlibService private constructor(context: Context) {
             media = mediaFor(message.content),
             albumId = message.mediaAlbumId,
             poll = pollFor(message.content),
+            linkPreview = linkPreview,
             botKeyboard = botKeyboardFor(message.replyMarkup),
             senderPhotoFileId = senderId?.let { userPhotoIds[it] },
             senderPhotoPath = senderId?.let { userPhotoPaths[it] },
@@ -3888,6 +3893,45 @@ class TdlibService private constructor(context: Context) {
             }
             else -> null
         }
+    }
+
+    private fun largestPhotoFile(photo: TdApi.Photo?): TdApi.File? {
+        return photo?.sizes
+            .orEmpty()
+            .maxByOrNull { it.width.toLong() * it.height.toLong() }
+            ?.photo
+    }
+
+    private fun toChatLinkPreview(preview: TdApi.LinkPreview): ChatLinkPreview? {
+        val imageFile = when (val type = preview.type) {
+            is TdApi.LinkPreviewTypePhoto -> largestPhotoFile(type.photo)
+            is TdApi.LinkPreviewTypeArticle -> largestPhotoFile(type.photo)
+            is TdApi.LinkPreviewTypeApp -> largestPhotoFile(type.photo)
+            is TdApi.LinkPreviewTypeVideo -> largestPhotoFile(type.cover)
+            is TdApi.LinkPreviewTypeAnimation -> type.animation.thumbnail?.file
+            is TdApi.LinkPreviewTypeDocument -> type.document.thumbnail?.file
+            is TdApi.LinkPreviewTypeEmbeddedVideoPlayer -> largestPhotoFile(type.thumbnail)
+            is TdApi.LinkPreviewTypeEmbeddedAnimationPlayer -> largestPhotoFile(type.thumbnail)
+            is TdApi.LinkPreviewTypeSticker -> type.sticker.thumbnail?.file
+            else -> null
+        }
+        val title = preview.title.trim()
+        val description = preview.description?.text?.trim().orEmpty()
+        val siteName = preview.siteName.trim()
+        if (title.isEmpty() && description.isEmpty() && siteName.isEmpty() && imageFile == null) {
+            return null
+        }
+        return ChatLinkPreview(
+            url = preview.url,
+            displayUrl = preview.displayUrl.trim().ifBlank { preview.url },
+            siteName = siteName,
+            title = title,
+            description = description,
+            imageFileId = imageFile?.id,
+            imagePath = requestFile(imageFile, priority = 12),
+            hasLargeMedia = preview.hasLargeMedia,
+            showAboveText = preview.showAboveText,
+        )
     }
 
     private fun mediaKindFor(content: TdApi.MessageContent?): ChatMediaKind? {
@@ -4590,11 +4634,20 @@ class TdlibService private constructor(context: Context) {
                         media.filePath(fileId) != path
                     val senderChanged = message.senderPhotoFileId == fileId &&
                         message.senderPhotoPath != path
-                    if (mediaChanged || senderChanged) {
+                    val preview = message.linkPreview
+                    val previewChanged = preview != null &&
+                        preview.imageFileId == fileId &&
+                        preview.imagePath != path
+                    if (mediaChanged || senderChanged || previewChanged) {
                         changed = true
                         message.copy(
                             media = if (mediaChanged) media?.withPath(fileId, path) else media,
                             senderPhotoPath = if (senderChanged) path else message.senderPhotoPath,
+                            linkPreview = if (previewChanged) {
+                                preview?.copy(imagePath = path)
+                            } else {
+                                message.linkPreview
+                            },
                         )
                     } else {
                         message

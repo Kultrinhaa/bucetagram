@@ -244,6 +244,7 @@
     <string name="chat_forwarded">Forwarded</string>
     <string name="chat_forwarded_from">Forwarded from %1$s</string>
     <string name="chat_unread_divider">Unread messages</string>
+    <string name="chat_link_preview_open">Open link</string>
     <string name="chat_forward_failed">Could not forward</string>
     <string name="chat_action_named">%1$s is %2$s</string>
     <string name="chat_action_typing">typing…</string>

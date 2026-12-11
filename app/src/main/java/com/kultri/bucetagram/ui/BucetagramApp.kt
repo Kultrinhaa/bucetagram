@@ -46,6 +46,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,6 +155,7 @@ fun BucetagramApp(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val typingStates by service.typingStates.collectAsState()
     var sectionName by rememberSaveable { mutableStateOf(AppSection.Chats.name) }
     val section = AppSection.valueOf(sectionName)
     var exitArmed by remember { mutableStateOf(false) }
@@ -475,6 +477,7 @@ fun BucetagramApp(
                                 folders = visibleFolders,
                                 mainChatListPosition = mainChatListPosition,
                                 selectedFolderId = selectedFolderId,
+                                typingStates = typingStates,
                                 onFolderSelected = { selectedFolderId = it },
                                 onFolderMarkRead = { folder ->
                                     service.markFolderAsRead(folder.id)
@@ -563,6 +566,7 @@ fun BucetagramApp(
                                 loading = archivedLoading,
                                 onLoad = service::loadArchivedChats,
                                 modifier = Modifier.fillMaxSize(),
+                                typingStates = typingStates,
                                 onChatClick = { chat ->
                                     openedChat = null
                                     openChatId = chat.id

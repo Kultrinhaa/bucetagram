@@ -74,6 +74,7 @@ fun ArchivedChatsScreen(
     loading: Boolean,
     onLoad: () -> Unit,
     modifier: Modifier = Modifier,
+    typingStates: Map<Long, String> = emptyMap(),
     onChatClick: (ChatSummary) -> Unit = {},
     onChatPinToggle: (ChatSummary, Boolean) -> Unit = { _, _ -> },
     onChatMarkRead: (ChatSummary) -> Unit = {},
@@ -106,6 +107,7 @@ fun ArchivedChatsScreen(
     ChatsScreen(
         chats = chats,
         modifier = modifier,
+        typingStates = typingStates,
         onChatClick = onChatClick,
         onChatPinToggle = onChatPinToggle,
         onChatMarkRead = onChatMarkRead,
@@ -125,6 +127,7 @@ fun ChatsScreen(
     folders: List<ChatFolderSummary> = emptyList(),
     mainChatListPosition: Int = 0,
     selectedFolderId: Int? = null,
+    typingStates: Map<Long, String> = emptyMap(),
     onFolderSelected: (Int?) -> Unit = {},
     onFolderMarkRead: (ChatFolderSummary) -> Unit = {},
     onFolderEdit: (ChatFolderSummary) -> Unit = {},
@@ -200,6 +203,7 @@ fun ChatsScreen(
             items(chats, key = { it.id }) { chat ->
                 ChatRow(
                     chat = chat,
+                    typingText = typingStates[chat.id],
                     modifier = Modifier.animateItem(),
                     onClick = { onChatClick(chat) },
                     onPinToggle = { onChatPinToggle(chat, it) },
@@ -566,6 +570,7 @@ private fun FolderActionItem(
 private fun ChatRow(
     chat: ChatSummary,
     modifier: Modifier = Modifier,
+    typingText: String? = null,
     onClick: () -> Unit,
     onPinToggle: (Boolean) -> Unit,
     onMarkRead: () -> Unit,
@@ -680,9 +685,13 @@ private fun ChatRow(
                     }
                 }
                 Text(
-                    text = chat.lastMessage,
+                    text = typingText ?: chat.lastMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (typingText != null) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

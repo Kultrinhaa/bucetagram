@@ -3835,7 +3835,7 @@ private fun MessageBubble(
                         .padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (message.commentCount > 0) {
+                    if (message.hasComments) {
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
@@ -3845,16 +3845,24 @@ private fun MessageBubble(
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_chat),
-                                contentDescription = stringResource(
-                                    R.string.chat_message_comments,
-                                    formatCompactCount(message.commentCount),
-                                ),
+                                contentDescription = if (message.commentCount > 0) {
+                                    stringResource(
+                                        R.string.chat_message_comments,
+                                        formatCompactCount(message.commentCount),
+                                    )
+                                } else {
+                                    stringResource(R.string.chat_message_comment)
+                                },
                                 modifier = Modifier.size(13.dp),
                                 tint = contentColor.copy(alpha = 0.72f),
                             )
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
-                                text = formatCompactCount(message.commentCount),
+                                text = if (message.commentCount > 0) {
+                                    formatCompactCount(message.commentCount)
+                                } else {
+                                    stringResource(R.string.chat_message_comment)
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = contentColor.copy(alpha = 0.72f),
                             )
@@ -4047,14 +4055,18 @@ private fun MessageBubble(
                         },
                     )
                 }
-                if (message.commentCount > 0) {
+                if (message.hasComments) {
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = stringResource(
-                                    R.string.chat_message_comments,
-                                    message.commentCount.toString(),
-                                ),
+                                text = if (message.commentCount > 0) {
+                                    stringResource(
+                                        R.string.chat_message_comments,
+                                        message.commentCount.toString(),
+                                    )
+                                } else {
+                                    stringResource(R.string.chat_message_comment)
+                                },
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         },

@@ -232,6 +232,7 @@
     <string name="chat_delete_chat">Apagar conversa</string>
     <string name="chat_editing_message">Editando mensagem</string>
     <string name="chat_editing_caption">Editando legenda</string>
+    <string name="chat_message_comment">Comentar</string>
     <string name="cd_more">Mais opções</string>
     <string name="chat_channel_join">Entrar no canal</string>
     <string name="chat_channel_request_join">Solicitar entrada</string>

@@ -3014,11 +3014,7 @@ class TdlibService private constructor(context: Context) {
                 maybeNotifyNewMessage(message)
             }
             is TdApi.UpdateMessageContent -> updateMessageContent(update)
-            is TdApi.UpdateMessageInteractionInfo -> updateMessageReactions(
-                update.chatId,
-                update.messageId,
-                toMessageReactions(update.interactionInfo),
-            )
+            is TdApi.UpdateMessageInteractionInfo -> updateMessageInteractionInfo(update)
             is TdApi.UpdateMessageReactions -> updateMessageReactions(
                 update.chatId,
                 update.messageId,
@@ -4266,6 +4262,8 @@ class TdlibService private constructor(context: Context) {
             viewCount = message.interactionInfo?.viewCount ?: 0,
             forwardCount = message.interactionInfo?.forwardCount ?: 0,
             commentCount = message.interactionInfo?.replyInfo?.replyCount ?: 0,
+            isChannelPost = message.isChannelPost,
+            commentsAvailable = message.interactionInfo?.replyInfo != null,
             forumTopicId = (message.topicId as? TdApi.MessageTopicForum)
                 ?.forumTopicId
                 ?: 0,
@@ -4559,6 +4557,28 @@ class TdlibService private constructor(context: Context) {
                 update.chatId to current.map { message ->
                     if (message.id == update.messageId) {
                         message.copy(text = text, media = media, poll = poll)
+                    } else {
+                        message
+                    }
+                }
+                )
+        }
+    }
+
+    private fun updateMessageInteractionInfo(update: TdApi.UpdateMessageInteractionInfo) {
+        val info = update.interactionInfo
+        _messages.update { allMessages ->
+            val current = allMessages[update.chatId] ?: return@update allMessages
+            allMessages + (
+                update.chatId to current.map { message ->
+                    if (message.id == update.messageId) {
+                        message.copy(
+                            reactions = toMessageReactions(info),
+                            viewCount = info?.viewCount ?: 0,
+                            forwardCount = info?.forwardCount ?: 0,
+                            commentCount = info?.replyInfo?.replyCount ?: 0,
+                            commentsAvailable = info?.replyInfo != null,
+                        )
                     } else {
                         message
                     }

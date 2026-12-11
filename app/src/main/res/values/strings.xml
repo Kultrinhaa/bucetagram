@@ -261,6 +261,7 @@
     <string name="chat_message_views">%1$s views</string>
     <string name="chat_message_forwards">%1$s forwards</string>
     <string name="chat_message_comments">%1$s comments</string>
+    <string name="chat_message_comment">Comment</string>
     <string name="chat_comments_open_failed">Could not open comments</string>
     <string name="chat_channel_join">Join channel</string>
     <string name="chat_channel_request_join">Request to join</string>

@@ -227,11 +227,142 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val quickReactions = listOf("👍", "❤️", "😂", "🔥", "😮", "😢")
+
+private const val CHAT_GROUP_WINDOW_SECONDS = 300
+
+private sealed interface ChatTimelineItem {
+    val key: Any
+
+    data class Message(
+        val message: ChatMessage,
+        val groupedWithOlder: Boolean,
+        val groupedWithNewer: Boolean,
+    ) : ChatTimelineItem {
+        override val key: Any = message.id
+    }
+
+    data class DateSeparator(
+        val epochDay: Long,
+        val dateSeconds: Int,
+    ) : ChatTimelineItem {
+        override val key: Any = "date-$epochDay"
+    }
+
+    data object UnreadDivider : ChatTimelineItem {
+        override val key: Any = "unread-divider"
+    }
+}
+
+private fun epochDay(seconds: Int): Long? {
+    if (seconds <= 0) {
+        return null
+    }
+    return Instant.ofEpochSecond(seconds.toLong())
+        .atZone(ZoneId.systemDefault())
+        .toLocalDate()
+        .toEpochDay()
+}
+
+private fun messagesCanGroup(older: ChatMessage?, newer: ChatMessage): Boolean {
+    if (older == null) {
+        return false
+    }
+    if (older.outgoing != newer.outgoing) {
+        return false
+    }
+    if (older.dateSeconds <= 0 || newer.dateSeconds <= 0) {
+        return false
+    }
+    if (newer.dateSeconds - older.dateSeconds !in 0..CHAT_GROUP_WINDOW_SECONDS) {
+        return false
+    }
+    if (epochDay(older.dateSeconds) != epochDay(newer.dateSeconds)) {
+        return false
+    }
+    if (!newer.outgoing) {
+        if (older.senderId != newer.senderId) {
+            return false
+        }
+        if (older.senderName != newer.senderName) {
+            return false
+        }
+    }
+    return true
+}
+
+private fun oldestUnreadMessageId(
+    messages: List<ChatMessage>,
+    unreadCount: Int,
+): Long? {
+    if (unreadCount <= 0) {
+        return null
+    }
+    var remaining = unreadCount
+    for (index in messages.indices.reversed()) {
+        if (messages[index].outgoing) {
+            continue
+        }
+        remaining -= 1
+        if (remaining == 0) {
+            return messages[index].id
+        }
+    }
+    return null
+}
+
+private fun buildChatTimeline(
+    messages: List<ChatMessage>,
+    unreadCount: Int,
+): List<ChatTimelineItem> {
+    if (messages.isEmpty()) {
+        return emptyList()
+    }
+    val unreadDividerId = oldestUnreadMessageId(messages, unreadCount)
+    val ascending = ArrayList<ChatTimelineItem>(messages.size + 8)
+    var lastMessageIndex = -1
+    var lastDay: Long? = null
+    messages.forEachIndexed { index, message ->
+        val day = epochDay(message.dateSeconds)
+        if (day != null && day != lastDay) {
+            ascending += ChatTimelineItem.DateSeparator(day, message.dateSeconds)
+        }
+        if (day != null) {
+            lastDay = day
+        }
+
+        val dividerBefore = message.id == unreadDividerId
+        if (dividerBefore) {
+            ascending += ChatTimelineItem.UnreadDivider
+            val previousMessage = ascending.getOrNull(lastMessageIndex)
+                as? ChatTimelineItem.Message
+            if (previousMessage != null) {
+                ascending[lastMessageIndex] = previousMessage.copy(groupedWithNewer = false)
+            }
+        }
+
+        val older = messages.getOrNull(index - 1)
+        val newer = messages.getOrNull(index + 1)
+        val dividerBeforeNewer = newer != null && newer.id == unreadDividerId
+        val item = ChatTimelineItem.Message(
+            message = message,
+            groupedWithOlder = !dividerBefore && messagesCanGroup(older, message),
+            groupedWithNewer = !dividerBeforeNewer && messagesCanGroup(message, newer),
+        )
+        lastMessageIndex = ascending.size
+        ascending += item
+    }
+    return ascending.asReversed()
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -286,8 +417,14 @@ fun ChatScreen(
                 seenAlbums.add(message.albumId)
         }
     }
-    fun visibleIndexFor(messageId: Long): Int {
-        val direct = visibleMessages.asReversed().indexOfFirst { it.id == messageId }
+    val initialUnreadCount = remember(chat.id) { chat.unreadCount }
+    val timeline = remember(visibleMessages, initialUnreadCount) {
+        buildChatTimeline(visibleMessages, initialUnreadCount)
+    }
+    fun timelineIndexFor(messageId: Long): Int {
+        val direct = timeline.indexOfFirst {
+            it is ChatTimelineItem.Message && it.message.id == messageId
+        }
         if (direct >= 0) {
             return direct
         }
@@ -295,7 +432,9 @@ fun ChatScreen(
         if (albumId == 0L) {
             return -1
         }
-        return visibleMessages.asReversed().indexOfFirst { it.albumId == albumId }
+        return timeline.indexOfFirst {
+            it is ChatTimelineItem.Message && it.message.albumId == albumId
+        }
     }
     var forwardMessageIds by remember(chat.id) { mutableStateOf<LongArray?>(null) }
     var showForwardPicker by remember(chat.id) { mutableStateOf(false) }
@@ -934,9 +1073,9 @@ fun ChatScreen(
             }
         }
     }
-    LaunchedEffect(pendingJumpMessageId, visibleMessages) {
+    LaunchedEffect(pendingJumpMessageId, timeline) {
         val target = pendingJumpMessageId ?: return@LaunchedEffect
-        val index = visibleIndexFor(target)
+        val index = timelineIndexFor(target)
         if (index >= 0) {
             listState.scrollToItem(index)
             pendingJumpMessageId = null
@@ -1204,11 +1343,17 @@ fun ChatScreen(
                             },
                         state = listState,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         reverseLayout = true,
                     ) {
-                        items(visibleMessages.asReversed(), key = { it.id }) { message ->
-                            MessageBubble(
+                        items(
+                            items = timeline,
+                            key = { it.key },
+                        ) { item ->
+                            when (item) {
+                                is ChatTimelineItem.Message -> {
+                                    val message = item.message
+                                    MessageBubble(
                                 chat = chat,
                                 message = message,
                                 albumPhotos = albumPhotos[message.albumId].orEmpty(),
@@ -1323,6 +1468,15 @@ fun ChatScreen(
                                     null
                                 },
                             )
+                                }
+                                is ChatTimelineItem.DateSeparator -> DateSeparatorRow(
+                                    dateSeconds = item.dateSeconds,
+                                    modifier = Modifier.animateItem(),
+                                )
+                                ChatTimelineItem.UnreadDivider -> UnreadDividerRow(
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
                         }
                         item(key = "history_header") {
                             HistoryHeader(
@@ -2526,6 +2680,71 @@ private fun rememberBackSwipeModifier(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DateSeparatorRow(
+    dateSeconds: Int,
+    modifier: Modifier = Modifier,
+) {
+    val zone = remember { ZoneId.systemDefault() }
+    val date = remember(dateSeconds, zone) {
+        Instant.ofEpochSecond(dateSeconds.toLong()).atZone(zone).toLocalDate()
+    }
+    val today = remember(zone) { LocalDate.now(zone) }
+    val locale = LocalConfiguration.current.locales[0]
+    val label = when (date) {
+        today -> stringResource(R.string.time_today)
+        today.minusDays(1) -> stringResource(R.string.time_yesterday)
+        else -> remember(date, locale) {
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                .withLocale(locale)
+                .format(date)
+        }
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnreadDividerRow(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+        )
+        Text(
+            text = stringResource(R.string.chat_unread_divider),
+            modifier = Modifier.padding(horizontal = 10.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+        )
+    }
+}
+
 @Composable
 private fun MessageBubble(
     chat: ChatSummary,

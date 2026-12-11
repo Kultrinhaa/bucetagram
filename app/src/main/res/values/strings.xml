@@ -335,7 +335,7 @@
     <string name="chat_notifications_muted">Muted</string>
     <string name="chat_notifications_muted_label">Notifications · muted</string>
     <string name="chat_notifications_preview">Show message preview</string>
-    <string name="chat_notifications_preview_description">Hide message text in notifications for this chat.</string>
+    <string name="chat_notifications_preview_description">Show message text in notifications for this chat.</string>
     <string name="chat_notifications_muted_forever">Muted forever</string>
     <string name="chat_notifications_for_1h">For 1 hour</string>
     <string name="chat_notifications_for_8h">For 8 hours</string>

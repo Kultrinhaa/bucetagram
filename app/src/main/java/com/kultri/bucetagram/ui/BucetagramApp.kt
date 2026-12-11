@@ -312,8 +312,11 @@ fun BucetagramApp(
                 ?: openedChat?.takeIf { it.id == id }
         }
         if (chat != null) {
+            val liveChat by remember(chat.id) {
+                service.chatSummaryUpdates(chat.id)
+            }.collectAsState(initial = chat)
             ChatScreen(
-                chat = chat,
+                chat = liveChat,
                 service = service,
                 messages = messages[chat.id].orEmpty(),
                 historyState = historyStates[chat.id] ?: MessageHistoryState(),

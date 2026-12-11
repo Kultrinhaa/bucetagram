@@ -65,9 +65,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -203,6 +206,12 @@ class TdlibService private constructor(context: Context) {
 
     private val _chats = MutableStateFlow<List<ChatSummary>>(emptyList())
     val chats: StateFlow<List<ChatSummary>> = _chats.asStateFlow()
+
+    private val _chatSummaries = MutableStateFlow<Map<Long, ChatSummary>>(emptyMap())
+
+    fun chatSummaryUpdates(chatId: Long): Flow<ChatSummary> {
+        return _chatSummaries.mapNotNull { it[chatId] }.distinctUntilChanged()
+    }
 
     private val _archivedChats = MutableStateFlow<List<ChatSummary>>(emptyList())
     val archivedChats: StateFlow<List<ChatSummary>> = _archivedChats.asStateFlow()
@@ -637,6 +646,10 @@ class TdlibService private constructor(context: Context) {
         chatTitles.remove(chatId)
         loadedMessageChats.remove(chatId)
         loadedChatDetails.remove(chatId)
+        if (pendingJoinRequests.remove(chatId) != null) {
+            persistPendingJoinRequests()
+        }
+        _chatSummaries.update { it - chatId }
         _chats.update { chats -> chats.filterNot { it.id == chatId } }
         _archivedChats.update { chats -> chats.filterNot { it.id == chatId } }
         _folderChats.update { folders ->
@@ -4144,21 +4157,38 @@ class TdlibService private constructor(context: Context) {
     }
 
     private fun upsertChat(summary: ChatSummary) {
-        if (summary.isArchived) {
-            _chats.update { current -> current.filterNot { it.id == summary.id } }
-            _archivedChats.update { current ->
-                (current.filterNot { it.id == summary.id } + summary)
-                    .sortedByDescending { it.lastMessageDate }
+        _chatSummaries.update { current -> current + (summary.id to summary) }
+        updateChatProfile(summary.id) {
+            it.copy(
+                isMember = summary.isMember,
+                membershipKnown = summary.membershipKnown,
+                joinByRequest = summary.joinByRequest,
+                joinRequestPending = summary.joinRequestPending,
+                isMuted = summary.isMuted,
+            )
+        }
+        when {
+            summary.isArchived -> {
+                _chats.update { current -> current.filterNot { it.id == summary.id } }
+                _archivedChats.update { current ->
+                    (current.filterNot { it.id == summary.id } + summary)
+                        .sortedByDescending { it.lastMessageDate }
+                }
             }
-        } else {
-            _archivedChats.update { current -> current.filterNot { it.id == summary.id } }
-            _chats.update { current ->
-                (current.filterNot { it.id == summary.id } + summary)
-                    .sortedWith(
-                        compareByDescending<ChatSummary> { it.isPinned }
-                            .thenByDescending { it.order }
-                            .thenByDescending { it.lastMessageDate },
-                    )
+            summary.order != 0L -> {
+                _archivedChats.update { current -> current.filterNot { it.id == summary.id } }
+                _chats.update { current ->
+                    (current.filterNot { it.id == summary.id } + summary)
+                        .sortedWith(
+                            compareByDescending<ChatSummary> { it.isPinned }
+                                .thenByDescending { it.order }
+                                .thenByDescending { it.lastMessageDate },
+                        )
+                }
+            }
+            else -> {
+                _chats.update { current -> current.filterNot { it.id == summary.id } }
+                _archivedChats.update { current -> current.filterNot { it.id == summary.id } }
             }
         }
         syncFolderChats(summary.id)
@@ -4783,6 +4813,7 @@ class TdlibService private constructor(context: Context) {
         _forumTopics.value = emptyMap()
         _profile.value = null
         _chats.value = emptyList()
+        _chatSummaries.value = emptyMap()
         _archivedChats.value = emptyList()
         _chatFolders.value = emptyList()
         _mainChatListPosition.value = 0

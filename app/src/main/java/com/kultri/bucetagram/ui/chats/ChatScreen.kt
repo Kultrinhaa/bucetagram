@@ -357,7 +357,8 @@ private fun buildChatTimeline(
         val item = ChatTimelineItem.Message(
             message = message,
             groupedWithOlder = !dividerBefore && messagesCanGroup(older, message),
-            groupedWithNewer = !dividerBeforeNewer && messagesCanGroup(message, newer),
+            groupedWithNewer = !dividerBeforeNewer && newer != null &&
+                messagesCanGroup(message, newer),
         )
         lastMessageIndex = ascending.size
         ascending += item

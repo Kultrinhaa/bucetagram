@@ -987,25 +987,36 @@ private fun ProfileContent(
     onDeleteClick: () -> Unit = {},
 ) {
     val showSharedMedia = profile.key == chat.id && !profile.isDeleted
-    var selectedTabName by rememberSaveable(profile.key) {
-        mutableStateOf(SharedMediaTab.Media.name)
+    val tabs = remember(profile.isGroup) {
+        ProfileTab.entries.filter { profile.isGroup || it != ProfileTab.Members }
     }
-    val selectedTab = SharedMediaTab.valueOf(selectedTabName)
+    var selectedTabName by rememberSaveable(profile.key) {
+        mutableStateOf(
+            if (profile.isGroup) ProfileTab.Members.name else ProfileTab.Media.name,
+        )
+    }
+    LaunchedEffect(tabs) {
+        if (tabs.none { it.name == selectedTabName }) {
+            selectedTabName = tabs.first().name
+        }
+    }
+    val selectedTab = tabs.firstOrNull { it.name == selectedTabName } ?: tabs.first()
     var mediaResults by remember(profile.key) {
-        mutableStateOf<Map<SharedMediaTab, List<ChatMessage>>>(emptyMap())
+        mutableStateOf<Map<ProfileTab, List<ChatMessage>>>(emptyMap())
     }
     var mediaLoading by remember(profile.key) { mutableStateOf(false) }
 
     LaunchedEffect(profile.key, selectedTab, showSharedMedia) {
-        if (!showSharedMedia) {
+        if (!showSharedMedia || selectedTab == ProfileTab.Members) {
             mediaLoading = false
             return@LaunchedEffect
         }
+        val filter = selectedTab.filter ?: return@LaunchedEffect
         if (mediaResults.containsKey(selectedTab)) {
             return@LaunchedEffect
         }
         mediaLoading = true
-        service.searchChatMessages(chat.id, "", selectedTab.filter) { results ->
+        service.searchChatMessages(chat.id, "", filter) { results ->
             mediaResults = mediaResults + (selectedTab to results)
             mediaLoading = false
         }
@@ -1063,183 +1074,6 @@ private fun ProfileContent(
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            }
-        }
-        if (showSharedMedia) {
-            item(key = "media_tabs") {
-                Column {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(SharedMediaTab.entries, key = { it.name }) { tab ->
-                            FilterChip(
-                                selected = selectedTab == tab,
-                                onClick = { selectedTabName = tab.name },
-                                label = { Text(text = stringResource(tab.titleRes)) },
-                            )
-                        }
-                    }
-                    if (mediaLoading) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            LoadingIndicator(modifier = Modifier.size(22.dp))
-                        }
-                    }
-                }
-            }
-            val mediaItems = mediaResults[selectedTab].orEmpty()
-            if (!mediaLoading) {
-                if (mediaItems.isEmpty()) {
-                    item(key = "media_empty") {
-                        Text(
-                            text = stringResource(R.string.chat_profile_shared_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 20.dp),
-                        )
-                    }
-                } else {
-                    when (selectedTab) {
-                        SharedMediaTab.Media -> {
-                            val rows = mediaItems.chunked(3)
-                            items(rows, key = { row -> "media_${row.first().id}" }) { row ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 3.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    row.forEach { message ->
-                                        SharedMediaTile(
-                                            message = message,
-                                            service = service,
-                                            onOpenPhoto = onOpenPhoto,
-                                            onOpenVideo = onOpenVideo,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                    repeat(3 - row.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                        SharedMediaTab.Files -> items(mediaItems, key = { it.id }) { message ->
-                            SharedFileRow(message = message, service = service)
-                        }
-                        SharedMediaTab.Links -> items(mediaItems, key = { it.id }) { message ->
-                            SharedLinkRow(message = message)
-                        }
-                        SharedMediaTab.Voice -> items(mediaItems, key = { it.id }) { message ->
-                            val voice = message.media as? ChatMedia.Voice ?: return@items
-                            SharedVoiceRow(
-                                message = message,
-                                voice = voice,
-                                service = service,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (
-            messageAction != null &&
-            !profile.isGroup &&
-            !profile.isChannel &&
-            !profile.isDeleted
-        ) {
-            item(key = "message") {
-                ListItem(
-                    headlineContent = {
-                        Text(text = stringResource(R.string.chat_profile_send_message))
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_send),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = messageAction),
-                )
-            }
-        }
-        val shareAction = onShareContactClick
-        if (shareAction != null && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
-            item(key = "share_contact") {
-                ListItem(
-                    headlineContent = {
-                        Text(text = stringResource(R.string.chat_profile_share_contact))
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_share),
-                            contentDescription = null,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = shareAction),
-                )
-            }
-        }
-        if (canBlock && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
-            item(key = "block") {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = stringResource(
-                                if (isBlocked) R.string.chat_unblock else R.string.chat_block,
-                            ),
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_block),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = onBlockClick),
-                )
-            }
-        }
-        if (canDelete && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
-            item(key = "delete_chat") {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = stringResource(R.string.chat_list_delete),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_delete),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = onDeleteClick),
-                )
             }
         }
         if (profile.isGroup || profile.isChannel) {
@@ -1397,78 +1231,259 @@ private fun ProfileContent(
                 )
             }
         }
-        if (profile.isGroup) {
-            item(key = "members_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_profile_members),
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                    )
-                    Text(
-                        text = profile.memberCount.toString(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FilledTonalIconButton(onClick = onAddMembersClick) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_person_add),
-                            contentDescription = stringResource(R.string.chat_profile_add_member),
-                        )
+        if (showSharedMedia) {
+            item(key = "profile_tabs") {
+                Column {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(tabs, key = { it.name }) { tab ->
+                            FilterChip(
+                                selected = selectedTab == tab,
+                                onClick = { selectedTabName = tab.name },
+                                label = { Text(text = stringResource(tab.titleRes)) },
+                            )
+                        }
+                    }
+                    if (selectedTab != ProfileTab.Members && mediaLoading) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LoadingIndicator(modifier = Modifier.size(22.dp))
+                        }
                     }
                 }
             }
-            if (profile.members.isEmpty()) {
-                item(key = "members_empty") {
-                    Box(
+            if (selectedTab == ProfileTab.Members) {
+                item(key = "members_header") {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        if (profile.isLoading) {
-                            LoadingIndicator(modifier = Modifier.size(24.dp))
-                        } else {
-                            Text(
-                                text = stringResource(R.string.chat_profile_members_hidden),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Text(
+                            text = stringResource(R.string.chat_profile_members),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                        )
+                        Text(
+                            text = profile.memberCount.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FilledTonalIconButton(onClick = onAddMembersClick) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_person_add),
+                                contentDescription = stringResource(
+                                    R.string.chat_profile_add_member,
+                                ),
                             )
                         }
                     }
                 }
-            } else {
-                items(profile.members, key = { it.userId }) { member ->
-                    MemberRow(
-                        member = member,
-                        hidePhoneNumbers = hidePhoneNumbers,
-                        onClick = { onMemberClick(member) },
-                        onAdminClick = if (
-                            profile.canPromoteMembers &&
-                            !member.isOwner &&
-                            !member.isAdministrator
+                if (profile.members.isEmpty()) {
+                    item(key = "members_empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            { onMemberAdminClick(member) }
-                        } else {
-                            null
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
+                            if (profile.isLoading) {
+                                LoadingIndicator(modifier = Modifier.size(24.dp))
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.chat_profile_members_hidden),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(profile.members, key = { it.userId }) { member ->
+                        MemberRow(
+                            member = member,
+                            hidePhoneNumbers = hidePhoneNumbers,
+                            onClick = { onMemberClick(member) },
+                            onAdminClick = if (
+                                profile.canPromoteMembers &&
+                                !member.isOwner &&
+                                !member.isAdministrator
+                            ) {
+                                { onMemberAdminClick(member) }
+                            } else {
+                                null
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
+                    }
                 }
+            }
+            val mediaItems = mediaResults[selectedTab].orEmpty()
+            if (selectedTab != ProfileTab.Members && !mediaLoading) {
+                if (mediaItems.isEmpty()) {
+                    item(key = "media_empty") {
+                        Text(
+                            text = stringResource(R.string.chat_profile_shared_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                        )
+                    }
+                } else {
+                    when (selectedTab) {
+                        ProfileTab.Media -> {
+                            val rows = mediaItems.chunked(3)
+                            items(rows, key = { row -> "media_${row.first().id}" }) { row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 3.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    row.forEach { message ->
+                                        SharedMediaTile(
+                                            message = message,
+                                            service = service,
+                                            onOpenPhoto = onOpenPhoto,
+                                            onOpenVideo = onOpenVideo,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    repeat(3 - row.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                        ProfileTab.Files -> items(mediaItems, key = { it.id }) { message ->
+                            SharedFileRow(message = message, service = service)
+                        }
+                        ProfileTab.Links -> items(mediaItems, key = { it.id }) { message ->
+                            SharedLinkRow(message = message)
+                        }
+                        ProfileTab.Voice -> items(mediaItems, key = { it.id }) { message ->
+                            val voice = message.media as? ChatMedia.Voice ?: return@items
+                            SharedVoiceRow(
+                                message = message,
+                                voice = voice,
+                                service = service,
+                            )
+                        }
+                        ProfileTab.Members -> Unit
+                    }
+                }
+            }
+        }
+        if (
+            messageAction != null &&
+            !profile.isGroup &&
+            !profile.isChannel &&
+            !profile.isDeleted
+        ) {
+            item(key = "message") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_send_message))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_send),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = messageAction),
+                )
+            }
+        }
+        val shareAction = onShareContactClick
+        if (shareAction != null && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "share_contact") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_share_contact))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_share),
+                            contentDescription = null,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = shareAction),
+                )
+            }
+        }
+        if (canBlock && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "block") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(
+                                if (isBlocked) R.string.chat_unblock else R.string.chat_block,
+                            ),
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_block),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = onBlockClick),
+                )
+            }
+        }
+        if (canDelete && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "delete_chat") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(R.string.chat_list_delete),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_delete),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = onDeleteClick),
+                )
             }
         }
     }
 }
 
-private enum class SharedMediaTab(
+private enum class ProfileTab(
     val titleRes: Int,
-    val filter: ChatSearchFilter,
+    val filter: ChatSearchFilter? = null,
 ) {
+    Members(R.string.chat_profile_members),
     Media(R.string.chat_profile_media, ChatSearchFilter.Media),
     Files(R.string.chat_profile_files, ChatSearchFilter.Files),
     Links(R.string.chat_profile_links, ChatSearchFilter.Links),

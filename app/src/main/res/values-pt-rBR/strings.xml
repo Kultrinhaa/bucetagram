@@ -243,7 +243,17 @@
     <string name="chat_channel_unmute">Reativar notificações</string>
     <string name="chat_channel_join_failed">Não foi possível entrar no canal</string>
     <string name="chat_channel_join_guard_required">Este canal exige aprovação de um bot de segurança</string>
+    <string name="chat_group_join">Entrar no grupo</string>
+    <string name="chat_group_request_join">Solicitar entrada</string>
+    <string name="chat_group_request_sent">Entrada pendente</string>
+    <string name="chat_group_joining">Entrando…</string>
+    <string name="chat_group_loading">Carregando grupo…</string>
+    <string name="chat_group_read_only">Somente administradores podem enviar mensagens</string>
+    <string name="chat_group_join_failed">Não foi possível entrar no grupo</string>
+    <string name="chat_group_join_guard_required">Este grupo exige aprovação de um bot de segurança</string>
+    <string name="chat_group_join_to_comment">Entrar no grupo para comentar</string>
     <string name="chat_forward_failed">Não foi possível encaminhar</string>
+    <string name="chat_comments_open_failed">Não foi possível abrir os comentários</string>
 
     <!-- Settings -->
     <string name="settings_title">Configurações</string>

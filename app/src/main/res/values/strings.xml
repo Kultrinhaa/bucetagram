@@ -272,6 +272,15 @@
     <string name="chat_channel_unmute">Unmute</string>
     <string name="chat_channel_join_failed">Could not join this channel</string>
     <string name="chat_channel_join_guard_required">This channel requires approval from a guard bot</string>
+    <string name="chat_group_join">Join group</string>
+    <string name="chat_group_request_join">Request to join</string>
+    <string name="chat_group_request_sent">Request sent</string>
+    <string name="chat_group_joining">Joining…</string>
+    <string name="chat_group_loading">Loading group…</string>
+    <string name="chat_group_read_only">Only admins can send messages</string>
+    <string name="chat_group_join_failed">Could not join this group</string>
+    <string name="chat_group_join_guard_required">This group requires approval from a guard bot</string>
+    <string name="chat_group_join_to_comment">Join group to comment</string>
     <string name="forum_topics_all">All topics</string>
     <string name="forum_topic_create">Create topic</string>
     <string name="forum_topic_name">Topic name</string>

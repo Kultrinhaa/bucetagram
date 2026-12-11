@@ -165,6 +165,9 @@ fun BucetagramApp(
     var openedChat by remember { mutableStateOf<ChatSummary?>(null) }
     var pendingExternalReply by remember { mutableStateOf<Pair<Long, ReplyTarget>?>(null) }
     var pendingExternalJump by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var commentOriginChat by remember { mutableStateOf<ChatSummary?>(null) }
+    var commentOriginMessageId by remember { mutableStateOf(0L) }
+    var commentThreadChatId by remember { mutableStateOf<Long?>(null) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -227,6 +230,15 @@ fun BucetagramApp(
                 },
                 onError = onExternalChatHandled,
             )
+        }
+    }
+
+    LaunchedEffect(openChatId) {
+        val opened = openChatId ?: return@LaunchedEffect
+        if (opened != commentThreadChatId && opened != commentOriginChat?.id) {
+            commentOriginChat = null
+            commentThreadChatId = null
+            commentOriginMessageId = 0L
         }
     }
 
@@ -334,6 +346,13 @@ fun BucetagramApp(
                 onOpenExternalMessage = { targetChatId, targetMessageId ->
                     openExternalMessage(targetChatId, targetMessageId)
                 },
+                onOpenCommentThread = { sourceMessageId, threadChatId, threadMessageId ->
+                    commentOriginChat = chat
+                    commentOriginMessageId = sourceMessageId
+                    commentThreadChatId = threadChatId
+                    openExternalMessage(threadChatId, threadMessageId)
+                },
+                isCommentThread = commentThreadChatId == chat.id,
                 onReplyInAnotherChat = { destination, target ->
                     pendingExternalReply = destination.id to target
                     openChatId = destination.id
@@ -351,8 +370,18 @@ fun BucetagramApp(
                     }
                 },
                 onBack = {
-                    openChatId = null
-                    openedChat = null
+                    val origin = commentOriginChat
+                    if (origin != null && commentThreadChatId == chat.id) {
+                        commentOriginChat = null
+                        commentThreadChatId = null
+                        pendingExternalJump = origin.id to commentOriginMessageId
+                        commentOriginMessageId = 0L
+                        openedChat = origin
+                        openChatId = origin.id
+                    } else {
+                        openChatId = null
+                        openedChat = null
+                    }
                 },
             )
         } else {

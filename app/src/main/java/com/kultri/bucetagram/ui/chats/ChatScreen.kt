@@ -403,6 +403,8 @@ fun ChatScreen(
     externalJumpMessageId: Long? = null,
     onExternalJumpConsumed: () -> Unit = {},
     onOpenExternalMessage: (Long, Long) -> Unit = { _, _ -> },
+    onOpenCommentThread: ((Long, Long, Long) -> Unit)? = null,
+    isCommentThread: Boolean = false,
     onReplyInAnotherChat: (ChatSummary, ReplyTarget) -> Unit = { _, _ -> },
     onDeleteChat: () -> Unit = {},
     onOpenUserChat: (Long) -> Unit = {},
@@ -591,7 +593,12 @@ fun ChatScreen(
             chatId = chat.id,
             messageId = message.id,
             onResult = { threadChatId, threadMessageId ->
-                onOpenExternalMessage(threadChatId, threadMessageId)
+                val onOpenThread = onOpenCommentThread
+                if (onOpenThread != null) {
+                    onOpenThread(message.id, threadChatId, threadMessageId)
+                } else {
+                    onOpenExternalMessage(threadChatId, threadMessageId)
+                }
             },
             onError = {
                 Toast.makeText(
@@ -809,7 +816,7 @@ fun ChatScreen(
     }
     var showWallpaperDialog by remember(chat.id) { mutableStateOf(false) }
     var showNotificationDialog by remember(chat.id) { mutableStateOf(false) }
-    var joiningChannel by remember(chat.id) { mutableStateOf(false) }
+    var joiningChat by remember(chat.id) { mutableStateOf(false) }
 
     LaunchedEffect(chat.id) {
         onLoad()
@@ -933,6 +940,21 @@ fun ChatScreen(
                 clearReply()
             }
         }
+    }
+
+    fun requestJoinChat() {
+        if (joiningChat) {
+            return
+        }
+        joiningChat = true
+        service.joinChat(
+            chatId = chat.id,
+            onSuccess = { joiningChat = false },
+            onError = { message ->
+                joiningChat = false
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            },
+        )
     }
 
     fun reloadScheduledMessages() {
@@ -1353,29 +1375,15 @@ fun ChatScreen(
             bottomBar = {
                 if (selectedMessageIds.isEmpty() && !searchOpen) {
                     when {
-                        chat.isChannel && (!chat.isChannelMember || !chat.canSendMessages) -> {
+                        chat.isChannel && (!chat.isMember || !chat.canSendMessages) -> {
                             ChannelActionBar(
-                                isMember = chat.isChannelMember,
-                                membershipKnown = chat.channelMembershipKnown,
-                                joinByRequest = chat.channelJoinByRequest,
-                                joinRequestPending = chat.channelJoinRequestPending,
+                                isMember = chat.isMember,
+                                membershipKnown = chat.membershipKnown,
+                                joinByRequest = chat.joinByRequest,
+                                joinRequestPending = chat.joinRequestPending,
                                 isMuted = chat.isMuted,
-                                joining = joiningChannel,
-                                onJoin = {
-                                    joiningChannel = true
-                                    service.joinChat(
-                                        chatId = chat.id,
-                                        onSuccess = { joiningChannel = false },
-                                        onError = { message ->
-                                            joiningChannel = false
-                                            Toast.makeText(
-                                                context,
-                                                message,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        },
-                                    )
-                                },
+                                joining = joiningChat,
+                                onJoin = ::requestJoinChat,
                                 onToggleMute = {
                                     service.setChatMuted(
                                         chatId = chat.id,
@@ -1389,6 +1397,18 @@ fun ChatScreen(
                                         },
                                     )
                                 },
+                                modifier = Modifier,
+                            )
+                        }
+                        chat.isSupergroup && !chat.canSendMessages -> {
+                            GroupActionBar(
+                                isMember = chat.isMember,
+                                membershipKnown = chat.membershipKnown,
+                                joinByRequest = chat.joinByRequest,
+                                joinRequestPending = chat.joinRequestPending,
+                                joining = joiningChat,
+                                forComments = isCommentThread,
+                                onJoin = ::requestJoinChat,
                                 modifier = Modifier,
                             )
                         }
@@ -6254,6 +6274,99 @@ private fun formatPlaybackSpeed(speed: Float): String = when (speed) {
     1.5f -> "1.5x"
     2f -> "2x"
     else -> "1x"
+}
+
+@Composable
+private fun GroupActionBar(
+    isMember: Boolean,
+    membershipKnown: Boolean,
+    joinByRequest: Boolean,
+    joinRequestPending: Boolean,
+    joining: Boolean,
+    onJoin: () -> Unit,
+    forComments: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            when {
+                joinRequestPending -> Button(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.chat_group_request_sent))
+                }
+                !membershipKnown || joining -> FilledTonalButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    LoadingIndicator(modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = if (joining) {
+                            stringResource(R.string.chat_group_joining)
+                        } else {
+                            stringResource(R.string.chat_group_loading)
+                        },
+                    )
+                }
+                !isMember -> Button(
+                    onClick = onJoin,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_person_add),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            joinByRequest -> stringResource(R.string.chat_group_request_join)
+                            forComments -> stringResource(R.string.chat_group_join_to_comment)
+                            else -> stringResource(R.string.chat_group_join)
+                        },
+                    )
+                }
+                else -> FilledTonalButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lock),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.chat_group_read_only))
+                }
+            }
+        }
+    }
 }
 
 @Composable

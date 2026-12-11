@@ -4928,7 +4928,7 @@ class TdlibService private constructor(context: Context) {
                 val thumbnail = sticker.thumbnail?.file
                 ChatMedia.Sticker(
                     fileId = sticker.sticker?.id ?: 0,
-                    path = if (animated) null else requestFile(sticker.sticker),
+                    path = requestFile(sticker.sticker),
                     emoji = sticker.emoji.orEmpty(),
                     isAnimated = animated,
                     thumbnailFileId = thumbnail?.id,

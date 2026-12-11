@@ -525,6 +525,7 @@ fun ChatScreen(
     var messageInfo by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     var photoViewerPaths by remember(chat.id) { mutableStateOf<List<String>>(emptyList()) }
     var photoViewerIndex by remember(chat.id) { mutableIntStateOf(0) }
+    var photoViewerCaptions by remember(chat.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var videoViewerPaths by remember(chat.id) { mutableStateOf<List<String>>(emptyList()) }
     var videoViewerIndex by remember(chat.id) { mutableIntStateOf(0) }
     var viewOncePhotoPath by remember(chat.id) { mutableStateOf<String?>(null) }
@@ -925,6 +926,13 @@ fun ChatScreen(
         }.distinct()
         photoViewerPaths = paths.ifEmpty { listOf(path) }
         photoViewerIndex = photoViewerPaths.indexOf(path).coerceAtLeast(0)
+        photoViewerCaptions = messages.mapNotNull { message ->
+            val photo = message.media as? ChatMedia.Photo ?: return@mapNotNull null
+            val photoPath = photo.path ?: return@mapNotNull null
+            val caption = photo.caption?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            photoPath to caption
+        }.toMap()
     }
 
     fun openVideoViewer(path: String) {
@@ -1911,7 +1919,11 @@ fun ChatScreen(
         FullScreenImageViewer(
             paths = photoViewerPaths,
             initialIndex = photoViewerIndex,
-            onDismiss = { photoViewerPaths = emptyList() },
+            captions = photoViewerCaptions,
+            onDismiss = {
+                photoViewerPaths = emptyList()
+                photoViewerCaptions = emptyMap()
+            },
         )
     }
 
@@ -4650,6 +4662,7 @@ private fun FullScreenImageViewer(
     paths: List<String>,
     initialIndex: Int,
     allowActions: Boolean = true,
+    captions: Map<String, String> = emptyMap(),
     onDismiss: () -> Unit,
 ) {
     if (paths.isEmpty()) {
@@ -4871,6 +4884,30 @@ private fun FullScreenImageViewer(
                     }
                 }
             }
+            val caption = captions[path]
+            if (!caption.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.75f),
+                                ),
+                            ),
+                        )
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                ) {
+                    Text(
+                        text = caption,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White,
+                    )
+                }
+            }
         }
     }
 }
@@ -5049,10 +5086,40 @@ private fun StickerMessage(
     media: ChatMedia.Sticker,
     contentColor: Color,
 ) {
-    val stickerPath = media.path ?: media.thumbnailPath
-    if (stickerPath != null) {
+    val stickerPath = media.path
+    val thumbnailPath = media.thumbnailPath
+    val animatedWebm = media.isAnimated &&
+        stickerPath?.endsWith(".webm", ignoreCase = true) == true
+    if (animatedWebm) {
+        var videoView by remember(stickerPath) { mutableStateOf<VideoView?>(null) }
+        DisposableEffect(stickerPath) {
+            onDispose {
+                videoView?.stopPlayback()
+                videoView = null
+            }
+        }
+        AndroidView(
+            factory = { context ->
+                VideoView(context).apply {
+                    setVideoPath(stickerPath)
+                    setOnPreparedListener { player ->
+                        player.isLooping = true
+                        player.setVolume(0f, 0f)
+                        start()
+                    }
+                    videoView = this
+                }
+            },
+            modifier = Modifier
+                .size(160.dp)
+                .clip(RoundedCornerShape(12.dp)),
+        )
+        return
+    }
+    val imagePath = thumbnailPath ?: stickerPath
+    if (imagePath != null) {
         AsyncImage(
-            model = File(stickerPath),
+            model = File(imagePath),
             contentDescription = stringResource(R.string.preview_sticker),
             modifier = Modifier
                 .size(160.dp)
@@ -5079,6 +5146,7 @@ private fun VoiceMessage(
     var durationMs by remember(media.path) {
         mutableIntStateOf((media.duration * 1000).coerceAtLeast(0))
     }
+    var speed by remember(media.path) { mutableFloatStateOf(1f) }
     val currentPlayer by rememberUpdatedState(player)
 
     DisposableEffect(media.path) {
@@ -5107,6 +5175,7 @@ private fun VoiceMessage(
                 created.setDataSource(path)
                 created.prepare()
                 created.start()
+                applyPlaybackSpeed(created, speed)
                 created.setOnCompletionListener {
                     playing = false
                     positionMs = 0
@@ -5124,6 +5193,7 @@ private fun VoiceMessage(
             active.pause()
             playing = false
         } else {
+            applyPlaybackSpeed(active, speed)
             active.start()
             playing = true
         }
@@ -5157,6 +5227,20 @@ private fun VoiceMessage(
                     text = stringResource(R.string.preview_voice),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor.copy(alpha = 0.7f),
+                )
+            }
+            TextButton(
+                onClick = {
+                    speed = nextPlaybackSpeed(speed)
+                    player?.let { applyPlaybackSpeed(it, speed) }
+                },
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.height(32.dp),
+            ) {
+                Text(
+                    text = formatPlaybackSpeed(speed),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentColor,
                 )
             }
         }
@@ -5430,6 +5514,7 @@ private fun AudioMessage(
     var durationMs by remember(media.path) {
         mutableIntStateOf((media.duration * 1000).coerceAtLeast(0))
     }
+    var speed by remember(media.path) { mutableFloatStateOf(1f) }
     val currentPlayer by rememberUpdatedState(player)
 
     DisposableEffect(media.path) {
@@ -5458,6 +5543,7 @@ private fun AudioMessage(
                 created.setDataSource(path)
                 created.prepare()
                 created.start()
+                applyPlaybackSpeed(created, speed)
                 created.setOnCompletionListener {
                     playing = false
                     positionMs = 0
@@ -5475,6 +5561,7 @@ private fun AudioMessage(
             active.pause()
             playing = false
         } else {
+            applyPlaybackSpeed(active, speed)
             active.start()
             playing = true
         }
@@ -5515,6 +5602,20 @@ private fun AudioMessage(
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor.copy(alpha = 0.7f),
+                )
+            }
+            TextButton(
+                onClick = {
+                    speed = nextPlaybackSpeed(speed)
+                    player?.let { applyPlaybackSpeed(it, speed) }
+                },
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.height(32.dp),
+            ) {
+                Text(
+                    text = formatPlaybackSpeed(speed),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentColor,
                 )
             }
         }
@@ -5680,6 +5781,24 @@ private fun formatFileSize(bytes: Long): String {
 private fun formatDuration(seconds: Int): String {
     val safeSeconds = seconds.coerceAtLeast(0)
     return "%d:%02d".format(safeSeconds / 60, safeSeconds % 60)
+}
+
+private fun applyPlaybackSpeed(player: MediaPlayer, speed: Float) {
+    runCatching {
+        player.playbackParams = player.playbackParams.setSpeed(speed)
+    }
+}
+
+private fun nextPlaybackSpeed(current: Float): Float = when (current) {
+    1f -> 1.5f
+    1.5f -> 2f
+    else -> 1f
+}
+
+private fun formatPlaybackSpeed(speed: Float): String = when (speed) {
+    1.5f -> "1.5x"
+    2f -> "2x"
+    else -> "1x"
 }
 
 @Composable

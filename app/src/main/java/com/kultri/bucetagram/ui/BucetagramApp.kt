@@ -123,8 +123,8 @@ fun BucetagramApp(
     historyStates: Map<Long, MessageHistoryState>,
     onLoadMessages: (Long) -> Unit,
     onLoadOlderMessages: (Long) -> Unit,
-    onSendMessage: (Long, String, ReplyTarget?, TdApi.InputTextQuote?) -> Unit,
-    onSendMedia: (Long, List<Uri>, String?, ReplyTarget?, Boolean, Boolean) -> Unit,
+    onSendMessage: (Long, String, ReplyTarget?, TdApi.InputTextQuote?, Int?) -> Unit,
+    onSendMedia: (Long, List<Uri>, String?, ReplyTarget?, Boolean, Boolean, Int?) -> Unit,
     onDeleteMessage: (ChatMessage) -> Unit,
     onLogout: () -> Unit,
     service: TdlibService,
@@ -307,11 +307,11 @@ fun BucetagramApp(
                 historyState = historyStates[chat.id] ?: MessageHistoryState(),
                 onLoad = { onLoadMessages(chat.id) },
                 onLoadOlder = { onLoadOlderMessages(chat.id) },
-                onSend = { text, reply, quote ->
-                    onSendMessage(chat.id, text, reply, quote)
+                onSend = { text, reply, quote, topicId ->
+                    onSendMessage(chat.id, text, reply, quote, topicId)
                 },
-                onAttach = { uris, caption, reply, viewOnce, spoiler ->
-                    onSendMedia(chat.id, uris, caption, reply, viewOnce, spoiler)
+                onAttach = { uris, caption, reply, viewOnce, spoiler, topicId ->
+                    onSendMedia(chat.id, uris, caption, reply, viewOnce, spoiler, topicId)
                 },
                 onEdit = { message, text ->
                     service.editMessage(message.chatId, message.id, text)
@@ -702,7 +702,7 @@ fun BucetagramApp(
                 val text = payload.text?.trim()?.takeIf { it.isNotEmpty() }
                 if (payload.uris.isEmpty()) {
                     if (text != null) {
-                        onSendMessage(destination.id, text, null, null)
+                        onSendMessage(destination.id, text, null, null, null)
                     }
                 } else {
                     onSendMedia(
@@ -712,6 +712,7 @@ fun BucetagramApp(
                         null,
                         false,
                         false,
+                        null,
                     )
                 }
                 Toast.makeText(context, R.string.share_target_sent, Toast.LENGTH_SHORT).show()

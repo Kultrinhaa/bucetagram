@@ -36,6 +36,7 @@ import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.ContactsState
 import com.kultri.bucetagram.model.EmojiCategoryItem
+import com.kultri.bucetagram.model.ForumTopicSummary
 import com.kultri.bucetagram.model.GlobalChatResult
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.GlobalMessageResult
@@ -139,6 +140,8 @@ class TdlibService private constructor(context: Context) {
     private val chatTitles = mutableMapOf<Long, String>()
     private val chatUsernames = mutableMapOf<Long, String>()
     private val chatIsChannel = mutableMapOf<Long, Boolean>()
+    private val chatIsForum = mutableMapOf<Long, Boolean>()
+    private val chatLinkedChatIds = mutableMapOf<Long, Long>()
     private val userCache = mutableMapOf<Long, TdApi.User>()
     private val userNames = mutableMapOf<Long, String>()
     private val userStatuses = mutableMapOf<Long, TdApi.UserStatus>()
@@ -226,6 +229,9 @@ class TdlibService private constructor(context: Context) {
 
     private val _chatProfiles = MutableStateFlow<Map<Long, ChatProfile>>(emptyMap())
     val chatProfiles: StateFlow<Map<Long, ChatProfile>> = _chatProfiles.asStateFlow()
+
+    private val _forumTopics = MutableStateFlow<Map<Long, List<ForumTopicSummary>>>(emptyMap())
+    val forumTopics: StateFlow<Map<Long, List<ForumTopicSummary>>> = _forumTopics.asStateFlow()
 
     private val _messages = MutableStateFlow<Map<Long, List<ChatMessage>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<ChatMessage>>> = _messages.asStateFlow()
@@ -1394,6 +1400,7 @@ class TdlibService private constructor(context: Context) {
         reply: ReplyTarget?,
         viewOnce: Boolean = false,
         spoiler: Boolean = false,
+        topicId: Int? = null,
     ) {
         cancelTyping(chatId)
         scope.launch {
@@ -1405,7 +1412,7 @@ class TdlibService private constructor(context: Context) {
             val content = buildInputMessageContent(prepared, caption, viewOnce, spoiler)
             val replyTo = inputReplyTo(reply)
             send(
-                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
                 onError = { error -> _settingsError.value = mapError(error) },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -1422,6 +1429,7 @@ class TdlibService private constructor(context: Context) {
         reply: ReplyTarget?,
         viewOnce: Boolean = false,
         spoiler: Boolean = false,
+        topicId: Int? = null,
     ) {
         if (uris.isEmpty()) {
             return
@@ -1435,12 +1443,13 @@ class TdlibService private constructor(context: Context) {
                     reply = if (index == 0) reply else null,
                     viewOnce = true,
                     spoiler = spoiler,
+                    topicId = topicId,
                 )
             }
             return
         }
         if (uris.size == 1 || viewOnce) {
-            sendMedia(chatId, uris.first(), caption, reply, viewOnce, spoiler)
+            sendMedia(chatId, uris.first(), caption, reply, viewOnce, spoiler, topicId)
             return
         }
         cancelTyping(chatId)
@@ -1458,7 +1467,7 @@ class TdlibService private constructor(context: Context) {
             send(
                 TdApi.SendMessageAlbum(
                     chatId,
-                    null,
+                    inputTopic(topicId),
                     inputReplyTo(reply),
                     null,
                     contents,
@@ -1476,6 +1485,7 @@ class TdlibService private constructor(context: Context) {
         chatId: Long,
         userId: Long,
         reply: ReplyTarget?,
+        topicId: Int? = null,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -1495,7 +1505,7 @@ class TdlibService private constructor(context: Context) {
                 send(
                     TdApi.SendMessage(
                         chatId,
-                        null,
+                        inputTopic(topicId),
                         replyTo,
                         null,
                         null,
@@ -1517,6 +1527,7 @@ class TdlibService private constructor(context: Context) {
         options: List<String>,
         allowsMultipleAnswers: Boolean,
         reply: ReplyTarget?,
+        topicId: Int? = null,
         onError: (String) -> Unit = {},
     ) {
         val cleanQuestion = question.trim()
@@ -1547,7 +1558,7 @@ class TdlibService private constructor(context: Context) {
                 false,
             )
             send(
-                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -1603,6 +1614,7 @@ class TdlibService private constructor(context: Context) {
         longitude: Double,
         horizontalAccuracy: Double,
         reply: ReplyTarget?,
+        topicId: Int? = null,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -1612,7 +1624,7 @@ class TdlibService private constructor(context: Context) {
                 TdApi.Location(latitude, longitude, horizontalAccuracy),
             )
             send(
-                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -1627,6 +1639,7 @@ class TdlibService private constructor(context: Context) {
         file: File,
         durationSeconds: Int,
         reply: ReplyTarget?,
+        topicId: Int? = null,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -1642,7 +1655,7 @@ class TdlibService private constructor(context: Context) {
                 null,
             )
             send(
-                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -1656,6 +1669,7 @@ class TdlibService private constructor(context: Context) {
         chatId: Long,
         sticker: StickerPickerItem,
         reply: ReplyTarget?,
+        topicId: Int? = null,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -1670,7 +1684,7 @@ class TdlibService private constructor(context: Context) {
                 sticker.emoji,
             )
             send(
-                TdApi.SendMessage(chatId, null, inputReplyTo(reply), null, null, content),
+                TdApi.SendMessage(chatId, inputTopic(topicId), inputReplyTo(reply), null, null, content),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -1684,6 +1698,7 @@ class TdlibService private constructor(context: Context) {
         chatId: Long,
         animation: SavedAnimationItem,
         reply: ReplyTarget?,
+        topicId: Int? = null,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -1702,7 +1717,7 @@ class TdlibService private constructor(context: Context) {
                 false,
             )
             send(
-                TdApi.SendMessage(chatId, null, inputReplyTo(reply), null, null, content),
+                TdApi.SendMessage(chatId, inputTopic(topicId), inputReplyTo(reply), null, null, content),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -2213,6 +2228,7 @@ class TdlibService private constructor(context: Context) {
         text: String,
         reply: ReplyTarget?,
         quote: TdApi.InputTextQuote? = null,
+        topicId: Int? = null,
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
@@ -2228,7 +2244,7 @@ class TdlibService private constructor(context: Context) {
             )
             val replyTo = inputReplyTo(reply, quote)
             send(
-                TdApi.SendMessage(chatId, null, replyTo, null, null, content),
+                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
                     upsertMessage(message)
@@ -2243,6 +2259,7 @@ class TdlibService private constructor(context: Context) {
         reply: ReplyTarget?,
         quote: TdApi.InputTextQuote?,
         sendAt: Int,
+        topicId: Int? = null,
         onResult: () -> Unit = {},
         onError: (String) -> Unit = {},
     ) {
@@ -2274,7 +2291,7 @@ class TdlibService private constructor(context: Context) {
             send(
                 TdApi.SendMessage(
                     chatId,
-                    null,
+                    inputTopic(topicId),
                     replyTo,
                     options,
                     null,
@@ -3985,6 +4002,8 @@ class TdlibService private constructor(context: Context) {
             time = formatTime(lastMessage?.date ?: 0),
             unreadCount = chat.unreadCount,
             isGroup = isGroup,
+            isChannel = chatIsChannel[chat.id] == true,
+            isForum = chatIsForum[chat.id] == true,
             isSavedMessages = savedMessages,
             memberCount = groupMemberCounts[chat.id] ?: 0,
             lastMessageDate = lastMessage?.date ?: 0,
@@ -4065,6 +4084,9 @@ class TdlibService private constructor(context: Context) {
             viewCount = message.interactionInfo?.viewCount ?: 0,
             forwardCount = message.interactionInfo?.forwardCount ?: 0,
             commentCount = message.interactionInfo?.replyInfo?.replyCount ?: 0,
+            forumTopicId = (message.topicId as? TdApi.MessageTopicForum)
+                ?.forumTopicId
+                ?: 0,
             sendState = when (message.sendingState) {
                 is TdApi.MessageSendingStatePending -> MessageSendState.Sending
                 is TdApi.MessageSendingStateFailed -> MessageSendState.Failed
@@ -4407,6 +4429,8 @@ class TdlibService private constructor(context: Context) {
         chatActionJobs.clear()
         chatUsernames.clear()
         chatIsChannel.clear()
+        chatIsForum.clear()
+        chatLinkedChatIds.clear()
         loadedMessageChats.clear()
         currentUserId = 0L
         filePaths.clear()
@@ -4418,6 +4442,7 @@ class TdlibService private constructor(context: Context) {
         loadedChatDetails.clear()
         loadingProfiles.clear()
         _chatProfiles.value = emptyMap()
+        _forumTopics.value = emptyMap()
         _profile.value = null
         _chats.value = emptyList()
         _archivedChats.value = emptyList()
@@ -4552,6 +4577,7 @@ class TdlibService private constructor(context: Context) {
                         ?.firstOrNull { it.isNotBlank() }
                     chatUsernames[chatId] = username.orEmpty()
                     chatIsChannel[chatId] = supergroup.isChannel
+                    chatIsForum[chatId] = supergroup.isForum
                     updateChatProfile(chatId) {
                         it.copy(
                             username = username,
@@ -4575,6 +4601,7 @@ class TdlibService private constructor(context: Context) {
                                 isForum = supergroup.isForum,
                             )
                         }
+                        chatLinkedChatIds[chatId] = info.linkedChatId
                         if (info.canGetMembers) {
                             send(
                                 TdApi.GetSupergroupMembers(
@@ -4802,8 +4829,106 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
-    private fun toPermissionsState(permissions: TdApi.ChatPermissions?): ChatPermissionsState? {
-        return permissions?.let {
+    fun loadForumTopics(chatId: Long) {
+        send(
+            TdApi.GetForumTopics(chatId, "", 0L, false, false, 0, 0L, 0, 100),
+            onError = {},
+        ) { result ->
+            val topics = result.topics.orEmpty().map { topic ->
+                ForumTopicSummary(
+                    id = topic.info.forumTopicId,
+                    chatId = chatId,
+                    name = topic.info.name,
+                    unreadCount = topic.unreadCount,
+                    isClosed = topic.info.isClosed,
+                    isGeneral = topic.info.isGeneral,
+                    isPinned = topic.isPinned,
+                    lastMessageId = topic.lastMessage?.id ?: 0L,
+                )
+            }
+            _forumTopics.update { all -> all + (chatId to topics) }
+        }
+    }
+
+    fun loadForumTopicHistory(chatId: Long, topicId: Int) {
+        send(
+            TdApi.GetForumTopicHistory(chatId, topicId, 0L, 0, 100),
+            onError = {},
+        ) { result ->
+            val loaded = result.messages.map(::toChatMessage).reversed()
+            if (loaded.isNotEmpty()) {
+                _messages.update { allMessages ->
+                    val existing = allMessages[chatId].orEmpty()
+                    allMessages + (
+                        chatId to (existing + loaded)
+                            .distinctBy { it.id }
+                            .sortedBy { it.id }
+                        )
+                }
+                loaded.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
+            }
+        }
+    }
+
+    fun createForumTopic(
+        chatId: Long,
+        name: String,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            return
+        }
+        send(
+            TdApi.CreateForumTopic(chatId, trimmed, false, null),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            loadForumTopics(chatId)
+            mainHandler.post(onResult)
+        }
+    }
+
+    fun editForumTopic(
+        chatId: Long,
+        topicId: Int,
+        name: String,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            return
+        }
+        send(
+            TdApi.EditForumTopic(chatId, topicId, trimmed, false, 0L),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            loadForumTopics(chatId)
+            mainHandler.post(onResult)
+        }
+    }
+
+    fun deleteForumTopic(
+        chatId: Long,
+        topicId: Int,
+        onResult: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        send(
+            TdApi.DeleteForumTopic(chatId, topicId),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            loadForumTopics(chatId)
+            mainHandler.post(onResult)
+        }
+    }
+
+    private fun inputTopic(topicId: Int?): TdApi.MessageTopic? {
+        return topicId?.let { TdApi.MessageTopicForum(it) }
+    }
+
+    private fun toPermissionsState(permissions: TdApi.ChatPermissions?): ChatPermissionsState? {        return permissions?.let {
             ChatPermissionsState(
                 canSendBasicMessages = it.canSendBasicMessages,
                 canSendMedia = it.canSendAudios || it.canSendDocuments ||
@@ -4864,7 +4989,15 @@ class TdlibService private constructor(context: Context) {
                 onError = {},
             ) { group ->
                 groupMemberCounts[chatId] = group.memberCount
+                chatIsChannel[chatId] = group.isChannel
+                chatIsForum[chatId] = group.isForum
                 chatCache[chatId]?.let { upsertChat(toChatSummary(it)) }
+                send(
+                    TdApi.GetSupergroupFullInfo(type.supergroupId),
+                    onError = {},
+                ) { info ->
+                    chatLinkedChatIds[chatId] = info.linkedChatId
+                }
             }
             else -> Unit
         }

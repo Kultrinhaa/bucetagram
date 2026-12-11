@@ -92,6 +92,7 @@ data class ChatMessage(
     val viewCount: Int = 0,
     val forwardCount: Int = 0,
     val commentCount: Int = 0,
+    val forumTopicId: Int = 0,
     val sendState: MessageSendState = MessageSendState.Sent,
     val canRetry: Boolean = true,
 )

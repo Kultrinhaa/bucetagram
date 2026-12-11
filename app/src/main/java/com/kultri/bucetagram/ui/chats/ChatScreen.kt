@@ -211,6 +211,7 @@ import com.kultri.bucetagram.model.ChatLinkPreview
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatWallpaper
+import com.kultri.bucetagram.model.ForumTopicSummary
 import com.kultri.bucetagram.model.captionText
 import com.kultri.bucetagram.model.ChatPoll
 import com.kultri.bucetagram.model.ChatPollOption
@@ -382,8 +383,8 @@ fun ChatScreen(
     historyState: MessageHistoryState,
     onLoad: () -> Unit,
     onLoadOlder: () -> Unit,
-    onSend: (String, ReplyTarget?, TdApi.InputTextQuote?) -> Unit,
-    onAttach: (List<Uri>, String?, ReplyTarget?, Boolean, Boolean) -> Unit,
+    onSend: (String, ReplyTarget?, TdApi.InputTextQuote?, Int?) -> Unit,
+    onAttach: (List<Uri>, String?, ReplyTarget?, Boolean, Boolean, Int?) -> Unit,
     onEdit: (ChatMessage, String) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
@@ -407,6 +408,32 @@ fun ChatScreen(
     onBack: () -> Unit,
 ) {
     val replyTextScale = replyTextSize.scale
+    val forumTopics by service.forumTopics.collectAsState()
+    val chatProfiles by service.chatProfiles.collectAsState()
+    var selectedTopicId by rememberSaveable(chat.id) { mutableStateOf<Int?>(null) }
+    var showCreateTopicDialog by rememberSaveable(chat.id) { mutableStateOf(false) }
+    var showManageTopicsDialog by rememberSaveable(chat.id) { mutableStateOf(false) }
+    LaunchedEffect(chat.id, chat.isForum) {
+        if (chat.isForum) {
+            service.loadChatProfile(chat.id)
+            service.loadForumTopics(chat.id)
+        }
+    }
+    LaunchedEffect(chat.id, selectedTopicId) {
+        selectedTopicId?.let { topicId ->
+            service.loadForumTopicHistory(chat.id, topicId)
+        }
+    }
+    LaunchedEffect(chat.isForum, forumTopics[chat.id], selectedTopicId) {
+        if (!chat.isForum) {
+            selectedTopicId = null
+            return@LaunchedEffect
+        }
+        val selected = selectedTopicId ?: return@LaunchedEffect
+        if (forumTopics[chat.id].orEmpty().none { it.id == selected }) {
+            selectedTopicId = null
+        }
+    }
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
     val messagesById = remember(messages) { messages.associateBy { it.id } }
     val albumPhotos = remember(messages) {
@@ -430,8 +457,19 @@ fun ChatScreen(
         }
     }
     val initialUnreadCount = remember(chat.id) { chat.unreadCount }
-    val timeline = remember(visibleMessages, initialUnreadCount) {
-        buildChatTimeline(visibleMessages, initialUnreadCount)
+    val topicMessages = remember(visibleMessages, selectedTopicId) {
+        val topicId = selectedTopicId
+        if (topicId == null) {
+            visibleMessages
+        } else {
+            visibleMessages.filter { it.forumTopicId == topicId }
+        }
+    }
+    val timeline = remember(topicMessages, initialUnreadCount, selectedTopicId) {
+        buildChatTimeline(
+            topicMessages,
+            if (selectedTopicId == null) initialUnreadCount else 0,
+        )
     }
     fun timelineIndexFor(messageId: Long): Int {
         val direct = timeline.indexOfFirst {
@@ -595,6 +633,7 @@ fun ChatScreen(
                 replyTarget,
                 mediaViewOnce,
                 mediaSpoiler,
+                selectedTopicId,
             )
             draft = ""
             clearReply()
@@ -612,6 +651,7 @@ fun ChatScreen(
                 replyTarget,
                 mediaViewOnce,
                 mediaSpoiler,
+                selectedTopicId,
             )
             draft = ""
             clearReply()
@@ -684,6 +724,7 @@ fun ChatScreen(
             file = note.file,
             durationSeconds = note.durationSeconds,
             reply = replyTarget,
+            topicId = selectedTopicId,
         ) { error ->
             Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
         }
@@ -700,6 +741,7 @@ fun ChatScreen(
                     longitude = location.longitude,
                     horizontalAccuracy = location.accuracyMeters,
                     reply = replyTarget,
+                    topicId = selectedTopicId,
                 ) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
@@ -818,6 +860,7 @@ fun ChatScreen(
             reply = replyTarget,
             quote = inputQuote(replyTarget),
             sendAt = sendAt,
+            topicId = selectedTopicId,
             onResult = {
                 draft = ""
                 clearReply()
@@ -882,7 +925,7 @@ fun ChatScreen(
             val text = draft.trim()
             if (text.isNotEmpty()) {
                 val target = replyTarget
-                onSend(text, target, inputQuote(target))
+                onSend(text, target, inputQuote(target), selectedTopicId)
                 draft = ""
                 clearReply()
             }
@@ -1374,7 +1417,12 @@ fun ChatScreen(
                             onCancelRecording = { cancelVoiceRecording() },
                             onSendRecording = { sendVoiceRecording() },
                             onSendSticker = { sticker ->
-                                service.sendSticker(chat.id, sticker, replyTarget) { error ->
+                                service.sendSticker(
+                                    chat.id,
+                                    sticker,
+                                    replyTarget,
+                                    topicId = selectedTopicId,
+                                ) { error ->
                                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                                 }
                                 clearReply()
@@ -1384,6 +1432,7 @@ fun ChatScreen(
                                     chatId = chat.id,
                                     animation = animation,
                                     reply = replyTarget,
+                                    topicId = selectedTopicId,
                                     onError = { error ->
                                         Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                                     },
@@ -1430,6 +1479,16 @@ fun ChatScreen(
                                 service.setMessagePinned(pinned, false)
                                 pinnedMessage = null
                             },
+                        )
+                    }
+                    if (chat.isForum) {
+                        ForumTopicBar(
+                            topics = forumTopics[chat.id].orEmpty(),
+                            selectedTopicId = selectedTopicId,
+                            canManage = chatProfiles[chat.id]?.canManage == true,
+                            onSelect = { selectedTopicId = it },
+                            onCreate = { showCreateTopicDialog = true },
+                            onManage = { showManageTopicsDialog = true },
                         )
                     }
                     LazyColumn(
@@ -1765,6 +1824,72 @@ fun ChatScreen(
         )
     }
 
+    if (showCreateTopicDialog) {
+        CreateForumTopicDialog(
+            onDismiss = { showCreateTopicDialog = false },
+            onCreate = { name ->
+                showCreateTopicDialog = false
+                service.createForumTopic(
+                    chatId = chat.id,
+                    name = name,
+                    onResult = {
+                        Toast.makeText(
+                            context,
+                            R.string.forum_topic_created,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+        )
+    }
+    if (showManageTopicsDialog) {
+        ManageForumTopicsDialog(
+            topics = forumTopics[chat.id].orEmpty(),
+            onDismiss = { showManageTopicsDialog = false },
+            onRename = { topic, name ->
+                service.editForumTopic(
+                    chatId = chat.id,
+                    topicId = topic.id,
+                    name = name,
+                    onResult = {
+                        Toast.makeText(
+                            context,
+                            R.string.forum_topic_renamed,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+            onDelete = { topic ->
+                service.deleteForumTopic(
+                    chatId = chat.id,
+                    topicId = topic.id,
+                    onResult = {
+                        if (selectedTopicId == topic.id) {
+                            selectedTopicId = null
+                        }
+                        showManageTopicsDialog = false
+                        Toast.makeText(
+                            context,
+                            R.string.forum_topic_deleted,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onError = { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+        )
+    }
+
     if (showContactPicker) {
         ShareContactDialog(
             contacts = contactsState.contacts,
@@ -1772,7 +1897,12 @@ fun ChatScreen(
             onDismiss = { showContactPicker = false },
             onSelect = { contact ->
                 showContactPicker = false
-                service.sendContact(chat.id, contact.userId, replyTarget) { error ->
+                service.sendContact(
+                    chat.id,
+                    contact.userId,
+                    replyTarget,
+                    topicId = selectedTopicId,
+                ) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
                 clearReply()
@@ -1791,6 +1921,7 @@ fun ChatScreen(
                     options = options,
                     allowsMultipleAnswers = allowsMultiple,
                     reply = replyTarget,
+                    topicId = selectedTopicId,
                 ) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
@@ -6939,6 +7070,240 @@ private fun QuoteSelectionDialog(
                 },
             ) {
                 Text(text = stringResource(R.string.chat_quote_action))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ForumTopicBar(
+    topics: List<ForumTopicSummary>,
+    selectedTopicId: Int?,
+    canManage: Boolean,
+    onSelect: (Int?) -> Unit,
+    onCreate: () -> Unit,
+    onManage: () -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = "all_topics") {
+            FilterChip(
+                selected = selectedTopicId == null,
+                onClick = { onSelect(null) },
+                label = { Text(text = stringResource(R.string.forum_topics_all)) },
+            )
+        }
+        items(topics, key = { it.id }) { topic ->
+            FilterChip(
+                selected = selectedTopicId == topic.id,
+                onClick = { onSelect(topic.id) },
+                label = {
+                    Text(
+                        text = topic.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingIcon = if (topic.unreadCount > 0) {
+                    {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Text(
+                                text = topic.unreadCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+        item(key = "create_topic") {
+            FilledTonalIconButton(onClick = onCreate) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = stringResource(R.string.forum_topic_create),
+                )
+            }
+        }
+        if (canManage && topics.isNotEmpty()) {
+            item(key = "manage_topics") {
+                IconButton(onClick = onManage) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit),
+                        contentDescription = stringResource(R.string.forum_topic_manage),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManageForumTopicsDialog(
+    topics: List<ForumTopicSummary>,
+    onDismiss: () -> Unit,
+    onRename: (ForumTopicSummary, String) -> Unit,
+    onDelete: (ForumTopicSummary) -> Unit,
+) {
+    var renameTarget by remember { mutableStateOf<ForumTopicSummary?>(null) }
+    var deleteTarget by remember { mutableStateOf<ForumTopicSummary?>(null) }
+    val target = renameTarget
+    if (target != null) {
+        var name by remember(target.id) { mutableStateOf(target.name) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text(text = stringResource(R.string.forum_topic_rename)) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(text = stringResource(R.string.forum_topic_name)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = name.isNotBlank() && name.trim() != target.name,
+                    onClick = {
+                        onRename(target, name.trim())
+                        renameTarget = null
+                    },
+                ) {
+                    Text(text = stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+    val toDelete = deleteTarget
+    if (toDelete != null) {
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(text = stringResource(R.string.forum_topic_delete)) },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.forum_topic_delete_confirm,
+                        toDelete.name,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(toDelete)
+                        deleteTarget = null
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+    if (renameTarget == null && deleteTarget == null) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(text = stringResource(R.string.forum_topic_manage)) },
+            text = {
+                if (topics.isEmpty()) {
+                    Text(text = stringResource(R.string.forum_topic_empty))
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(topics, key = { it.id }) { topic ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = topic.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = { renameTarget = topic }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_edit),
+                                        contentDescription = stringResource(
+                                            R.string.forum_topic_rename,
+                                        ),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { deleteTarget = topic }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_delete),
+                                        contentDescription = stringResource(
+                                            R.string.forum_topic_delete,
+                                        ),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.action_done))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CreateForumTopicDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.forum_topic_create)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(text = stringResource(R.string.forum_topic_name)) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = { onCreate(name.trim()) },
+            ) {
+                Text(text = stringResource(R.string.action_create))
             }
         },
         dismissButton = {

@@ -1141,44 +1141,6 @@ private fun ProfileContent(
                     )
                 }
             }
-            if (profile.administrators.isNotEmpty()) {
-                item(key = "administrators_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.chat_manage_administrators),
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                        )
-                        Text(
-                            text = profile.administrators.size.toString(),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                items(profile.administrators, key = { "admin_${it.userId}" }) { admin ->
-                    MemberRow(
-                        member = admin,
-                        hidePhoneNumbers = hidePhoneNumbers,
-                        onClick = { onMemberClick(admin) },
-                        onAdminClick = if (
-                            profile.canPromoteMembers &&
-                            !admin.isOwner &&
-                            admin.canBeEdited
-                        ) {
-                            { onMemberAdminClick(admin) }
-                        } else {
-                            null
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
-                }
-            }
         }
         if (profile.isGroup || profile.isChannel) {
             item(key = "invite_link") {
@@ -1314,7 +1276,7 @@ private fun ProfileContent(
                             onAdminClick = if (
                                 profile.canPromoteMembers &&
                                 !member.isOwner &&
-                                !member.isAdministrator
+                                (!member.isAdministrator || member.canBeEdited)
                             ) {
                                 { onMemberAdminClick(member) }
                             } else {

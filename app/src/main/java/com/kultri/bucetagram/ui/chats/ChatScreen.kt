@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -132,13 +133,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -212,6 +217,7 @@ import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
+import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -224,6 +230,7 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 private val quickReactions = listOf("👍", "❤️", "😂", "🔥", "😮", "😢")
 
@@ -579,14 +586,51 @@ fun ChatScreen(
     }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var menuMessageId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    var menuMessageBounds by remember(chat.id) { mutableStateOf<Rect?>(null) }
+    var blurOrigin by remember { mutableStateOf(Offset.Zero) }
     val chatBlurred = blurMenuBackground && menuMessageId != null
     val hazeState = remember { HazeState() }
+    val density = LocalDensity.current
+    // Keep the pressed message readable, then ramp the blur up smoothly around it.
+    // The plateau is the bubble's circumscribed circle so no part of the bubble is blurred.
+    val focusProgressive = remember(menuMessageBounds, blurOrigin, density) {
+        val bounds = menuMessageBounds ?: return@remember null
+        val center = bounds.center - blurOrigin
+        val halfDiagonal = sqrt(
+            bounds.width * bounds.width + bounds.height * bounds.height,
+        ) / 2f
+        val plateauRadius = halfDiagonal + with(density) { 8.dp.toPx() }
+        val fadeDistance = with(density) { 120.dp.toPx() }
+        val outerRadius = (plateauRadius + fadeDistance)
+            .coerceAtLeast(with(density) { 200.dp.toPx() })
+        val plateauFraction = (plateauRadius / outerRadius).coerceIn(0f, 0.85f)
+        val steps = 16
+        val stops = buildList {
+            add(0f to Color.Transparent)
+            add(plateauFraction to Color.Transparent)
+            for (step in 1..steps) {
+                val fraction = step / steps.toFloat()
+                add(
+                    (plateauFraction + (1f - plateauFraction) * fraction) to
+                        Color.Black.copy(alpha = EaseInOut.transform(fraction)),
+                )
+            }
+        }
+        HazeProgressive.Brush(
+            Brush.radialGradient(
+                colorStops = stops.toTypedArray(),
+                center = center,
+                radius = outerRadius,
+            ),
+        )
+    }
+    val darkBackground = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val hazeStyle = HazeStyle(
         backgroundColor = MaterialTheme.colorScheme.background,
-        tint = HazeTint(Color.Black.copy(alpha = 0.24f)),
+        tint = HazeTint(Color.Black.copy(alpha = if (darkBackground) 0.32f else 0.18f)),
         blurRadius = 16.dp,
         noiseFactor = 0f,
-        fallbackTint = HazeTint(Color.Black.copy(alpha = 0.42f)),
+        fallbackTint = HazeTint(Color.Black.copy(alpha = if (darkBackground) 0.44f else 0.30f)),
     )
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -990,7 +1034,16 @@ fun ChatScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coordinates ->
+                val origin = coordinates.boundsInRoot().topLeft
+                if (blurOrigin != origin) {
+                    blurOrigin = origin
+                }
+            },
+    ) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -1282,7 +1335,21 @@ fun ChatScreen(
                                 },
                                 menuExpanded = menuMessageId == message.id,
                                 onMenuExpandedChange = { expanded ->
-                                    menuMessageId = if (expanded) message.id else null
+                                    if (expanded) {
+                                        menuMessageBounds = null
+                                        menuMessageId = message.id
+                                    } else {
+                                        menuMessageId = null
+                                    }
+                                },
+                                onBubblePositioned = if (menuMessageId == message.id) {
+                                    { bounds ->
+                                        if (menuMessageBounds != bounds) {
+                                            menuMessageBounds = bounds
+                                        }
+                                    }
+                                } else {
+                                    null
                                 },
                             )
                         }
@@ -1329,7 +1396,9 @@ fun ChatScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeEffect(hazeState, hazeStyle),
+                    .hazeEffect(hazeState, hazeStyle) {
+                        progressive = focusProgressive
+                    },
             )
         }
     }
@@ -2499,6 +2568,7 @@ private fun MessageBubble(
     onOpenSender: (Long) -> Unit,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
+    onBubblePositioned: ((Rect) -> Unit)? = null,
 ) {
     var menuShowMore by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(menuExpanded) {
@@ -2656,7 +2726,16 @@ private fun MessageBubble(
             Box(
                 modifier = Modifier
                     .widthIn(max = if (selectionMode) 260.dp else 300.dp)
-                    .offset { IntOffset(animatedOffset.roundToInt(), 0) },
+                    .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                    .then(
+                        if (onBubblePositioned != null) {
+                            Modifier.onGloballyPositioned { coordinates ->
+                                onBubblePositioned(coordinates.boundsInRoot())
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
             Surface(
                 shape = RoundedCornerShape(

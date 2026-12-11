@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.SharePayload
-import com.kultri.bucetagram.model.AppLanguage
 import com.kultri.bucetagram.model.AuthState
 import com.kultri.bucetagram.model.BubbleStyle
 import com.kultri.bucetagram.model.ChatDensity
@@ -46,8 +45,6 @@ fun BucetagramRoot(
     onBubbleStyleChange: (BubbleStyle) -> Unit = {},
     accentPalette: AccentPalette = AccentPalette.Default,
     onAccentPaletteChange: (AccentPalette) -> Unit = {},
-    appLanguage: AppLanguage = AppLanguage.System,
-    onAppLanguageChange: (AppLanguage) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -138,8 +135,6 @@ fun BucetagramRoot(
                 onBubbleStyleChange = onBubbleStyleChange,
                 accentPalette = accentPalette,
                 onAccentPaletteChange = onAccentPaletteChange,
-                appLanguage = appLanguage,
-                onAppLanguageChange = onAppLanguageChange,
                 hidePhoneNumbers = hidePhoneNumbers,
                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                 rememberChatScrollPosition = rememberChatScrollPosition,

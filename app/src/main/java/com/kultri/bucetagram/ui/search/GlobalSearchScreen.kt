@@ -324,10 +324,6 @@ private fun rememberSettingsResults(query: String): List<SettingsSearchResult> {
             stringResource(R.string.settings_themes),
         ),
         SettingsSearchResult(
-            stringResource(R.string.settings_language),
-            stringResource(R.string.settings_language),
-        ),
-        SettingsSearchResult(
             stringResource(R.string.settings_about),
             stringResource(R.string.settings_about),
         ),

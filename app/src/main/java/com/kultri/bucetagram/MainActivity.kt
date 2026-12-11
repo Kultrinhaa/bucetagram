@@ -3,7 +3,6 @@ package com.kultri.bucetagram
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,17 +14,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import com.kultri.bucetagram.data.AppPreferences
 import com.kultri.bucetagram.data.TdlibService
-import com.kultri.bucetagram.model.AppLanguage
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
@@ -35,7 +30,6 @@ import com.kultri.bucetagram.ui.BucetagramRoot
 import com.kultri.bucetagram.ui.theme.AccentPalette
 import com.kultri.bucetagram.ui.theme.BucetagramTheme
 import com.kultri.bucetagram.ui.theme.ThemeMode
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -65,7 +59,6 @@ class MainActivity : ComponentActivity() {
             var chatDensity by remember { mutableStateOf(preferences.chatDensity) }
             var bubbleStyle by remember { mutableStateOf(preferences.bubbleStyle) }
             var accentPalette by remember { mutableStateOf(preferences.accentPalette) }
-            var appLanguage by remember { mutableStateOf(preferences.appLanguage) }
             var hidePhoneNumbers by remember { mutableStateOf(preferences.hidePhoneNumbers) }
             var rememberChatScrollPosition by remember {
                 mutableStateOf(preferences.rememberChatScrollPosition)
@@ -78,19 +71,6 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
             }
-            val localizedContext = remember(appLanguage) {
-                if (appLanguage.tag.isBlank()) {
-                    this
-                } else {
-                    val configuration = Configuration(resources.configuration)
-                    configuration.setLocale(Locale.forLanguageTag(appLanguage.tag))
-                    createConfigurationContext(configuration)
-                }
-            }
-            CompositionLocalProvider(
-                LocalContext provides localizedContext,
-                LocalConfiguration provides localizedContext.resources.configuration,
-            ) {
             BucetagramTheme(darkTheme = darkTheme, accentPalette = accentPalette) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -147,11 +127,6 @@ class MainActivity : ComponentActivity() {
                             preferences.accentPalette = palette
                             accentPalette = palette
                         },
-                        appLanguage = appLanguage,
-                        onAppLanguageChange = { language ->
-                            preferences.appLanguage = language
-                            appLanguage = language
-                        },
                         hidePhoneNumbers = hidePhoneNumbers,
                         onHidePhoneNumbersChange = { enabled ->
                             preferences.hidePhoneNumbers = enabled
@@ -171,7 +146,6 @@ class MainActivity : ComponentActivity() {
                         onShareConsumed = { pendingShare = null },
                     )
                 }
-            }
             }
         }
     }

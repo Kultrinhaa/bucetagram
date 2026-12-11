@@ -436,7 +436,6 @@
     <string name="settings_chats">Chats</string>
     <string name="settings_privacy_security">Privacy and Security</string>
     <string name="settings_themes">Themes and Appearance</string>
-    <string name="settings_language">Language</string>
     <string name="settings_about">About</string>
     <string name="settings_logout">Log out</string>
     <string name="settings_logout_confirm_title">Log out</string>
@@ -725,14 +724,6 @@
     <string name="join_link_approval">An admin must approve your request.</string>
     <string name="join_link_request_sent">Join request sent</string>
     <string name="join_link_declined">Could not join this chat</string>
-
-    <!-- Language -->
-    <string name="language_title">Language</string>
-    <string name="language_current">Current language: %1$s</string>
-    <string name="language_description">Choose the language used by Bucetagram. Some translations may still fall back to English.</string>
-    <string name="language_system">System default</string>
-    <string name="language_english">English</string>
-    <string name="language_portuguese_brazil">Português (Brasil)</string>
 
     <!-- Chat wallpaper -->
     <string name="chat_wallpaper">Wallpaper</string>

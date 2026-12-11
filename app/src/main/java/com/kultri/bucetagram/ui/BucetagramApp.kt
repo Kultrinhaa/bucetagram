@@ -70,7 +70,6 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
-import com.kultri.bucetagram.model.AppLanguage
 import com.kultri.bucetagram.model.BubbleStyle
 import com.kultri.bucetagram.model.ChatDensity
 import com.kultri.bucetagram.model.HeaderPosition
@@ -148,8 +147,6 @@ fun BucetagramApp(
     onBubbleStyleChange: (BubbleStyle) -> Unit = {},
     accentPalette: AccentPalette = AccentPalette.Default,
     onAccentPaletteChange: (AccentPalette) -> Unit = {},
-    appLanguage: AppLanguage = AppLanguage.System,
-    onAppLanguageChange: (AppLanguage) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -697,8 +694,6 @@ fun BucetagramApp(
                                 onBubbleStyleChange = onBubbleStyleChange,
                                 accentPalette = accentPalette,
                                 onAccentPaletteChange = onAccentPaletteChange,
-                                appLanguage = appLanguage,
-                                onAppLanguageChange = onAppLanguageChange,
                                 hidePhoneNumbers = hidePhoneNumbers,
                                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                                 rememberChatScrollPosition = rememberChatScrollPosition,

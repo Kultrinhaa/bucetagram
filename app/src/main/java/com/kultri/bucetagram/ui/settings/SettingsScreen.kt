@@ -4,7 +4,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -84,7 +83,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -111,7 +109,6 @@ import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
-import com.kultri.bucetagram.model.AppLanguage
 import com.kultri.bucetagram.model.BubbleStyle
 import com.kultri.bucetagram.model.ChatDensity
 import com.kultri.bucetagram.model.CopyFormat
@@ -148,7 +145,6 @@ private enum class SettingsRoute {
     ReplyTextSize,
     Themes,
     ThemePreview,
-    Language,
     About,
 }
 
@@ -171,7 +167,6 @@ private val settingsItems = listOf(
     SettingsItem(SettingsRoute.Chats, R.string.settings_chats, R.drawable.ic_chat),
     SettingsItem(SettingsRoute.Privacy, R.string.settings_privacy_security, R.drawable.ic_lock),
     SettingsItem(SettingsRoute.Themes, R.string.settings_themes, R.drawable.ic_palette),
-    SettingsItem(SettingsRoute.Language, R.string.settings_language, R.drawable.ic_language),
     SettingsItem(SettingsRoute.About, R.string.settings_about, R.drawable.ic_info),
 )
 
@@ -199,8 +194,6 @@ fun SettingsScreen(
     onBubbleStyleChange: (BubbleStyle) -> Unit = {},
     accentPalette: AccentPalette = AccentPalette.Default,
     onAccentPaletteChange: (AccentPalette) -> Unit = {},
-    appLanguage: AppLanguage = AppLanguage.System,
-    onAppLanguageChange: (AppLanguage) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -427,12 +420,6 @@ fun SettingsScreen(
                 applied = themeMode == themePreviewMode,
                 onApply = { onThemeModeChange(themePreviewMode) },
                 onBack = { openRoute(SettingsRoute.Themes) },
-            )
-
-            SettingsRoute.Language -> LanguageSettingsScreen(
-                appLanguage = appLanguage,
-                onAppLanguageChange = onAppLanguageChange,
-                onBack = { openRoute(SettingsRoute.Root) },
             )
 
             SettingsRoute.About -> AboutScreen(
@@ -3591,12 +3578,6 @@ private fun bubbleStyleLabelRes(style: BubbleStyle): Int = when (style) {
     BubbleStyle.Square -> R.string.bubble_style_square
 }
 
-private fun languageLabelRes(language: AppLanguage): Int = when (language) {
-    AppLanguage.System -> R.string.language_system
-    AppLanguage.English -> R.string.language_english
-    AppLanguage.PortugueseBrazil -> R.string.language_portuguese_brazil
-}
-
 private fun accentSwatchColor(palette: AccentPalette): Color = when (palette) {
     AccentPalette.Default -> Color(0xFF6750A4)
     AccentPalette.Blue -> Color(0xFF0061A4)
@@ -3639,59 +3620,6 @@ private fun ThemeOption(
             modifier = Modifier.weight(1f),
         )
         RadioButton(selected = selected, onClick = onClick)
-    }
-}
-
-@Composable
-private fun LanguageSettingsScreen(
-    appLanguage: AppLanguage,
-    onAppLanguageChange: (AppLanguage) -> Unit,
-    onBack: () -> Unit,
-) {
-    val configuration = LocalConfiguration.current
-    val locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        configuration.locales.get(0)
-    } else {
-        Locale.getDefault()
-    }
-    Column(modifier = Modifier.fillMaxSize()) {
-        DetailHeader(
-            title = stringResource(R.string.language_title),
-            onBack = onBack,
-        )
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                text = stringResource(R.string.language_current, locale.getDisplayName(locale)),
-                style = MaterialTheme.typography.titleMediumEmphasized,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.language_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            AppLanguage.entries.forEach { language ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable { onAppLanguageChange(language) }
-                        .padding(vertical = 12.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = appLanguage == language,
-                        onClick = { onAppLanguageChange(language) },
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(languageLabelRes(language)),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-            }
-        }
     }
 }
 

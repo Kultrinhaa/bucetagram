@@ -14,17 +14,20 @@ import androidx.compose.ui.platform.LocalContext
 fun BucetagramTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    accentPalette: AccentPalette = AccentPalette.Default,
     stylePack: StylePack = LocalStylePack.current,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+    val baseColorScheme = when {
+        dynamicColor && accentPalette == AccentPalette.Default &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 
         else -> stylePack.colorScheme(darkTheme)
     }
+    val colorScheme = baseColorScheme.withAccent(accentPalette, darkTheme)
 
     CompositionLocalProvider(LocalStylePack provides stylePack) {
         MaterialTheme(

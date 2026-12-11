@@ -20,6 +20,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -110,6 +111,9 @@ import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.model.AppLanguage
+import com.kultri.bucetagram.model.BubbleStyle
+import com.kultri.bucetagram.model.ChatDensity
 import com.kultri.bucetagram.model.CopyFormat
 import com.kultri.bucetagram.model.CopyStyles
 import com.kultri.bucetagram.model.GlobalContactResult
@@ -124,6 +128,7 @@ import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.NotificationSyncService
 import com.kultri.bucetagram.ui.components.ChatFolderIcon
 import com.kultri.bucetagram.ui.components.expressivePressScale
+import com.kultri.bucetagram.ui.theme.AccentPalette
 import com.kultri.bucetagram.ui.theme.BucetagramTheme
 import com.kultri.bucetagram.ui.theme.ThemeMode
 import org.drinkless.tdlib.TdApi
@@ -186,6 +191,16 @@ fun SettingsScreen(
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
     replyTextSize: ReplyTextSize,
     onReplyTextSizeChange: (ReplyTextSize) -> Unit,
+    messageTextSize: ReplyTextSize = ReplyTextSize.Default,
+    onMessageTextSizeChange: (ReplyTextSize) -> Unit = {},
+    chatDensity: ChatDensity = ChatDensity.Comfortable,
+    onChatDensityChange: (ChatDensity) -> Unit = {},
+    bubbleStyle: BubbleStyle = BubbleStyle.Rounded,
+    onBubbleStyleChange: (BubbleStyle) -> Unit = {},
+    accentPalette: AccentPalette = AccentPalette.Default,
+    onAccentPaletteChange: (AccentPalette) -> Unit = {},
+    appLanguage: AppLanguage = AppLanguage.System,
+    onAppLanguageChange: (AppLanguage) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -389,6 +404,14 @@ fun SettingsScreen(
                 blurMenuBackground = blurMenuBackground,
                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                 replyTextSize = replyTextSize,
+                accentPalette = accentPalette,
+                onAccentPaletteChange = onAccentPaletteChange,
+                messageTextSize = messageTextSize,
+                onMessageTextSizeChange = onMessageTextSizeChange,
+                chatDensity = chatDensity,
+                onChatDensityChange = onChatDensityChange,
+                bubbleStyle = bubbleStyle,
+                onBubbleStyleChange = onBubbleStyleChange,
                 onOpenThemePreview = { mode ->
                     themePreviewModeName = mode.name
                     openRoute(SettingsRoute.ThemePreview)
@@ -407,6 +430,8 @@ fun SettingsScreen(
             )
 
             SettingsRoute.Language -> LanguageSettingsScreen(
+                appLanguage = appLanguage,
+                onAppLanguageChange = onAppLanguageChange,
                 onBack = { openRoute(SettingsRoute.Root) },
             )
 
@@ -2843,6 +2868,14 @@ private fun ThemeSettingsScreen(
     blurMenuBackground: Boolean,
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
     replyTextSize: ReplyTextSize,
+    accentPalette: AccentPalette = AccentPalette.Default,
+    onAccentPaletteChange: (AccentPalette) -> Unit = {},
+    messageTextSize: ReplyTextSize = ReplyTextSize.Default,
+    onMessageTextSizeChange: (ReplyTextSize) -> Unit = {},
+    chatDensity: ChatDensity = ChatDensity.Comfortable,
+    onChatDensityChange: (ChatDensity) -> Unit = {},
+    bubbleStyle: BubbleStyle = BubbleStyle.Rounded,
+    onBubbleStyleChange: (BubbleStyle) -> Unit = {},
     onOpenThemePreview: (ThemeMode) -> Unit,
     onOpenReplyTextSize: () -> Unit,
     onOpenCustomization: () -> Unit,
@@ -2879,6 +2912,43 @@ private fun ThemeSettingsScreen(
                     supportingContent = { Text(text = stringResource(R.string.themes_style_m3_expressive)) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.themes_accent_palette),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AccentPalette.entries.forEach { palette ->
+                        val swatch = accentSwatchColor(palette)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                                .border(
+                                    width = if (palette == accentPalette) 3.dp else 1.dp,
+                                    color = if (palette == accentPalette) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clickable { onAccentPaletteChange(palette) },
+                        )
+                    }
+                }
             }
             item {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -2948,6 +3018,84 @@ private fun ThemeSettingsScreen(
                     trailingText = stringResource(replyTextSizeLabelRes(replyTextSize)),
                     onClick = onOpenReplyTextSize,
                 )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.themes_message_text_size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    val options = ReplyTextSize.entries
+                    options.forEachIndexed { index, size ->
+                        SegmentedButton(
+                            selected = messageTextSize == size,
+                            onClick = { onMessageTextSizeChange(size) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                            label = { Text(text = stringResource(replyTextSizeLabelRes(size))) },
+                        )
+                    }
+                }
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.themes_chat_density),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    val options = ChatDensity.entries
+                    options.forEachIndexed { index, density ->
+                        SegmentedButton(
+                            selected = chatDensity == density,
+                            onClick = { onChatDensityChange(density) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                            label = { Text(text = stringResource(densityLabelRes(density))) },
+                        )
+                    }
+                }
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+            item {
+                Text(
+                    text = stringResource(R.string.themes_bubble_style),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    val options = BubbleStyle.entries
+                    options.forEachIndexed { index, style ->
+                        SegmentedButton(
+                            selected = bubbleStyle == style,
+                            onClick = { onBubbleStyleChange(style) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                            label = { Text(text = stringResource(bubbleStyleLabelRes(style))) },
+                        )
+                    }
+                }
             }
             item {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -3385,6 +3533,34 @@ private fun replyTextSizeLabelRes(size: ReplyTextSize): Int = when (size) {
     ReplyTextSize.Large -> R.string.reply_text_size_large
 }
 
+private fun densityLabelRes(density: ChatDensity): Int = when (density) {
+    ChatDensity.Comfortable -> R.string.chat_density_comfortable
+    ChatDensity.Compact -> R.string.chat_density_compact
+}
+
+private fun bubbleStyleLabelRes(style: BubbleStyle): Int = when (style) {
+    BubbleStyle.Rounded -> R.string.bubble_style_rounded
+    BubbleStyle.Soft -> R.string.bubble_style_soft
+    BubbleStyle.Square -> R.string.bubble_style_square
+}
+
+private fun languageLabelRes(language: AppLanguage): Int = when (language) {
+    AppLanguage.System -> R.string.language_system
+    AppLanguage.English -> R.string.language_english
+    AppLanguage.PortugueseBrazil -> R.string.language_portuguese_brazil
+}
+
+private fun accentSwatchColor(palette: AccentPalette): Color = when (palette) {
+    AccentPalette.Default -> Color(0xFF6750A4)
+    AccentPalette.Blue -> Color(0xFF0061A4)
+    AccentPalette.Teal -> Color(0xFF006A60)
+    AccentPalette.Purple -> Color(0xFF6442A5)
+    AccentPalette.Orange -> Color(0xFF8B5000)
+    AccentPalette.Pink -> Color(0xFF9C4059)
+    AccentPalette.Green -> Color(0xFF3F6B00)
+    AccentPalette.Red -> Color(0xFFBA1A1A)
+}
+
 private fun TextStyle.withFontScale(scale: Float): TextStyle = copy(
     fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
     lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
@@ -3420,7 +3596,11 @@ private fun ThemeOption(
 }
 
 @Composable
-private fun LanguageSettingsScreen(onBack: () -> Unit) {
+private fun LanguageSettingsScreen(
+    appLanguage: AppLanguage,
+    onAppLanguageChange: (AppLanguage) -> Unit,
+    onBack: () -> Unit,
+) {
     val configuration = LocalConfiguration.current
     val locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         configuration.locales.get(0)
@@ -3443,6 +3623,27 @@ private fun LanguageSettingsScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(modifier = Modifier.height(20.dp))
+            AppLanguage.entries.forEach { language ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable { onAppLanguageChange(language) }
+                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = appLanguage == language,
+                        onClick = { onAppLanguageChange(language) },
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(languageLabelRes(language)),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
         }
     }
 }

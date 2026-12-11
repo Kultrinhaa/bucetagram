@@ -1,11 +1,16 @@
 package com.kultri.bucetagram.data
 
 import android.content.Context
+import com.kultri.bucetagram.model.AppLanguage
+import com.kultri.bucetagram.model.BubbleStyle
+import com.kultri.bucetagram.model.ChatDensity
+import com.kultri.bucetagram.model.ChatWallpaper
 import com.kultri.bucetagram.model.CopyFormat
 import com.kultri.bucetagram.model.CopyStyles
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.ReplyTextSize
+import com.kultri.bucetagram.ui.theme.AccentPalette
 import com.kultri.bucetagram.ui.theme.ThemeMode
 
 class AppPreferences(context: Context) {
@@ -119,6 +124,75 @@ class AppPreferences(context: Context) {
             preferences.edit().putString(KEY_COPY_TEMPLATE, value).apply()
         }
 
+    var accentPalette: AccentPalette
+        get() = runCatching {
+            AccentPalette.valueOf(
+                preferences.getString(KEY_ACCENT_PALETTE, AccentPalette.Default.name)
+                    ?: AccentPalette.Default.name,
+            )
+        }.getOrDefault(AccentPalette.Default)
+        set(value) {
+            preferences.edit().putString(KEY_ACCENT_PALETTE, value.name).apply()
+        }
+
+    var messageTextSize: ReplyTextSize
+        get() = runCatching {
+            ReplyTextSize.valueOf(
+                preferences.getString(KEY_MESSAGE_TEXT_SIZE, ReplyTextSize.Default.name)
+                    ?: ReplyTextSize.Default.name,
+            )
+        }.getOrDefault(ReplyTextSize.Default)
+        set(value) {
+            preferences.edit().putString(KEY_MESSAGE_TEXT_SIZE, value.name).apply()
+        }
+
+    var chatDensity: ChatDensity
+        get() = runCatching {
+            ChatDensity.valueOf(
+                preferences.getString(KEY_CHAT_DENSITY, ChatDensity.Comfortable.name)
+                    ?: ChatDensity.Comfortable.name,
+            )
+        }.getOrDefault(ChatDensity.Comfortable)
+        set(value) {
+            preferences.edit().putString(KEY_CHAT_DENSITY, value.name).apply()
+        }
+
+    var bubbleStyle: BubbleStyle
+        get() = runCatching {
+            BubbleStyle.valueOf(
+                preferences.getString(KEY_BUBBLE_STYLE, BubbleStyle.Rounded.name)
+                    ?: BubbleStyle.Rounded.name,
+            )
+        }.getOrDefault(BubbleStyle.Rounded)
+        set(value) {
+            preferences.edit().putString(KEY_BUBBLE_STYLE, value.name).apply()
+        }
+
+    var appLanguage: AppLanguage
+        get() = runCatching {
+            AppLanguage.valueOf(
+                preferences.getString(KEY_APP_LANGUAGE, AppLanguage.System.name)
+                    ?: AppLanguage.System.name,
+            )
+        }.getOrDefault(AppLanguage.System)
+        set(value) {
+            preferences.edit().putString(KEY_APP_LANGUAGE, value.name).apply()
+        }
+
+    fun chatWallpaper(chatId: Long): ChatWallpaper {
+        val stored = preferences.getString(
+            "$KEY_CHAT_WALLPAPER_PREFIX$chatId",
+            ChatWallpaper.Default.name,
+        ) ?: ChatWallpaper.Default.name
+        return runCatching { ChatWallpaper.valueOf(stored) }.getOrDefault(ChatWallpaper.Default)
+    }
+
+    fun setChatWallpaper(chatId: Long, wallpaper: ChatWallpaper) {
+        preferences.edit()
+            .putString("$KEY_CHAT_WALLPAPER_PREFIX$chatId", wallpaper.name)
+            .apply()
+    }
+
     private companion object {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_HEADER_TITLE_MODE = "header_title_mode"
@@ -127,6 +201,12 @@ class AppPreferences(context: Context) {
         const val KEY_COPY_FORMAT = "copy_format"
         const val KEY_COPY_TEMPLATE = "copy_template"
         const val KEY_REPLY_TEXT_SIZE = "reply_text_size"
+        const val KEY_ACCENT_PALETTE = "accent_palette"
+        const val KEY_MESSAGE_TEXT_SIZE = "message_text_size"
+        const val KEY_CHAT_DENSITY = "chat_density"
+        const val KEY_BUBBLE_STYLE = "bubble_style"
+        const val KEY_APP_LANGUAGE = "app_language"
+        const val KEY_CHAT_WALLPAPER_PREFIX = "chat_wallpaper_"
         const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"
         const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
         const val KEY_LOGGED_IN = "logged_in"

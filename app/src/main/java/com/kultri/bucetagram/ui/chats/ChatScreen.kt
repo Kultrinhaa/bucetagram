@@ -139,6 +139,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -183,6 +184,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.viewinterop.AndroidView
@@ -203,9 +205,12 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.data.VoiceNoteRecorder
 import com.kultri.bucetagram.model.BotButton
 import com.kultri.bucetagram.model.BotButtonKind
+import com.kultri.bucetagram.model.BubbleStyle
+import com.kultri.bucetagram.model.ChatDensity
 import com.kultri.bucetagram.model.ChatLinkPreview
 import com.kultri.bucetagram.model.ChatMedia
 import com.kultri.bucetagram.model.ChatMessage
+import com.kultri.bucetagram.model.ChatWallpaper
 import com.kultri.bucetagram.model.captionText
 import com.kultri.bucetagram.model.ChatPoll
 import com.kultri.bucetagram.model.ChatPollOption
@@ -385,6 +390,9 @@ fun ChatScreen(
     onRetryMessage: (ChatMessage) -> Unit,
     blurMenuBackground: Boolean,
     replyTextSize: ReplyTextSize = ReplyTextSize.Default,
+    messageTextScale: Float = 1f,
+    chatDensity: ChatDensity = ChatDensity.Comfortable,
+    bubbleStyle: BubbleStyle = BubbleStyle.Rounded,
     hidePhoneNumbers: Boolean = false,
     currentUserName: String = "",
     rememberScrollPosition: Boolean = true,
@@ -737,6 +745,10 @@ fun ChatScreen(
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val preferences = remember(context) { AppPreferences(context) }
+    var chatWallpaper by remember(chat.id) {
+        mutableStateOf(preferences.chatWallpaper(chat.id))
+    }
+    var showWallpaperDialog by remember(chat.id) { mutableStateOf(false) }
 
     LaunchedEffect(chat.id) {
         onLoad()
@@ -1262,6 +1274,7 @@ fun ChatScreen(
                         onSearch = { searchOpen = true },
                         onClearHistory = { service.clearChatHistory(chat.id) },
                         onDeleteChat = { showDeleteChatDialog = true },
+                        onWallpaper = { showWallpaperDialog = true },
                         onOpenScheduled = if (chat.hasScheduledMessages) {
                             {
                                 showScheduledMessages = true
@@ -1388,7 +1401,11 @@ fun ChatScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(chatWallpaperColor(chatWallpaper)),
+                    ) {
                     pinnedMessage?.let { pinned ->
                         PinnedMessageBar(
                             message = pinned,
@@ -1410,7 +1427,9 @@ fun ChatScreen(
                             },
                         state = listState,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (chatDensity == ChatDensity.Compact) 2.dp else 4.dp,
+                        ),
                         reverseLayout = true,
                     ) {
                         items(
@@ -1436,6 +1455,9 @@ fun ChatScreen(
                                         externalReplyPreviews[it to (message.replyToMessageId ?: 0L)]
                                     },
                                 replyTextScale = replyTextScale,
+                                textScale = messageTextScale,
+                                compact = chatDensity == ChatDensity.Compact,
+                                bubbleStyle = bubbleStyle,
                                 groupedWithOlder = item.groupedWithOlder,
                                 groupedWithNewer = item.groupedWithNewer,
                                 modifier = Modifier.animateItem(),
@@ -1710,6 +1732,18 @@ fun ChatScreen(
                 TextButton(onClick = { showDeleteChatDialog = false }) {
                     Text(text = stringResource(R.string.action_cancel))
                 }
+            },
+        )
+    }
+
+    if (showWallpaperDialog) {
+        ChatWallpaperDialog(
+            selected = chatWallpaper,
+            onDismiss = { showWallpaperDialog = false },
+            onSelect = { wallpaper ->
+                preferences.setChatWallpaper(chat.id, wallpaper)
+                chatWallpaper = wallpaper
+                showWallpaperDialog = false
             },
         )
     }
@@ -2036,6 +2070,7 @@ private fun ChatTopBar(
     onClearHistory: () -> Unit = {},
     onDeleteChat: (() -> Unit)? = null,
     onOpenScheduled: (() -> Unit)? = null,
+    onWallpaper: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -2124,6 +2159,24 @@ private fun ChatTopBar(
                     onDismissRequest = { showMenu = false },
                     shape = MaterialTheme.shapes.medium,
                 ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_wallpaper),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_palette),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            onWallpaper()
+                        },
+                    )
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -3008,6 +3061,9 @@ private fun MessageBubble(
     replyTarget: ChatMessage? = null,
     externalReplyPreview: ReplyTarget? = null,
     replyTextScale: Float = 1f,
+    textScale: Float = 1f,
+    compact: Boolean = false,
+    bubbleStyle: BubbleStyle = BubbleStyle.Rounded,
     groupedWithOlder: Boolean = false,
     groupedWithNewer: Boolean = false,
     modifier: Modifier = Modifier,
@@ -3231,20 +3287,30 @@ private fun MessageBubble(
             ) {
             Surface(
                 shape = RoundedCornerShape(
-                    topStart = if (outgoing) {
-                        26.dp
-                    } else if (groupedWithOlder) {
-                        8.dp
-                    } else {
-                        26.dp
+                    topStart = when {
+                        outgoing -> bubbleOuterCorner(bubbleStyle)
+                        groupedWithOlder -> bubbleInnerCorner(bubbleStyle)
+                        else -> bubbleOuterCorner(bubbleStyle)
                     },
                     topEnd = if (outgoing) {
-                        if (groupedWithOlder) 8.dp else 26.dp
+                        if (groupedWithOlder) {
+                            bubbleInnerCorner(bubbleStyle)
+                        } else {
+                            bubbleOuterCorner(bubbleStyle)
+                        }
                     } else {
-                        26.dp
+                        bubbleOuterCorner(bubbleStyle)
                     },
-                    bottomStart = if (outgoing) 26.dp else 8.dp,
-                    bottomEnd = if (outgoing) 8.dp else 26.dp,
+                    bottomStart = if (outgoing) {
+                        bubbleOuterCorner(bubbleStyle)
+                    } else {
+                        bubbleInnerCorner(bubbleStyle)
+                    },
+                    bottomEnd = if (outgoing) {
+                        bubbleInnerCorner(bubbleStyle)
+                    } else {
+                        bubbleOuterCorner(bubbleStyle)
+                    },
                 ),
                 color = containerColor,
                 border = when {
@@ -3253,7 +3319,12 @@ private fun MessageBubble(
                     else -> null
                 },
             ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = 12.dp,
+                    vertical = if (compact) 5.dp else 8.dp,
+                ),
+            ) {
                 val jumpMessageId = message.replyToMessageId?.takeIf {
                     message.replyToChatId == null || message.replyToChatId == message.chatId
                 }
@@ -3471,7 +3542,8 @@ private fun MessageBubble(
                                 revealSpoilers = spoilersRevealed,
                                 spoilerColor = contentColor.copy(alpha = 0.92f),
                             ),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge
+                                .withFontScale(textScale),
                             color = contentColor,
                         )
                     }
@@ -5760,6 +5832,33 @@ private fun TextStyle.withFontScale(scale: Float): TextStyle = copy(
     lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
 )
 
+private fun bubbleOuterCorner(style: BubbleStyle): Dp = when (style) {
+    BubbleStyle.Rounded -> 26.dp
+    BubbleStyle.Soft -> 20.dp
+    BubbleStyle.Square -> 8.dp
+}
+
+private fun bubbleInnerCorner(style: BubbleStyle): Dp = when (style) {
+    BubbleStyle.Rounded -> 8.dp
+    BubbleStyle.Soft -> 6.dp
+    BubbleStyle.Square -> 3.dp
+}
+
+@Composable
+private fun chatWallpaperColor(wallpaper: ChatWallpaper): Color {
+    val base = MaterialTheme.colorScheme.surface
+    val tint = when (wallpaper) {
+        ChatWallpaper.Default -> return base
+        ChatWallpaper.Meadow -> Color(0xFF4CAF50)
+        ChatWallpaper.Sunset -> Color(0xFFFF7043)
+        ChatWallpaper.Lavender -> Color(0xFF9C27B0)
+        ChatWallpaper.Graphite -> Color(0xFF263238)
+        ChatWallpaper.Ocean -> Color(0xFF2196F3)
+    }
+    val alpha = if (wallpaper == ChatWallpaper.Graphite) 0.16f else 0.10f
+    return tint.copy(alpha = alpha).compositeOver(base)
+}
+
 private fun formatFileSize(bytes: Long): String {
     if (bytes <= 0L) {
         return ""
@@ -6735,6 +6834,70 @@ private fun QuoteSelectionDialog(
             }
         },
     )
+}
+
+@Composable
+private fun ChatWallpaperDialog(
+    selected: ChatWallpaper,
+    onDismiss: () -> Unit,
+    onSelect: (ChatWallpaper) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.chat_wallpaper_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChatWallpaper.entries.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { wallpaper ->
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(64.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable { onSelect(wallpaper) },
+                                shape = MaterialTheme.shapes.medium,
+                                color = chatWallpaperColor(wallpaper),
+                                border = if (wallpaper == selected) {
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                    )
+                                },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = stringResource(wallpaperLabelRes(wallpaper)),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                        repeat(3 - row.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        },
+    )
+}
+
+private fun wallpaperLabelRes(wallpaper: ChatWallpaper): Int = when (wallpaper) {
+    ChatWallpaper.Default -> R.string.chat_wallpaper_default
+    ChatWallpaper.Meadow -> R.string.chat_wallpaper_meadow
+    ChatWallpaper.Sunset -> R.string.chat_wallpaper_sunset
+    ChatWallpaper.Lavender -> R.string.chat_wallpaper_lavender
+    ChatWallpaper.Graphite -> R.string.chat_wallpaper_graphite
+    ChatWallpaper.Ocean -> R.string.chat_wallpaper_ocean
 }
 
 @Composable

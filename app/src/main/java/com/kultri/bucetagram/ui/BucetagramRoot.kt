@@ -12,12 +12,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.SharePayload
+import com.kultri.bucetagram.model.AppLanguage
 import com.kultri.bucetagram.model.AuthState
+import com.kultri.bucetagram.model.BubbleStyle
+import com.kultri.bucetagram.model.ChatDensity
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.notifications.NotificationNavigation
 import com.kultri.bucetagram.ui.onboarding.OnboardingFlow
+import com.kultri.bucetagram.ui.theme.AccentPalette
 import com.kultri.bucetagram.ui.theme.ThemeMode
 
 @Composable
@@ -34,6 +38,16 @@ fun BucetagramRoot(
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
     replyTextSize: ReplyTextSize = ReplyTextSize.Default,
     onReplyTextSizeChange: (ReplyTextSize) -> Unit = {},
+    messageTextSize: ReplyTextSize = ReplyTextSize.Default,
+    onMessageTextSizeChange: (ReplyTextSize) -> Unit = {},
+    chatDensity: ChatDensity = ChatDensity.Comfortable,
+    onChatDensityChange: (ChatDensity) -> Unit = {},
+    bubbleStyle: BubbleStyle = BubbleStyle.Rounded,
+    onBubbleStyleChange: (BubbleStyle) -> Unit = {},
+    accentPalette: AccentPalette = AccentPalette.Default,
+    onAccentPaletteChange: (AccentPalette) -> Unit = {},
+    appLanguage: AppLanguage = AppLanguage.System,
+    onAppLanguageChange: (AppLanguage) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -104,6 +118,16 @@ fun BucetagramRoot(
                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                 replyTextSize = replyTextSize,
                 onReplyTextSizeChange = onReplyTextSizeChange,
+                messageTextSize = messageTextSize,
+                onMessageTextSizeChange = onMessageTextSizeChange,
+                chatDensity = chatDensity,
+                onChatDensityChange = onChatDensityChange,
+                bubbleStyle = bubbleStyle,
+                onBubbleStyleChange = onBubbleStyleChange,
+                accentPalette = accentPalette,
+                onAccentPaletteChange = onAccentPaletteChange,
+                appLanguage = appLanguage,
+                onAppLanguageChange = onAppLanguageChange,
                 hidePhoneNumbers = hidePhoneNumbers,
                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                 rememberChatScrollPosition = rememberChatScrollPosition,

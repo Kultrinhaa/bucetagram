@@ -70,6 +70,9 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.AppLanguage
+import com.kultri.bucetagram.model.BubbleStyle
+import com.kultri.bucetagram.model.ChatDensity
 import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.MessageHistoryState
@@ -85,6 +88,7 @@ import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.help.HelpScreen
 import com.kultri.bucetagram.ui.search.GlobalSearchScreen
 import com.kultri.bucetagram.ui.settings.SettingsScreen
+import com.kultri.bucetagram.ui.theme.AccentPalette
 import com.kultri.bucetagram.ui.theme.ThemeMode
 import org.drinkless.tdlib.TdApi
 import kotlinx.coroutines.delay
@@ -136,6 +140,16 @@ fun BucetagramApp(
     onBlurMenuBackgroundChange: (Boolean) -> Unit = {},
     replyTextSize: ReplyTextSize = ReplyTextSize.Default,
     onReplyTextSizeChange: (ReplyTextSize) -> Unit = {},
+    messageTextSize: ReplyTextSize = ReplyTextSize.Default,
+    onMessageTextSizeChange: (ReplyTextSize) -> Unit = {},
+    chatDensity: ChatDensity = ChatDensity.Comfortable,
+    onChatDensityChange: (ChatDensity) -> Unit = {},
+    bubbleStyle: BubbleStyle = BubbleStyle.Rounded,
+    onBubbleStyleChange: (BubbleStyle) -> Unit = {},
+    accentPalette: AccentPalette = AccentPalette.Default,
+    onAccentPaletteChange: (AccentPalette) -> Unit = {},
+    appLanguage: AppLanguage = AppLanguage.System,
+    onAppLanguageChange: (AppLanguage) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
@@ -307,6 +321,9 @@ fun BucetagramApp(
                 onRetryMessage = service::retryMessage,
                 blurMenuBackground = blurMenuBackground,
                 replyTextSize = replyTextSize,
+                messageTextScale = messageTextSize.scale,
+                chatDensity = chatDensity,
+                bubbleStyle = bubbleStyle,
                 hidePhoneNumbers = hidePhoneNumbers,
                 currentUserName = currentUser?.displayName.orEmpty(),
                 rememberScrollPosition = rememberChatScrollPosition,
@@ -624,6 +641,16 @@ fun BucetagramApp(
                                 onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
                                 replyTextSize = replyTextSize,
                                 onReplyTextSizeChange = onReplyTextSizeChange,
+                                messageTextSize = messageTextSize,
+                                onMessageTextSizeChange = onMessageTextSizeChange,
+                                chatDensity = chatDensity,
+                                onChatDensityChange = onChatDensityChange,
+                                bubbleStyle = bubbleStyle,
+                                onBubbleStyleChange = onBubbleStyleChange,
+                                accentPalette = accentPalette,
+                                onAccentPaletteChange = onAccentPaletteChange,
+                                appLanguage = appLanguage,
+                                onAppLanguageChange = onAppLanguageChange,
                                 hidePhoneNumbers = hidePhoneNumbers,
                                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                                 rememberChatScrollPosition = rememberChatScrollPosition,

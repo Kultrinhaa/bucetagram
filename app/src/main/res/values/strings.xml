@@ -565,6 +565,23 @@
     <string name="reply_text_size_default">Default</string>
     <string name="reply_text_size_large">Large</string>
     <string name="reply_text_size_preview_text">This is how a replied message will look.</string>
+    <string name="themes_accent_palette">Accent color</string>
+    <string name="accent_palette_default">Default</string>
+    <string name="accent_palette_blue">Blue</string>
+    <string name="accent_palette_teal">Teal</string>
+    <string name="accent_palette_purple">Purple</string>
+    <string name="accent_palette_orange">Orange</string>
+    <string name="accent_palette_pink">Pink</string>
+    <string name="accent_palette_green">Green</string>
+    <string name="accent_palette_red">Red</string>
+    <string name="themes_message_text_size">Message text size</string>
+    <string name="themes_chat_density">Chat density</string>
+    <string name="chat_density_comfortable">Comfortable</string>
+    <string name="chat_density_compact">Compact</string>
+    <string name="themes_bubble_style">Message bubbles</string>
+    <string name="bubble_style_rounded">Rounded</string>
+    <string name="bubble_style_soft">Soft</string>
+    <string name="bubble_style_square">Square</string>
 
     <!-- Settings: chats -->
     <string name="chats_settings_title">Chats</string>
@@ -662,7 +679,20 @@
     <!-- Language -->
     <string name="language_title">Language</string>
     <string name="language_current">Current language: %1$s</string>
-    <string name="language_description">Bucetagram follows your system language. Change it in Android settings to use another language.</string>
+    <string name="language_description">Choose the language used by Bucetagram. Some translations may still fall back to English.</string>
+    <string name="language_system">System default</string>
+    <string name="language_english">English</string>
+    <string name="language_portuguese_brazil">Português (Brasil)</string>
+
+    <!-- Chat wallpaper -->
+    <string name="chat_wallpaper">Wallpaper</string>
+    <string name="chat_wallpaper_title">Chat wallpaper</string>
+    <string name="chat_wallpaper_default">Default</string>
+    <string name="chat_wallpaper_meadow">Meadow</string>
+    <string name="chat_wallpaper_sunset">Sunset</string>
+    <string name="chat_wallpaper_lavender">Lavender</string>
+    <string name="chat_wallpaper_graphite">Graphite</string>
+    <string name="chat_wallpaper_ocean">Ocean</string>
 
     <!-- About -->
     <string name="about_app_version">Bucetagram %1$s</string>

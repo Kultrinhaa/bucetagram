@@ -1,7 +1,6 @@
 package com.kultri.bucetagram.data
 
 import android.content.Context
-import com.kultri.bucetagram.model.AppLanguage
 import com.kultri.bucetagram.model.BubbleStyle
 import com.kultri.bucetagram.model.ChatDensity
 import com.kultri.bucetagram.model.ChatWallpaper
@@ -180,16 +179,28 @@ class AppPreferences(context: Context) {
             preferences.edit().putString(KEY_BUBBLE_STYLE, value.name).apply()
         }
 
-    var appLanguage: AppLanguage
-        get() = runCatching {
-            AppLanguage.valueOf(
-                preferences.getString(KEY_APP_LANGUAGE, AppLanguage.System.name)
-                    ?: AppLanguage.System.name,
+    fun pendingJoinRequests(): Map<Long, Long> {
+        return preferences.getStringSet(KEY_PENDING_JOIN_REQUESTS, emptySet())
+            .orEmpty()
+            .mapNotNull { entry ->
+                val parts = entry.split(':', limit = 2)
+                val chatId = parts.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+                val sentAt = parts.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+                chatId to sentAt
+            }
+            .toMap()
+    }
+
+    fun setPendingJoinRequests(requests: Map<Long, Long>) {
+        preferences.edit()
+            .putStringSet(
+                KEY_PENDING_JOIN_REQUESTS,
+                requests.mapTo(mutableSetOf<String>()) { (chatId, sentAt) ->
+                    "$chatId:$sentAt"
+                },
             )
-        }.getOrDefault(AppLanguage.System)
-        set(value) {
-            preferences.edit().putString(KEY_APP_LANGUAGE, value.name).apply()
-        }
+            .apply()
+    }
 
     fun chatWallpaper(chatId: Long): ChatWallpaper {
         val stored = preferences.getString(
@@ -217,7 +228,7 @@ class AppPreferences(context: Context) {
         const val KEY_MESSAGE_TEXT_SIZE = "message_text_size"
         const val KEY_CHAT_DENSITY = "chat_density"
         const val KEY_BUBBLE_STYLE = "bubble_style"
-        const val KEY_APP_LANGUAGE = "app_language"
+        const val KEY_PENDING_JOIN_REQUESTS = "pending_join_requests"
         const val KEY_CHAT_WALLPAPER_PREFIX = "chat_wallpaper_"
         const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         const val KEY_NOTIFICATION_PREVIEWS = "notification_previews"

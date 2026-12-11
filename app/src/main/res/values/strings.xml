@@ -210,6 +210,9 @@
     <string name="chat_bot_button_failed">Could not open button</string>
     <string name="chat_bot_button_unavailable">This button is not supported yet</string>
     <string name="chat_schedule_title">Schedule message</string>
+    <string name="chat_schedule_custom">Pick date and time</string>
+    <string name="chat_schedule_send_now">Send now</string>
+    <string name="chat_schedule_reschedule">Reschedule</string>
     <string name="chat_schedule_in_hour">In 1 hour</string>
     <string name="chat_schedule_in_three_hours">In 3 hours</string>
     <string name="chat_schedule_tomorrow">Tomorrow at 9:00</string>
@@ -245,6 +248,15 @@
     <string name="chat_forwarded_from">Forwarded from %1$s</string>
     <string name="chat_unread_divider">Unread messages</string>
     <string name="chat_link_preview_open">Open link</string>
+    <string name="chat_delete_title">Delete message</string>
+    <string name="chat_delete_title_plural">Delete %1$d messages</string>
+    <string name="chat_delete_for_me">Delete for me</string>
+    <string name="chat_delete_for_everyone">Delete for everyone</string>
+    <string name="chat_clear_history">Clear history</string>
+    <string name="chat_delete_chat">Delete chat</string>
+    <string name="chat_editing_message">Editing message</string>
+    <string name="chat_editing_caption">Editing caption</string>
+    <string name="cd_more">More options</string>
     <string name="chat_forward_failed">Could not forward</string>
     <string name="chat_action_named">%1$s is %2$s</string>
     <string name="chat_action_typing">typing…</string>

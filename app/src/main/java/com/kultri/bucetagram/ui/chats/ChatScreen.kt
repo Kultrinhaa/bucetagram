@@ -1,6 +1,8 @@
 package com.kultri.bucetagram.ui.chats
 
 import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
@@ -459,13 +461,6 @@ fun ChatScreen(
         searchLoading = false
         searchCompleted = false
     }
-    BackHandler {
-        when {
-            searchOpen -> closeSearch()
-            selectedMessageIds.isNotEmpty() -> selectedMessageIds = emptySet()
-            else -> onBack()
-        }
-    }
     val context = LocalContext.current
     val youLabel = stringResource(R.string.chats_you)
     fun senderLabel(message: ChatMessage): String =
@@ -477,6 +472,9 @@ fun ChatScreen(
     var showProfile by remember(chat.id) { mutableStateOf(false) }
     var profileInitialUserId by remember(chat.id) { mutableStateOf<Long?>(null) }
     var showDeleteChatDialog by remember(chat.id) { mutableStateOf(false) }
+    var deleteTarget by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
+    var deleteSelection by remember(chat.id) { mutableStateOf<LongArray?>(null) }
+    var reschedulingMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     var showContactPicker by remember(chat.id) { mutableStateOf(false) }
     var showPollDialog by remember(chat.id) { mutableStateOf(false) }
     var showScheduleDialog by remember(chat.id) { mutableStateOf(false) }
@@ -509,6 +507,8 @@ fun ChatScreen(
     }
     var draft by rememberSaveable(chat.id) { mutableStateOf("") }
     var draftLoaded by remember(chat.id) { mutableStateOf(false) }
+    var editingMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
+    var draftBeforeEdit by remember(chat.id) { mutableStateOf("") }
     var mediaSpoiler by remember(chat.id) { mutableStateOf(false) }
     var mediaViewOnce by remember(chat.id) { mutableStateOf(false) }
     var replyTarget by remember(chat.id) { mutableStateOf<ReplyTarget?>(null) }
@@ -724,7 +724,6 @@ fun ChatScreen(
             recordingSeconds += 1
         }
     }
-    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var menuMessageId by remember(chat.id) { mutableStateOf<Long?>(null) }
     val chatBlurred = blurMenuBackground && menuMessageId != null
     val darkBackground = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -749,8 +748,8 @@ fun ChatScreen(
             draftLoaded = true
         }
     }
-    LaunchedEffect(chat.id, draft, draftLoaded) {
-        if (!draftLoaded) {
+    LaunchedEffect(chat.id, draft, draftLoaded, editingMessage) {
+        if (!draftLoaded || editingMessage != null) {
             return@LaunchedEffect
         }
         delay(700)
@@ -805,13 +804,67 @@ fun ChatScreen(
         )
     }
 
+    val saveEditedMessage: (String) -> Unit = { newText ->
+        val message = editingMessage
+        if (message != null) {
+            val media = message.media
+            if (media != null || newText.isNotBlank()) {
+                if (media != null) {
+                    service.editMessageCaption(message, newText)
+                } else {
+                    onEdit(message, newText)
+                }
+            }
+        }
+        editingMessage = null
+        draft = ""
+        draftBeforeEdit = ""
+        clearReply()
+    }
+
+    fun startEditing(message: ChatMessage) {
+        if (editingMessage == null) {
+            draftBeforeEdit = draft
+        }
+        editingMessage = message
+        draft = message.media?.captionText ?: message.text
+        clearReply()
+    }
+
+    fun cancelEditing() {
+        editingMessage = null
+        draft = draftBeforeEdit
+        draftBeforeEdit = ""
+    }
+
+    BackHandler {
+        when {
+            searchOpen -> closeSearch()
+            editingMessage != null -> cancelEditing()
+            selectedMessageIds.isNotEmpty() -> selectedMessageIds = emptySet()
+            else -> onBack()
+        }
+    }
+
     val sendMessage: () -> Unit = {
-        val text = draft.trim()
-        if (text.isNotEmpty()) {
-            val target = replyTarget
-            onSend(text, target, inputQuote(target))
-            draft = ""
-            clearReply()
+        if (editingMessage != null) {
+            saveEditedMessage(draft)
+        } else {
+            val text = draft.trim()
+            if (text.isNotEmpty()) {
+                val target = replyTarget
+                onSend(text, target, inputQuote(target))
+                draft = ""
+                clearReply()
+            }
+        }
+    }
+
+    fun reloadScheduledMessages() {
+        scheduledLoading = true
+        service.loadScheduledMessages(chat.id) { scheduled ->
+            scheduledMessages = scheduled
+            scheduledLoading = false
         }
     }
 
@@ -1007,8 +1060,9 @@ fun ChatScreen(
 
     fun deleteSelectedMessages() {
         val ids = selectedMessageIds.toLongArray()
-        selectedMessageIds = emptySet()
-        service.deleteMessages(chat.id, ids)
+        if (ids.isNotEmpty()) {
+            deleteSelection = ids
+        }
     }
 
     fun openForwardPicker(ids: Collection<Long>) {
@@ -1198,14 +1252,12 @@ fun ChatScreen(
                             showProfile = true
                         },
                         onSearch = { searchOpen = true },
+                        onClearHistory = { service.clearChatHistory(chat.id) },
+                        onDeleteChat = { showDeleteChatDialog = true },
                         onOpenScheduled = if (chat.hasScheduledMessages) {
                             {
                                 showScheduledMessages = true
-                                scheduledLoading = true
-                                service.loadScheduledMessages(chat.id) { scheduled ->
-                                    scheduledMessages = scheduled
-                                    scheduledLoading = false
-                                }
+                                reloadScheduledMessages()
                             }
                         } else {
                             null
@@ -1242,18 +1294,23 @@ fun ChatScreen(
                             modifier = Modifier,
                             service = service,
                             draft = draft,
+                            editingMessage = editingMessage,
                             replyTarget = replyTarget,
                             replyTextScale = replyTextScale,
                             onDraftChange = { newDraft ->
-                                if (newDraft.isNotBlank()) {
-                                    service.sendTyping(chat.id)
-                                } else if (draft.isNotBlank()) {
-                                    service.cancelTyping(chat.id)
+                                if (editingMessage == null) {
+                                    if (newDraft.isNotBlank()) {
+                                        service.sendTyping(chat.id)
+                                    } else if (draft.isNotBlank()) {
+                                        service.cancelTyping(chat.id)
+                                    }
                                 }
                                 draft = newDraft
                             },
                             onSend = sendMessage,
                             onSchedule = { showScheduleDialog = true },
+                            onEditSave = saveEditedMessage,
+                            onCancelEdit = { cancelEditing() },
                             onAttachFile = { attachLauncher.launch(arrayOf("*/*")) },
                             onAttachGallery = {
                                 runCatching {
@@ -1412,9 +1469,9 @@ fun ChatScreen(
                                 },
                                 onForward = { openForwardPicker(listOf(message.id)) },
                                 onSelect = { selectedMessageIds = selectedMessageIds + message.id },
-                                onEdit = { editingMessage = it },
+                                onEdit = { startEditing(it) },
                                 onPinToggle = onPinToggle,
-                                onDelete = onDelete,
+                                onDelete = { deleteTarget = it },
                                 onRetry = onRetryMessage,
                                 onToggleReaction = { target, reaction ->
                                     service.toggleMessageReaction(target, reaction)
@@ -1699,6 +1756,55 @@ fun ChatScreen(
                 scheduledMessages = emptyList()
                 scheduledLoading = false
             },
+            onSendNow = { target ->
+                service.sendScheduledMessageNow(target) {
+                    reloadScheduledMessages()
+                }
+            },
+            onDelete = { target ->
+                service.deleteScheduledMessage(target) {
+                    reloadScheduledMessages()
+                }
+            },
+            onReschedule = { target -> reschedulingMessage = target },
+        )
+    }
+
+    reschedulingMessage?.let { target ->
+        ScheduleMessageDialog(
+            onDismiss = { reschedulingMessage = null },
+            onSchedule = { sendAt ->
+                service.rescheduleScheduledMessage(target, sendAt) {
+                    reloadScheduledMessages()
+                }
+                reschedulingMessage = null
+            },
+        )
+    }
+
+    val pendingDeleteIds = deleteSelection ?: deleteTarget?.let { longArrayOf(it.id) }
+    if (pendingDeleteIds != null) {
+        val targets = messages.filter { it.id in pendingDeleteIds.toSet() }
+        DeleteMessagesDialog(
+            count = pendingDeleteIds.size,
+            canDeleteForEveryone = targets.isNotEmpty() &&
+                targets.all { it.outgoing && it.sendState == MessageSendState.Sent },
+            onDismiss = {
+                deleteTarget = null
+                deleteSelection = null
+            },
+            onDeleteForMe = {
+                service.deleteMessages(chat.id, pendingDeleteIds, false)
+                deleteTarget = null
+                deleteSelection = null
+                selectedMessageIds = emptySet()
+            },
+            onDeleteForEveryone = {
+                service.deleteMessages(chat.id, pendingDeleteIds, true)
+                deleteTarget = null
+                deleteSelection = null
+                selectedMessageIds = emptySet()
+            },
         )
     }
 
@@ -1746,24 +1852,6 @@ fun ChatScreen(
                     quoteEntities = entities,
                 )
                 quotingMessage = null
-            },
-        )
-    }
-
-    editingMessage?.let { message ->
-        val media = message.media
-        EditMessageDialog(
-            message = message,
-            initialText = media?.captionText ?: message.text,
-            allowEmpty = media != null,
-            onDismiss = { editingMessage = null },
-            onSave = { text ->
-                if (media != null) {
-                    service.editMessageCaption(message, text)
-                } else {
-                    onEdit(message, text)
-                }
-                editingMessage = null
             },
         )
     }
@@ -1933,9 +2021,12 @@ private fun ChatTopBar(
     onBack: () -> Unit,
     onOpenProfile: () -> Unit,
     onSearch: () -> Unit,
+    onClearHistory: () -> Unit = {},
+    onDeleteChat: (() -> Unit)? = null,
     onOpenScheduled: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    var showMenu by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     TopAppBar(
         modifier = modifier,
@@ -2008,6 +2099,60 @@ private fun ChatTopBar(
                     painter = painterResource(R.drawable.ic_search),
                     contentDescription = stringResource(R.string.chat_search_action),
                 )
+            }
+            Box {
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more_vert),
+                        contentDescription = stringResource(R.string.cd_more),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_clear_history),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            onClearHistory()
+                        },
+                    )
+                    if (onDeleteChat != null) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_delete_chat),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_delete),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onDeleteChat()
+                            },
+                        )
+                    }
+                }
             }
         },
     )
@@ -5595,11 +5740,14 @@ private fun MessageComposer(
     modifier: Modifier = Modifier,
     service: TdlibService,
     draft: String,
+    editingMessage: ChatMessage? = null,
     replyTarget: ReplyTarget?,
     replyTextScale: Float = 1f,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onSchedule: () -> Unit,
+    onEditSave: (String) -> Unit = {},
+    onCancelEdit: () -> Unit = {},
     onAttachFile: () -> Unit,
     onAttachGallery: () -> Unit,
     onShareContact: () -> Unit,
@@ -5714,6 +5862,63 @@ private fun MessageComposer(
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
+            if (editingMessage != null) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_edit),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(
+                                    if (editingMessage.media != null) {
+                                        R.string.chat_editing_caption
+                                    } else {
+                                        R.string.chat_editing_message
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelMedium
+                                    .withFontScale(replyTextScale),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = editingMessage.media?.captionText
+                                    ?: editingMessage.text,
+                                style = MaterialTheme.typography.bodyMedium
+                                    .withFontScale(replyTextScale),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = onCancelEdit) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.action_cancel),
+                            )
+                        }
+                    }
+                }
+            }
             AnimatedVisibility(
                 visible = replyTarget != null,
                 enter = expandVertically(
@@ -5792,6 +5997,7 @@ private fun MessageComposer(
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (editingMessage == null) {
                         FilledTonalIconButton(
                             onClick = { attachMenuExpanded = true },
                             modifier = Modifier.size(44.dp),
@@ -5922,6 +6128,7 @@ private fun MessageComposer(
                                 },
                             )
                         }
+                        }
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         CompositionLocalProvider(LocalTextToolbar provides textToolbar) {
@@ -5982,7 +6189,13 @@ private fun MessageComposer(
                         }
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    if (draft.isBlank()) {
+                    if (editingMessage != null) {
+                        ComposerPrimaryAction(
+                            iconRes = R.drawable.ic_check,
+                            contentDescription = stringResource(R.string.action_save),
+                            onClick = { onEditSave(fieldValue.text) },
+                        )
+                    } else if (draft.isBlank()) {
                         ComposerPrimaryAction(
                             iconRes = R.drawable.ic_mic,
                             contentDescription = stringResource(R.string.chat_attach_voice),
@@ -6410,6 +6623,9 @@ private fun ScheduledMessagesDialog(
     messages: List<ChatMessage>,
     loading: Boolean,
     onDismiss: () -> Unit,
+    onSendNow: (ChatMessage) -> Unit = {},
+    onDelete: (ChatMessage) -> Unit = {},
+    onReschedule: (ChatMessage) -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -6438,21 +6654,50 @@ private fun ScheduledMessagesDialog(
                                 java.text.DateFormat.SHORT,
                             ).format(java.util.Date(message.dateSeconds * 1000L))
                         }
-                        Column {
-                            Text(
-                                text = scheduledTime,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = formattedAnnotatedString(
-                                    message.text,
-                                    message.textEntities,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = scheduledTime,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = formattedAnnotatedString(
+                                        message.text,
+                                        message.textEntities,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = { onSendNow(message) }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_send),
+                                    contentDescription = stringResource(
+                                        R.string.chat_schedule_send_now,
+                                    ),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(onClick = { onReschedule(message) }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_schedule),
+                                    contentDescription = stringResource(
+                                        R.string.chat_schedule_reschedule,
+                                    ),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(onClick = { onDelete(message) }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_delete),
+                                    contentDescription = stringResource(
+                                        R.string.chat_action_delete,
+                                    ),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -6467,10 +6712,57 @@ private fun ScheduledMessagesDialog(
 }
 
 @Composable
+private fun DeleteMessagesDialog(
+    count: Int,
+    canDeleteForEveryone: Boolean,
+    onDismiss: () -> Unit,
+    onDeleteForMe: () -> Unit,
+    onDeleteForEveryone: () -> Unit,
+) {
+    val title = if (count == 1) {
+        stringResource(R.string.chat_delete_title)
+    } else {
+        stringResource(R.string.chat_delete_title_plural, count)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(
+                    onClick = onDeleteForMe,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.chat_delete_for_me))
+                }
+                if (canDeleteForEveryone) {
+                    TextButton(
+                        onClick = onDeleteForEveryone,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_delete_for_everyone),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
 private fun ScheduleMessageDialog(
     onDismiss: () -> Unit,
     onSchedule: (Int) -> Unit,
 ) {
+    val context = LocalContext.current
     val choices = remember {
         fun inHours(hours: Int): Int {
             val calendar = java.util.Calendar.getInstance()
@@ -6493,6 +6785,40 @@ private fun ScheduleMessageDialog(
             R.string.chat_schedule_next_week to atDay(7, 9),
         )
     }
+    fun pickCustomDateTime() {
+        val now = java.util.Calendar.getInstance()
+        DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                TimePickerDialog(
+                    context,
+                    { _, hour, minute ->
+                        val chosen = java.util.Calendar.getInstance().apply {
+                            set(java.util.Calendar.YEAR, year)
+                            set(java.util.Calendar.MONTH, month)
+                            set(java.util.Calendar.DAY_OF_MONTH, day)
+                            set(java.util.Calendar.HOUR_OF_DAY, hour)
+                            set(java.util.Calendar.MINUTE, minute)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }
+                        val sendAt = (chosen.timeInMillis / 1000L).toInt()
+                        if (sendAt > System.currentTimeMillis() / 1000L) {
+                            onSchedule(sendAt)
+                        }
+                    },
+                    now.get(java.util.Calendar.HOUR_OF_DAY),
+                    now.get(java.util.Calendar.MINUTE),
+                    true,
+                ).show()
+            },
+            now.get(java.util.Calendar.YEAR),
+            now.get(java.util.Calendar.MONTH),
+            now.get(java.util.Calendar.DAY_OF_MONTH),
+        ).apply {
+            datePicker.minDate = System.currentTimeMillis()
+        }.show()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.chat_schedule_title)) },
@@ -6509,6 +6835,16 @@ private fun ScheduleMessageDialog(
                             textAlign = TextAlign.Start,
                         )
                     }
+                }
+                TextButton(
+                    onClick = { pickCustomDateTime() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_schedule_custom),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Start,
+                    )
                 }
                 Text(
                     text = stringResource(R.string.chat_schedule_hint),

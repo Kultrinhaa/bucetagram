@@ -2163,9 +2163,13 @@ class TdlibService private constructor(context: Context) {
     }
 
     fun deleteMessage(message: ChatMessage) {
+        deleteMessage(message, revoke = true)
+    }
+
+    fun deleteMessage(message: ChatMessage, revoke: Boolean) {
         scope.launch {
             send(
-                TdApi.DeleteMessages(message.chatId, longArrayOf(message.id), true),
+                TdApi.DeleteMessages(message.chatId, longArrayOf(message.id), revoke),
             ) {
                 removeMessage(message.chatId, message.id)
             }
@@ -2173,14 +2177,71 @@ class TdlibService private constructor(context: Context) {
     }
 
     fun deleteMessages(chatId: Long, messageIds: LongArray) {
+        deleteMessages(chatId, messageIds, revoke = true)
+    }
+
+    fun deleteMessages(chatId: Long, messageIds: LongArray, revoke: Boolean) {
         if (messageIds.isEmpty()) {
             return
         }
         scope.launch {
             send(
-                TdApi.DeleteMessages(chatId, messageIds, true),
+                TdApi.DeleteMessages(chatId, messageIds, revoke),
             ) {
                 messageIds.forEach { messageId -> removeMessage(chatId, messageId) }
+            }
+        }
+    }
+
+    fun clearChatHistory(chatId: Long) {
+        scope.launch {
+            send(
+                TdApi.DeleteChatHistory(chatId, false, false),
+            ) {
+                loadedMessageChats.remove(chatId)
+                _messages.update { it - chatId }
+                updateHistoryState(chatId) { MessageHistoryState() }
+            }
+        }
+    }
+
+    fun sendScheduledMessageNow(message: ChatMessage, onResult: () -> Unit = {}) {
+        scope.launch {
+            send(
+                TdApi.EditMessageSchedulingState(message.chatId, message.id, null),
+            ) {
+                mainHandler.post { onResult() }
+            }
+        }
+    }
+
+    fun rescheduleScheduledMessage(
+        message: ChatMessage,
+        sendAt: Int,
+        onResult: () -> Unit = {},
+    ) {
+        if (sendAt <= 0) {
+            return
+        }
+        scope.launch {
+            send(
+                TdApi.EditMessageSchedulingState(
+                    message.chatId,
+                    message.id,
+                    TdApi.MessageSchedulingStateSendAtDate(sendAt, 0),
+                ),
+            ) {
+                mainHandler.post { onResult() }
+            }
+        }
+    }
+
+    fun deleteScheduledMessage(message: ChatMessage, onResult: () -> Unit = {}) {
+        scope.launch {
+            send(
+                TdApi.DeleteMessages(message.chatId, longArrayOf(message.id), false),
+            ) {
+                mainHandler.post { onResult() }
             }
         }
     }

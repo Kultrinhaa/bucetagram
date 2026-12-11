@@ -262,6 +262,11 @@
     <string name="chat_message_forwards">%1$s forwards</string>
     <string name="chat_message_comments">%1$s comments</string>
     <string name="chat_comments_open_failed">Could not open comments</string>
+    <string name="action_create">Create</string>
+    <string name="settings_title">Settings</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_done">Done</string>
+    <string name="action_ok">OK</string>
     <string name="chat_action_named">%1$s is %2$s</string>
     <string name="chat_action_typing">typing…</string>
     <string name="chat_action_recording_voice">recording a voice message…</string>

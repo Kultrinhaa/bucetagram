@@ -961,6 +961,8 @@ private fun PermissionToggleRow(
     }
 }
 
+@Composable
+private fun ProfileContent(
     profile: ChatProfile,
     chat: ChatSummary,
     service: TdlibService,

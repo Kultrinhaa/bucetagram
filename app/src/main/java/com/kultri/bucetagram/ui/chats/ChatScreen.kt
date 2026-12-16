@@ -514,6 +514,10 @@ fun ChatScreen(
         searchCompleted = false
     }
     val context = LocalContext.current
+    val preferences = remember(context) { AppPreferences(context) }
+    var sendSilently by remember(chat.id) {
+        mutableStateOf(preferences.chatSendSilently(chat.id))
+    }
     val youLabel = stringResource(R.string.chats_you)
     fun senderLabel(message: ChatMessage): String =
         if (message.outgoing) youLabel else message.senderName ?: chat.title
@@ -818,12 +822,8 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val preferences = remember(context) { AppPreferences(context) }
     var chatWallpaper by remember(chat.id) {
         mutableStateOf(preferences.chatWallpaper(chat.id))
-    }
-    var sendSilently by remember(chat.id) {
-        mutableStateOf(preferences.chatSendSilently(chat.id))
     }
     var showWallpaperDialog by remember(chat.id) { mutableStateOf(false) }
     var showNotificationDialog by remember(chat.id) { mutableStateOf(false) }

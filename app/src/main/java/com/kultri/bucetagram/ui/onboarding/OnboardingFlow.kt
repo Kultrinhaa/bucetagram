@@ -42,6 +42,8 @@ fun OnboardingFlow(
     onPasswordSubmit: (String) -> Unit,
     onResendCode: () -> Unit,
     onRetry: () -> Unit,
+    onQrLogin: () -> Unit = {},
+    onCancelQr: () -> Unit = {},
 ) {
     var showStart by rememberSaveable { mutableStateOf(true) }
     var dialCode by rememberSaveable { mutableStateOf("+55") }
@@ -100,9 +102,18 @@ fun OnboardingFlow(
                             password = ""
                             onPhoneSubmit(dialCode, phone)
                         },
+                        onQrLogin = onQrLogin,
                         onBack = { showStart = true },
                     )
                 }
+            }
+
+            is AuthState.WaitOtherDeviceConfirmation -> {
+                QrLoginScreen(
+                    link = state.link,
+                    error = authError,
+                    onBack = onCancelQr,
+                )
             }
 
             is AuthState.WaitCode -> {

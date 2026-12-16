@@ -392,6 +392,13 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun requestQrLogin() {
+        scope.launch {
+            _authError.value = null
+            send(TdApi.RequestQrCodeAuthentication(longArrayOf()))
+        }
+    }
+
     fun submitCode(code: String) {
         scope.launch {
             _authError.value = null
@@ -3274,6 +3281,11 @@ class TdlibService private constructor(context: Context) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> sendTdlibParameters()
             is TdApi.AuthorizationStateWaitPhoneNumber -> {
                 _authState.value = AuthState.WaitPhone
+                _authError.value = null
+                updateBackgroundSync(hasSession = false)
+            }
+            is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> {
+                _authState.value = AuthState.WaitOtherDeviceConfirmation(state.link)
                 _authError.value = null
                 updateBackgroundSync(hasSession = false)
             }

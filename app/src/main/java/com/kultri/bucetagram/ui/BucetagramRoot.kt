@@ -155,6 +155,8 @@ fun BucetagramRoot(
                 onPasswordSubmit = service::submitPassword,
                 onResendCode = service::resendCode,
                 onRetry = service::restart,
+                onQrLogin = service::requestQrLogin,
+                onCancelQr = service::restart,
             )
         }
     }

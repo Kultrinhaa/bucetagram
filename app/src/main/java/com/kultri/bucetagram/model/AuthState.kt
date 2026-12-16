@@ -3,6 +3,7 @@ package com.kultri.bucetagram.model
 sealed interface AuthState {
     data object Starting : AuthState
     data object WaitPhone : AuthState
+    data class WaitOtherDeviceConfirmation(val link: String) : AuthState
     data class WaitCode(
         val phoneNumber: String,
         val codeLength: Int,

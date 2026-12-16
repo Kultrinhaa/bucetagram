@@ -842,4 +842,10 @@
 
     <string name="chat_list_draft">Draft: %1$s</string>
     <string name="chat_list_selected_count">%1$d selected</string>
+    <string name="login_qr_button">Log in with QR code</string>
+    <string name="login_qr_title">Scan QR code</string>
+    <string name="login_qr_description">Open Telegram on another device, go to Settings › Devices and scan this code to log in.</string>
+    <string name="login_qr_hint">The code refreshes automatically. Keep this screen open while you scan.</string>
+    <string name="login_qr_use_phone">Use phone number</string>
+    <string name="cd_qr_code">QR login code</string>
 </resources>

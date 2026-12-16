@@ -1,5 +1,11 @@
 package com.kultri.bucetagram.ui.onboarding
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +28,7 @@ fun PhoneLoginScreen(
     onPhoneChange: (String) -> Unit,
     error: String?,
     onContinue: () -> Unit,
+    onQrLogin: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     var showCountryPicker by remember { mutableStateOf(false) }
@@ -66,6 +73,20 @@ fun PhoneLoginScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(modifier = Modifier.height(24.dp))
+        FilledTonalButton(
+            onClick = onQrLogin,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_qr_code),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = stringResource(R.string.login_qr_button))
+        }
     }
 
     if (showCountryPicker) {

@@ -142,6 +142,7 @@ class NotificationSyncService : Service() {
     private fun finishAction(startId: Int, keepRunning: Boolean) {
         val state = service.authState.value
         val authFailed = state is AuthState.WaitPhone ||
+            state is AuthState.WaitOtherDeviceConfirmation ||
             state is AuthState.WaitCode ||
             state is AuthState.WaitPassword ||
             state == AuthState.Closed ||

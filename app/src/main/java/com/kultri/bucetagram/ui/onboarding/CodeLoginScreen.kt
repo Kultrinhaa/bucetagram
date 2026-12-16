@@ -39,6 +39,7 @@ fun CodeLoginScreen(
     onContinue: () -> Unit,
     onResend: () -> Unit,
     onBack: () -> Unit,
+    onChangeNumber: () -> Unit = onBack,
 ) {
     var resendSeconds by remember(resendTimeout, sentPhone) {
         mutableIntStateOf(resendTimeout.coerceAtLeast(0))
@@ -75,8 +76,16 @@ fun CodeLoginScreen(
             onDialCodeClick = {},
             onPhoneChange = {},
             onDone = {},
+            onClick = onChangeNumber,
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onChangeNumber) {
+                Text(text = stringResource(R.string.login_change_number))
+            }
+        }
         ExpressiveTextField(
             value = code,
             onValueChange = onCodeChange,

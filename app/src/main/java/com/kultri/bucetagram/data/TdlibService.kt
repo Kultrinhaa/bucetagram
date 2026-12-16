@@ -440,8 +440,19 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun cancelQrLogin() {
+        logout()
+    }
+
     fun logout() {
         scope.launch {
+            if (loggingOut) {
+                return@launch
+            }
+            if (client == null) {
+                _authError.value = appContext.getString(R.string.login_unsupported)
+                return@launch
+            }
             loggingOut = true
             _authError.value = null
             send(TdApi.LogOut(), onError = { error ->

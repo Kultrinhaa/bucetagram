@@ -19,6 +19,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,18 +45,34 @@ fun OnboardingFlow(
     onRetry: () -> Unit,
     onQrLogin: () -> Unit = {},
     onCancelQr: () -> Unit = {},
+    onClearError: () -> Unit = {},
 ) {
     var showStart by rememberSaveable { mutableStateOf(true) }
     var dialCode by rememberSaveable { mutableStateOf("+55") }
     var phone by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var editingPhone by rememberSaveable { mutableStateOf(false) }
     val motionScheme = MaterialTheme.motionScheme
 
+    LaunchedEffect(authState) {
+        if (authState !is AuthState.WaitCode) {
+            editingPhone = false
+        }
+    }
+
     BackHandler(
-        enabled = !showStart && authState is AuthState.WaitPhone,
+        enabled = authState is AuthState.WaitCode ||
+            (!showStart && authState is AuthState.WaitPhone),
     ) {
-        showStart = true
+        when {
+            authState is AuthState.WaitCode && editingPhone -> editingPhone = false
+            authState is AuthState.WaitCode -> {
+                onClearError()
+                editingPhone = true
+            }
+            else -> showStart = true
+        }
     }
 
     AnimatedContent(
@@ -117,19 +134,47 @@ fun OnboardingFlow(
             }
 
             is AuthState.WaitCode -> {
-                CodeLoginScreen(
-                    dialCode = dialCode,
-                    phone = phone,
-                    code = code,
-                    onCodeChange = { code = it.filter(Char::isDigit).take(state.codeLength) },
-                    codeLength = state.codeLength,
-                    resendTimeout = state.resendTimeout,
-                    sentPhone = state.phoneNumber.ifBlank { dialCode + phone },
-                    error = authError,
-                    onContinue = { onCodeSubmit(code) },
-                    onResend = onResendCode,
-                    onBack = {},
-                )
+                if (editingPhone) {
+                    PhoneLoginScreen(
+                        dialCode = dialCode,
+                        phone = phone,
+                        onDialCodeChange = { dialCode = it },
+                        onPhoneChange = { phone = it.filter(Char::isDigit).take(15) },
+                        error = authError,
+                        onContinue = {
+                            code = ""
+                            password = ""
+                            editingPhone = false
+                            onPhoneSubmit(dialCode, phone)
+                        },
+                        onQrLogin = {
+                            editingPhone = false
+                            onQrLogin()
+                        },
+                        onBack = { editingPhone = false },
+                    )
+                } else {
+                    CodeLoginScreen(
+                        dialCode = dialCode,
+                        phone = phone,
+                        code = code,
+                        onCodeChange = { code = it.filter(Char::isDigit).take(state.codeLength) },
+                        codeLength = state.codeLength,
+                        resendTimeout = state.resendTimeout,
+                        sentPhone = state.phoneNumber.ifBlank { dialCode + phone },
+                        error = authError,
+                        onContinue = { onCodeSubmit(code) },
+                        onResend = onResendCode,
+                        onBack = {
+                            onClearError()
+                            editingPhone = true
+                        },
+                        onChangeNumber = {
+                            onClearError()
+                            editingPhone = true
+                        },
+                    )
+                }
             }
 
             is AuthState.WaitPassword -> {

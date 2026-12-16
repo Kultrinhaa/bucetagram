@@ -17,6 +17,7 @@
     <string name="login_code_title">Enter login code</string>
     <string name="login_code_hint">12345</string>
     <string name="login_code_sent">We sent the code to the phone number ending in %1$s! Verify your Messages.</string>
+    <string name="login_change_number">Change number</string>
     <string name="login_resend">Resend code</string>
     <string name="login_resend_in">Resend code in %1$s</string>
     <string name="login_code_invalid">Invalid code. Please try again.</string>

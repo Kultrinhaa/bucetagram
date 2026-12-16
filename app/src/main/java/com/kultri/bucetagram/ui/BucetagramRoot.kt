@@ -169,7 +169,8 @@ fun BucetagramRoot(
                 onResendCode = service::resendCode,
                 onRetry = service::restart,
                 onQrLogin = service::requestQrLogin,
-                onCancelQr = service::restart,
+                onCancelQr = service::cancelQrLogin,
+                onClearError = service::clearError,
             )
         }
     }

@@ -60,10 +60,10 @@ import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 @Composable
 fun ContactsScreen(
     service: TdlibService,
+    modifier: Modifier = Modifier,
     hidePhoneNumbers: Boolean = false,
     onOpenContact: (Long) -> Unit,
     onOpenSearch: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val state by service.contacts.collectAsState()
     val context = LocalContext.current

@@ -24,5 +24,5 @@ fun Modifier.expressivePressScale(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "expressivePressScale",
     )
-    return scale(scale)
+    return this.scale(scale)
 }

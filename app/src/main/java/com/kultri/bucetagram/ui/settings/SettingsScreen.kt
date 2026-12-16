@@ -193,6 +193,7 @@ fun SettingsScreen(
     onBlurMenuBackgroundChange: (Boolean) -> Unit,
     replyTextSize: ReplyTextSize,
     onReplyTextSizeChange: (ReplyTextSize) -> Unit,
+    modifier: Modifier = Modifier,
     messageTextSize: ReplyTextSize = ReplyTextSize.Default,
     onMessageTextSizeChange: (ReplyTextSize) -> Unit = {},
     chatDensity: ChatDensity = ChatDensity.Comfortable,
@@ -214,7 +215,6 @@ fun SettingsScreen(
     initialFolderId: Int? = null,
     initialFolderAddChats: Boolean = false,
     onInitialFolderHandled: () -> Unit = {},
-    modifier: Modifier = Modifier,
     onLogout: () -> Unit = {},
 ) {
     val profile by service.profile.collectAsState()

@@ -127,6 +127,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -163,6 +164,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -238,6 +240,7 @@ import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -398,6 +401,7 @@ fun ChatScreen(
     onDelete: (ChatMessage) -> Unit,
     onRetryMessage: (ChatMessage) -> Unit,
     blurMenuBackground: Boolean,
+    modifier: Modifier = Modifier,
     replyTextSize: ReplyTextSize = ReplyTextSize.Default,
     messageTextScale: Float = 1f,
     chatDensity: ChatDensity = ChatDensity.Comfortable,
@@ -551,7 +555,7 @@ fun ChatScreen(
     var scheduledLoading by remember(chat.id) { mutableStateOf(false) }
     var voiceRecorder by remember(chat.id) { mutableStateOf<VoiceNoteRecorder?>(null) }
     var recordingSeconds by remember(chat.id) { mutableIntStateOf(0) }
-    val backSwipeModifier = rememberBackSwipeModifier(
+    val backSwipeModifier = Modifier.backSwipeToBack(
         onBack = {
             if (selectedMessageIds.isNotEmpty()) {
                 selectedMessageIds = emptySet()
@@ -1373,9 +1377,11 @@ fun ChatScreen(
         }
     }
     var autoLoadAllowed by remember(chat.id) { mutableStateOf(true) }
-    LaunchedEffect(listState.firstVisibleItemIndex) {
-        if (listState.firstVisibleItemIndex > 3) {
-            autoLoadAllowed = true
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+            if (index > 3) {
+                autoLoadAllowed = true
+            }
         }
     }
     LaunchedEffect(shouldLoadOlder, historyState.isLoading, historyState.hasMore) {
@@ -1386,7 +1392,7 @@ fun ChatScreen(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned { coordinates ->
                 val origin = coordinates.boundsInRoot().topLeft
@@ -2432,6 +2438,7 @@ private fun ChatTopBar(
     onBack: () -> Unit,
     onOpenProfile: () -> Unit,
     onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
     onClearHistory: () -> Unit = {},
     onDeleteChat: (() -> Unit)? = null,
     onOpenScheduled: (() -> Unit)? = null,
@@ -2439,7 +2446,6 @@ private fun ChatTopBar(
     onOpenNotifications: () -> Unit = {},
     sendSilently: Boolean = false,
     onToggleSendSilently: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -3258,7 +3264,7 @@ private fun HistoryHeader(
 }
 
 @Composable
-private fun rememberBackSwipeModifier(
+private fun Modifier.backSwipeToBack(
     onBack: () -> Unit,
     startFraction: Float = 0.8f,
 ): Modifier {
@@ -3267,7 +3273,7 @@ private fun rememberBackSwipeModifier(
     val thresholdPx = with(density) { 64.dp.toPx() }
     val currentOnBack by rememberUpdatedState(onBack)
 
-    return Modifier.pointerInput(startFraction, thresholdPx) {
+    return this.pointerInput(startFraction, thresholdPx) {
         val startLimit = size.width * startFraction
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -3479,6 +3485,7 @@ private fun UnreadDividerRow(modifier: Modifier = Modifier) {
 private fun MessageBubble(
     chat: ChatSummary,
     message: ChatMessage,
+    modifier: Modifier = Modifier,
     albumPhotos: List<ChatMedia.Photo> = emptyList(),
     replyTarget: ChatMessage? = null,
     externalReplyPreview: ReplyTarget? = null,
@@ -3488,7 +3495,6 @@ private fun MessageBubble(
     bubbleStyle: BubbleStyle = BubbleStyle.Rounded,
     groupedWithOlder: Boolean = false,
     groupedWithNewer: Boolean = false,
-    modifier: Modifier = Modifier,
     selectionMode: Boolean,
     selected: Boolean,
     highlighted: Boolean = false,
@@ -4717,8 +4723,7 @@ private fun MessageContextMenuContent(
         label = "messageContextMenuAlpha",
     ) { visible -> if (visible) 1f else 0f }
     val scrollState = rememberScrollState()
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.68f)
-        .dp
+    val maxHeight = (LocalWindowInfo.current.containerDpSize.height * 0.68f)
         .coerceAtLeast(260.dp)
     Surface(
         modifier = Modifier.graphicsLayer {
@@ -6592,8 +6597,8 @@ private fun GroupActionBar(
     joinRequestPending: Boolean,
     joining: Boolean,
     onJoin: () -> Unit,
-    forComments: Boolean = false,
     modifier: Modifier = Modifier,
+    forComments: Boolean = false,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),

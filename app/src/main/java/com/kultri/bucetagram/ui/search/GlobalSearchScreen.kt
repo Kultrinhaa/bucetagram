@@ -70,8 +70,8 @@ fun GlobalSearchScreen(
     onOpenChat: (ChatSummary) -> Unit,
     onOpenContact: (Long) -> Unit,
     onOpenSettings: () -> Unit,
-    hidePhoneNumbers: Boolean = false,
     modifier: Modifier = Modifier,
+    hidePhoneNumbers: Boolean = false,
 ) {
     val state by service.globalSearch.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }

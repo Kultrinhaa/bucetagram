@@ -112,6 +112,7 @@ import com.kultri.bucetagram.ui.components.ExpressiveTextField
 fun ChatInfoScreen(
     chat: ChatSummary,
     service: TdlibService,
+    modifier: Modifier = Modifier,
     hidePhoneNumbers: Boolean = false,
     onOpenPhoto: (String) -> Unit = {},
     onOpenVideo: (String) -> Unit = {},
@@ -122,7 +123,6 @@ fun ChatInfoScreen(
     onShareContact: ((Long) -> Unit)? = null,
     onOpenUserChat: (Long) -> Unit = {},
     onOpenSecretChat: (ChatSummary) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val profiles by service.chatProfiles.collectAsState()
     val context = LocalContext.current

@@ -2232,29 +2232,33 @@ fun ChatScreen(
     }
 
     if (showDeleteChatDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteChatDialog = false },
-            title = { Text(text = stringResource(R.string.chat_blocked_delete_title)) },
-            text = { Text(text = stringResource(R.string.chat_blocked_delete_text)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteChatDialog = false
-                        onDeleteChat()
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_blocked_delete_action),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteChatDialog = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+        AppSheet(onDismissRequest = { showDeleteChatDialog = false }) {
+            SheetHeader(
+                title = stringResource(R.string.chat_blocked_delete_title),
+                iconRes = R.drawable.ic_delete,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                text = stringResource(R.string.chat_blocked_delete_text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+            SheetActionItem(
+                label = stringResource(R.string.chat_blocked_delete_action),
+                iconRes = R.drawable.ic_delete,
+                destructive = true,
+                onClick = {
+                    showDeleteChatDialog = false
+                    onDeleteChat()
+                },
+            )
+            SheetActionItem(
+                label = stringResource(R.string.action_cancel),
+                iconRes = R.drawable.ic_close,
+                onClick = { showDeleteChatDialog = false },
+            )
+        }
     }
 
     if (showWallpaperDialog) {
@@ -5020,10 +5024,17 @@ private fun TranslationDialog(
         )
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_translation_title)) },
-        text = {
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_translation_title),
+            iconRes = R.drawable.ic_translate,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
             when {
                 loading -> Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -5046,22 +5057,21 @@ private fun TranslationDialog(
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_close))
-            }
-        },
-        dismissButton = if (error != null) {
-            {
-                TextButton(onClick = { attempt += 1 }) {
-                    Text(text = stringResource(R.string.action_retry))
-                }
-            }
+        }
+        if (error != null) {
+            SheetActions(
+                confirmLabelRes = R.string.action_retry,
+                onConfirm = { attempt += 1 },
+                cancelLabelRes = R.string.action_close,
+                onCancel = onDismiss,
+            )
         } else {
-            null
-        },
-    )
+            SheetActions(
+                confirmLabelRes = R.string.action_close,
+                onConfirm = onDismiss,
+            )
+        }
+    }
 }
 
 @Composable
@@ -9033,83 +9043,80 @@ private fun QuoteSelectionDialog(
         }
     }
     val selection = value.selection
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_quote_title)) },
-        text = {
-            Column {
-                Text(
-                    text = stringResource(R.string.chat_quote_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                ExpressiveTextField(
-                    value = value,
-                    onValueChange = { newValue ->
-                        value = if (newValue.selection.collapsed) {
-                            val range = wordRangeAt(newValue.text, newValue.selection.start)
-                            if (range != null) {
-                                newValue.copy(selection = range)
-                            } else {
-                                newValue
-                            }
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_quote_title),
+            iconRes = R.drawable.ic_format_quote,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_quote_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveTextField(
+                value = value,
+                onValueChange = { newValue ->
+                    value = if (newValue.selection.collapsed) {
+                        val range = wordRangeAt(newValue.text, newValue.selection.start)
+                        if (range != null) {
+                            newValue.copy(selection = range)
                         } else {
                             newValue
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp)
-                        .focusRequester(focusRequester),
-                    readOnly = true,
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                    visualTransformation = entityTransformation,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !selection.collapsed,
-                onClick = {
-                    val start = selection.min.coerceIn(0, message.text.length)
-                    val end = selection.max.coerceIn(start, message.text.length)
-                    val raw = message.text.substring(start, end)
-                    val leading = raw.indexOfFirst { !it.isWhitespace() }
-                    if (leading >= 0) {
-                        val trailing = raw.indexOfLast { !it.isWhitespace() } + 1
-                        val quoteStart = start + leading
-                        val quoteEnd = start + trailing
-                        val text = message.text.substring(quoteStart, quoteEnd)
-                        if (text.isNotEmpty()) {
-                            val entities = message.textEntities
-                                .filter { it.style.isQuotable }
-                                .mapNotNull { entity ->
-                                val from = maxOf(entity.offset, quoteStart)
-                                val to = minOf(entity.offset + entity.length, quoteEnd)
-                                if (to > from) {
-                                    entity.copy(
-                                        offset = from - quoteStart,
-                                        length = to - from,
-                                    )
-                                } else {
-                                    null
-                                }
-                            }
-                            onQuote(text, quoteStart, entities)
-                        }
+                    } else {
+                        newValue
                     }
                 },
-            ) {
-                Text(text = stringResource(R.string.chat_quote_action))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .focusRequester(focusRequester),
+                readOnly = true,
+                textStyle = MaterialTheme.typography.bodyLarge,
+                visualTransformation = entityTransformation,
+            )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.chat_quote_action,
+            confirmEnabled = !selection.collapsed,
+            onConfirm = {
+                val start = selection.min.coerceIn(0, message.text.length)
+                val end = selection.max.coerceIn(start, message.text.length)
+                val raw = message.text.substring(start, end)
+                val leading = raw.indexOfFirst { !it.isWhitespace() }
+                if (leading >= 0) {
+                    val trailing = raw.indexOfLast { !it.isWhitespace() } + 1
+                    val quoteStart = start + leading
+                    val quoteEnd = start + trailing
+                    val text = message.text.substring(quoteStart, quoteEnd)
+                    if (text.isNotEmpty()) {
+                        val entities = message.textEntities
+                            .filter { it.style.isQuotable }
+                            .mapNotNull { entity ->
+                            val from = maxOf(entity.offset, quoteStart)
+                            val to = minOf(entity.offset + entity.length, quoteEnd)
+                            if (to > from) {
+                                entity.copy(
+                                    offset = from - quoteStart,
+                                    length = to - from,
+                                )
+                            } else {
+                                null
+                            }
+                        }
+                        onQuote(text, quoteStart, entities)
+                    }
+                }
+            },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -9196,120 +9203,132 @@ private fun ManageForumTopicsDialog(
     val target = renameTarget
     if (target != null) {
         var name by remember(target.id) { mutableStateOf(target.name) }
-        AlertDialog(
-            onDismissRequest = { renameTarget = null },
-            title = { Text(text = stringResource(R.string.forum_topic_rename)) },
-            text = {
+        AppSheet(onDismissRequest = { renameTarget = null }) {
+            SheetHeader(
+                title = stringResource(R.string.forum_topic_rename),
+                subtitle = target.name,
+                iconRes = R.drawable.ic_edit,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Box(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            ) {
                 ExpressiveTextField(
                     value = name,
                     onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
                     label = { Text(text = stringResource(R.string.forum_topic_name)) },
                     singleLine = true,
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = name.isNotBlank() && name.trim() != target.name,
-                    onClick = {
-                        onRename(target, name.trim())
-                        renameTarget = null
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+            }
+            SheetActions(
+                confirmLabelRes = R.string.action_save,
+                confirmEnabled = name.isNotBlank() && name.trim() != target.name,
+                onConfirm = {
+                    onRename(target, name.trim())
+                    renameTarget = null
+                },
+                cancelLabelRes = R.string.action_cancel,
+                onCancel = { renameTarget = null },
+            )
+        }
     }
     val toDelete = deleteTarget
     if (toDelete != null) {
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(text = stringResource(R.string.forum_topic_delete)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.forum_topic_delete_confirm,
-                        toDelete.name,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDelete(toDelete)
-                        deleteTarget = null
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+        AppSheet(onDismissRequest = { deleteTarget = null }) {
+            SheetHeader(
+                title = stringResource(R.string.forum_topic_delete),
+                subtitle = toDelete.name,
+                iconRes = R.drawable.ic_delete,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                text = stringResource(
+                    R.string.forum_topic_delete_confirm,
+                    toDelete.name,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+            SheetActionItem(
+                label = stringResource(R.string.action_delete),
+                iconRes = R.drawable.ic_delete,
+                destructive = true,
+                onClick = {
+                    onDelete(toDelete)
+                    deleteTarget = null
+                },
+            )
+            SheetActionItem(
+                label = stringResource(R.string.action_cancel),
+                iconRes = R.drawable.ic_close,
+                onClick = { deleteTarget = null },
+            )
+        }
     }
     if (renameTarget == null && deleteTarget == null) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(text = stringResource(R.string.forum_topic_manage)) },
-            text = {
-                if (topics.isEmpty()) {
-                    Text(text = stringResource(R.string.forum_topic_empty))
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                        items(topics, key = { it.id }) { topic ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = topic.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+        AppSheet(onDismissRequest = onDismiss) {
+            SheetHeader(
+                title = stringResource(R.string.forum_topic_manage),
+                iconRes = R.drawable.ic_group,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            if (topics.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.forum_topic_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    items(topics, key = { it.id }) { topic ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = topic.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { renameTarget = topic }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_edit),
+                                    contentDescription = stringResource(
+                                        R.string.forum_topic_rename,
+                                    ),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                IconButton(onClick = { renameTarget = topic }) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_edit),
-                                        contentDescription = stringResource(
-                                            R.string.forum_topic_rename,
-                                        ),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                IconButton(onClick = { deleteTarget = topic }) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_delete),
-                                        contentDescription = stringResource(
-                                            R.string.forum_topic_delete,
-                                        ),
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
+                            }
+                            IconButton(onClick = { deleteTarget = topic }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_delete),
+                                    contentDescription = stringResource(
+                                        R.string.forum_topic_delete,
+                                    ),
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.action_done))
-                }
-            },
-        )
+            }
+            SheetActions(
+                confirmLabelRes = R.string.action_done,
+                onConfirm = onDismiss,
+            )
+        }
     }
 }
 
@@ -9319,31 +9338,31 @@ private fun CreateForumTopicDialog(
     onCreate: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.forum_topic_create)) },
-        text = {
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.forum_topic_create),
+            iconRes = R.drawable.ic_group,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Box(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
             ExpressiveTextField(
                 value = name,
                 onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(text = stringResource(R.string.forum_topic_name)) },
                 singleLine = true,
             )
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = { onCreate(name.trim()) },
-            ) {
-                Text(text = stringResource(R.string.action_create))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.action_create,
+            confirmEnabled = name.isNotBlank(),
+            onConfirm = { onCreate(name.trim()) },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -9352,53 +9371,52 @@ private fun ChatWallpaperDialog(
     onDismiss: () -> Unit,
     onSelect: (ChatWallpaper) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_wallpaper_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChatWallpaper.entries.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { wallpaper ->
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(64.dp)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable { onSelect(wallpaper) },
-                                shape = MaterialTheme.shapes.medium,
-                                color = chatWallpaperColor(wallpaper),
-                                border = if (wallpaper == selected) {
-                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                } else {
-                                    BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant,
-                                    )
-                                },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = stringResource(wallpaperLabelRes(wallpaper)),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_wallpaper_title),
+            iconRes = R.drawable.ic_palette,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ChatWallpaper.entries.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { wallpaper ->
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(64.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { onSelect(wallpaper) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = chatWallpaperColor(wallpaper),
+                            border = if (wallpaper == selected) {
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = stringResource(wallpaperLabelRes(wallpaper)),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
                             }
                         }
-                        repeat(3 - row.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
+                    }
+                    repeat(3 - row.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_close))
-            }
-        },
-    )
+        }
+    }
 }
 
 private fun wallpaperLabelRes(wallpaper: ChatWallpaper): Int = when (wallpaper) {
@@ -9663,88 +9681,90 @@ private fun ScheduledMessagesDialog(
     onDelete: (ChatMessage) -> Unit = {},
     onReschedule: (ChatMessage) -> Unit = {},
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_scheduled_title)) },
-        text = {
-            when {
-                loading -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(96.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DelayedLoadingIndicator()
-                }
-                messages.isEmpty() -> Text(
-                    text = stringResource(R.string.chat_scheduled_empty),
-                )
-                else -> LazyColumn(
-                    modifier = Modifier.heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(messages, key = { it.id }) { message ->
-                        val scheduledTime = remember(message.dateSeconds) {
-                            java.text.DateFormat.getDateTimeInstance(
-                                java.text.DateFormat.MEDIUM,
-                                java.text.DateFormat.SHORT,
-                            ).format(java.util.Date(message.dateSeconds * 1000L))
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_scheduled_title),
+            iconRes = R.drawable.ic_schedule,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        when {
+            loading -> Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                DelayedLoadingIndicator()
+            }
+            messages.isEmpty() -> Text(
+                text = stringResource(R.string.chat_scheduled_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(24.dp),
+            )
+            else -> LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(messages, key = { it.id }) { message ->
+                    val scheduledTime = remember(message.dateSeconds) {
+                        java.text.DateFormat.getDateTimeInstance(
+                            java.text.DateFormat.MEDIUM,
+                            java.text.DateFormat.SHORT,
+                        ).format(java.util.Date(message.dateSeconds * 1000L))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = scheduledTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = formattedAnnotatedString(
+                                    message.text,
+                                    message.textEntities,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = scheduledTime,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = formattedAnnotatedString(
-                                        message.text,
-                                        message.textEntities,
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(onClick = { onSendNow(message) }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_send),
-                                    contentDescription = stringResource(
-                                        R.string.chat_schedule_send_now,
-                                    ),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            IconButton(onClick = { onReschedule(message) }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_schedule),
-                                    contentDescription = stringResource(
-                                        R.string.chat_schedule_reschedule,
-                                    ),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            IconButton(onClick = { onDelete(message) }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_delete),
-                                    contentDescription = stringResource(
-                                        R.string.chat_action_delete,
-                                    ),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                        IconButton(onClick = { onSendNow(message) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_send),
+                                contentDescription = stringResource(
+                                    R.string.chat_schedule_send_now,
+                                ),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(onClick = { onReschedule(message) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_schedule),
+                                contentDescription = stringResource(
+                                    R.string.chat_schedule_reschedule,
+                                ),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(onClick = { onDelete(message) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = stringResource(
+                                    R.string.chat_action_delete,
+                                ),
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_close))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -9755,38 +9775,31 @@ private fun DeleteMessagesDialog(
     onDeleteForMe: () -> Unit,
     onDeleteForEveryone: () -> Unit,
 ) {
-    val title = pluralStringResource(R.plurals.chat_delete_title_plural, count, count)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(
-                    onClick = onDeleteForMe,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = stringResource(R.string.chat_delete_for_me))
-                }
-                if (canDeleteForEveryone) {
-                    TextButton(
-                        onClick = onDeleteForEveryone,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.chat_delete_for_everyone),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = pluralStringResource(R.plurals.chat_delete_title_plural, count, count),
+            iconRes = R.drawable.ic_delete,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        SheetActionItem(
+            label = stringResource(R.string.chat_delete_for_me),
+            iconRes = R.drawable.ic_person,
+            onClick = onDeleteForMe,
+        )
+        if (canDeleteForEveryone) {
+            SheetActionItem(
+                label = stringResource(R.string.chat_delete_for_everyone),
+                iconRes = R.drawable.ic_delete,
+                destructive = true,
+                onClick = onDeleteForEveryone,
+            )
+        }
+        SheetActionItem(
+            label = stringResource(R.string.action_cancel),
+            iconRes = R.drawable.ic_close,
+            onClick = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -9851,47 +9864,35 @@ private fun ScheduleMessageDialog(
             datePicker.minDate = System.currentTimeMillis()
         }.show()
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_schedule_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                choices.forEach { (labelRes, timestamp) ->
-                    TextButton(
-                        onClick = { onSchedule(timestamp) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(labelRes),
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Start,
-                        )
-                    }
-                }
-                TextButton(
-                    onClick = { pickCustomDateTime() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_schedule_custom),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Start,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.chat_schedule_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_schedule_title),
+            iconRes = R.drawable.ic_schedule,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            choices.forEach { (labelRes, timestamp) ->
+                SheetActionItem(
+                    label = stringResource(labelRes),
+                    iconRes = R.drawable.ic_schedule,
+                    onClick = { onSchedule(timestamp) },
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+            SheetActionItem(
+                label = stringResource(R.string.chat_schedule_custom),
+                iconRes = R.drawable.ic_schedule,
+                onClick = { pickCustomDateTime() },
+            )
+            Text(
+                text = stringResource(R.string.chat_schedule_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -9902,12 +9903,15 @@ private fun ReactionPickerDialog(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_reaction_title)) },
-        text = {
-            if (loading && emojis.isEmpty()) {
-                Box(
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_reaction_title),
+            iconRes = R.drawable.ic_emoji_emotions,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+            when {
+                loading && emojis.isEmpty() -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(96.dp),
@@ -9915,10 +9919,12 @@ private fun ReactionPickerDialog(
                 ) {
                     DelayedLoadingIndicator()
                 }
-            } else if (emojis.isEmpty()) {
-                Text(text = stringResource(R.string.chat_reaction_empty))
-            } else {
-                FlowRow(
+                emojis.isEmpty() -> Text(
+                    text = stringResource(R.string.chat_reaction_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -9938,13 +9944,8 @@ private fun ReactionPickerDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -9962,53 +9963,52 @@ private fun MessageInfoDialog(
             message.time
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_info_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_info_title),
+            iconRes = R.drawable.ic_info,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            InfoRow(
+                labelRes = R.string.chat_info_sender,
+                value = message.senderName ?: stringResource(R.string.chats_you),
+            )
+            InfoRow(labelRes = R.string.chat_info_date, value = dateText)
+            InfoRow(labelRes = R.string.chat_info_id, value = message.id.toString())
+            InfoRow(
+                labelRes = R.string.chat_info_status,
+                value = message.sendState.name,
+            )
+            InfoRow(
+                labelRes = R.string.chat_info_read,
+                value = stringResource(
+                    if (message.read) R.string.chat_info_yes else R.string.chat_info_no,
+                ),
+            )
+            if (message.isPinned) {
                 InfoRow(
-                    labelRes = R.string.chat_info_sender,
-                    value = message.senderName ?: stringResource(R.string.chats_you),
+                    labelRes = R.string.chat_info_pinned,
+                    value = stringResource(R.string.chat_info_yes),
                 )
-                InfoRow(labelRes = R.string.chat_info_date, value = dateText)
-                InfoRow(labelRes = R.string.chat_info_id, value = message.id.toString())
-                InfoRow(
-                    labelRes = R.string.chat_info_status,
-                    value = message.sendState.name,
-                )
-                InfoRow(
-                    labelRes = R.string.chat_info_read,
-                    value = stringResource(
-                        if (message.read) R.string.chat_info_yes else R.string.chat_info_no,
-                    ),
-                )
-                if (message.isPinned) {
-                    InfoRow(
-                        labelRes = R.string.chat_info_pinned,
-                        value = stringResource(R.string.chat_info_yes),
-                    )
-                }
-                if (message.reactions.isNotEmpty()) {
-                    InfoRow(
-                        labelRes = R.string.chat_info_reactions,
-                        value = message.reactions.joinToString(" ") { it.emoji },
-                    )
-                }
-                message.replyToMessageId?.let { replyId ->
-                    InfoRow(
-                        labelRes = R.string.chat_info_reply,
-                        value = replyId.toString(),
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_close))
+            if (message.reactions.isNotEmpty()) {
+                InfoRow(
+                    labelRes = R.string.chat_info_reactions,
+                    value = message.reactions.joinToString(" ") { it.emoji },
+                )
             }
-        },
-    )
+            message.replyToMessageId?.let { replyId ->
+                InfoRow(
+                    labelRes = R.string.chat_info_reply,
+                    value = replyId.toString(),
+                )
+            }
+        }
+    }
 }
 
 @Composable

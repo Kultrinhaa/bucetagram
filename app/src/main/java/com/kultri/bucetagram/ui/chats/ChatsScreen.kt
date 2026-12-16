@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -326,29 +325,34 @@ fun ChatsScreen(
     }
 
     removeTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { removeTarget = null },
-            title = { Text(text = stringResource(R.string.chats_folder_remove)) },
-            text = { Text(text = stringResource(R.string.chats_folder_remove_confirm, target.title)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        removeTarget = null
-                        onFolderRemove(target)
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.chats_folder_remove),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { removeTarget = null }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+        AppSheet(onDismissRequest = { removeTarget = null }) {
+            SheetHeader(
+                title = stringResource(R.string.chats_folder_remove),
+                subtitle = target.title,
+                iconRes = R.drawable.ic_delete,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                text = stringResource(R.string.chats_folder_remove_confirm, target.title),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+            SheetActionItem(
+                label = stringResource(R.string.chats_folder_remove),
+                iconRes = R.drawable.ic_delete,
+                destructive = true,
+                onClick = {
+                    removeTarget = null
+                    onFolderRemove(target)
+                },
+            )
+            SheetActionItem(
+                label = stringResource(R.string.action_cancel),
+                iconRes = R.drawable.ic_close,
+                onClick = { removeTarget = null },
+            )
+        }
     }
 }
 

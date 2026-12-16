@@ -803,6 +803,7 @@ fun ChatScreen(
         }
     }
     var menuMessageId by remember(chat.id) { mutableStateOf<Long?>(null) }
+    var translationMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     val chatBlurred = blurMenuBackground && menuMessageId != null
     val darkBackground = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val menuScrim = Color.Black.copy(alpha = if (darkBackground) 0.28f else 0.16f)
@@ -1617,6 +1618,7 @@ fun ChatScreen(
                                 onQuote = { quotingMessage = it },
                                 onReplyInAnotherChat = { requestReplyInAnotherChat(it) },
                                 onCopy = { copyMessages(listOf(it)) },
+                                onTranslate = { translationMessage = it },
                                 onCopyLink = { copyMessageLink(it) },
                                 onShowInfo = { messageInfo = it },
                                 onOpenComments = { target -> openComments(target) },
@@ -2111,6 +2113,14 @@ fun ChatScreen(
                 reactionPickerMessage = null
                 reactionsLoading = false
             },
+        )
+    }
+
+    translationMessage?.let { message ->
+        TranslationDialog(
+            message = message,
+            service = service,
+            onDismiss = { translationMessage = null },
         )
     }
 
@@ -3346,6 +3356,7 @@ private fun MessageBubble(
     onQuote: (ChatMessage) -> Unit,
     onReplyInAnotherChat: (ChatMessage) -> Unit,
     onCopy: (ChatMessage) -> Unit,
+    onTranslate: (ChatMessage) -> Unit,
     onCopyLink: (ChatMessage) -> Unit,
     onShowInfo: (ChatMessage) -> Unit,
     onOpenComments: (ChatMessage) -> Unit,
@@ -4156,6 +4167,26 @@ private fun MessageBubble(
                         onCopy(message)
                     },
                 )
+                if (message.text.isNotBlank() && message.sendState == MessageSendState.Sent) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_translate),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_translate),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onTranslate(message)
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -4394,6 +4425,77 @@ private fun MessageBubble(
         }
     }
     }
+}
+
+@Composable
+private fun TranslationDialog(
+    message: ChatMessage,
+    service: TdlibService,
+    onDismiss: () -> Unit,
+) {
+    var translated by remember(message.id) { mutableStateOf<String?>(null) }
+    var loading by remember(message.id) { mutableStateOf(true) }
+    var error by remember(message.id) { mutableStateOf<String?>(null) }
+    var attempt by remember(message.id) { mutableIntStateOf(0) }
+
+    LaunchedEffect(message.id, attempt) {
+        loading = true
+        error = null
+        service.translateMessage(
+            message = message,
+            onResult = { text ->
+                translated = text
+                loading = false
+            },
+            onError = { messageText ->
+                error = messageText
+                loading = false
+            },
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.chat_translation_title)) },
+        text = {
+            when {
+                loading -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DelayedLoadingIndicator(modifier = Modifier.size(22.dp))
+                    Text(
+                        text = stringResource(R.string.chat_translation_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                error != null -> Text(
+                    text = error ?: stringResource(R.string.chat_translation_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                else -> Text(
+                    text = translated.orEmpty(),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        },
+        dismissButton = if (error != null) {
+            {
+                TextButton(onClick = { attempt += 1 }) {
+                    Text(text = stringResource(R.string.action_retry))
+                }
+            }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable

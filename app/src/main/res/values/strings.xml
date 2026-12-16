@@ -222,6 +222,9 @@
     <string name="chat_action_reply_another_chat">Reply in another chat</string>
     <string name="chat_action_quote">Quote</string>
     <string name="chat_action_copy">Copy</string>
+    <string name="chat_action_translate">Translate</string>
+    <string name="chat_translation_title">Translation</string>
+    <string name="chat_translation_failed">Couldn\'t translate this message.</string>
     <string name="chat_action_cut">Cut</string>
     <string name="chat_action_paste">Paste</string>
     <string name="chat_action_select_all">Select all</string>
@@ -886,4 +889,5 @@
     <string name="proxy_save">Save</string>
     <string name="proxy_status_enabled">Enabled</string>
     <string name="proxy_status_disabled">Disabled</string>
+    <string name="chat_translation_loading">Translating…</string>
 </resources>

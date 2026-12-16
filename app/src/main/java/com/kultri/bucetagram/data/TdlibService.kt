@@ -2659,6 +2659,38 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun translateMessage(
+        message: ChatMessage,
+        onResult: (String) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val text = message.text.trim()
+        if (text.isEmpty()) {
+            onError(appContext.getString(R.string.chat_translation_failed))
+            return
+        }
+        val targetLanguage = Locale.getDefault().language
+            .takeIf { it.isNotBlank() }
+            ?: "en"
+        send(
+            TdApi.TranslateText(
+                TdApi.FormattedText(text, emptyArray()),
+                targetLanguage,
+                "",
+            ),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { translated ->
+            val result = translated.text.trim()
+            mainHandler.post {
+                if (result.isEmpty()) {
+                    onError(appContext.getString(R.string.chat_translation_failed))
+                } else {
+                    onResult(result)
+                }
+            }
+        }
+    }
+
     fun retryMessage(message: ChatMessage) {
         val current = _messages.value[message.chatId]
             ?.firstOrNull { it.id == message.id }

@@ -61,6 +61,7 @@ import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.TwoStepState
 import com.kultri.bucetagram.model.UserProfile
+import com.kultri.bucetagram.model.mergeRefreshedHistory
 import com.kultri.bucetagram.model.messageUploadState
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
@@ -176,6 +177,7 @@ class TdlibService private constructor(context: Context) {
     private val lastTypingSentAt = mutableMapOf<Long, Long>()
     private val chatActionJobs = mutableMapOf<Long, Job>()
     private val loadedMessageChats = mutableSetOf<Long>()
+    private val refreshingHistoryChats = mutableSetOf<Long>()
     private val filePaths = mutableMapOf<Int, String>()
     private val downloadingFiles = mutableSetOf<Int>()
     private val uploadFileIds = mutableSetOf<Int>()
@@ -477,30 +479,35 @@ class TdlibService private constructor(context: Context) {
         scope.launch {
             requestChatDetails(chatId)
             markChatRead(chatId)
-            if (!loadedMessageChats.add(chatId)) {
+            val firstLoad = loadedMessageChats.add(chatId)
+            if (!refreshingHistoryChats.add(chatId)) {
                 return@launch
             }
             updateHistoryState(chatId) { it.copy(isLoading = true) }
             send(
                 TdApi.GetChatHistory(chatId, 0, 0, MESSAGE_PAGE_SIZE, false),
                 onError = {
-                    loadedMessageChats.remove(chatId)
+                    refreshingHistoryChats.remove(chatId)
+                    if (firstLoad) {
+                        loadedMessageChats.remove(chatId)
+                    }
                     updateHistoryState(chatId) { it.copy(isLoading = false) }
                 },
             ) { result ->
+                refreshingHistoryChats.remove(chatId)
                 val loaded = result.messages.map(::toChatMessage).reversed()
                 _messages.update { allMessages ->
                     val existing = allMessages[chatId].orEmpty()
-                    allMessages + (
-                        chatId to (existing + loaded)
-                            .distinctBy { it.id }
-                            .sortedBy { it.id }
-                    )
+                    allMessages + (chatId to mergeRefreshedHistory(existing, loaded))
                 }
                 updateHistoryState(chatId) {
                     it.copy(
                         isLoading = false,
-                        hasMore = result.messages.isNotEmpty(),
+                        hasMore = when {
+                            firstLoad -> loaded.isNotEmpty()
+                            loaded.isEmpty() -> false
+                            else -> it.hasMore
+                        },
                     )
                 }
                 loaded.mapNotNull { it.senderId }.distinct().forEach(::requestUserName)
@@ -848,6 +855,7 @@ class TdlibService private constructor(context: Context) {
         chatCache.remove(chatId)
         chatTitles.remove(chatId)
         loadedMessageChats.remove(chatId)
+        refreshingHistoryChats.remove(chatId)
         loadedChatDetails.remove(chatId)
         if (pendingJoinRequests.remove(chatId) != null) {
             persistPendingJoinRequests()
@@ -5472,6 +5480,7 @@ class TdlibService private constructor(context: Context) {
         basicGroupChatIds.clear()
         chatLinkedChatIds.clear()
         loadedMessageChats.clear()
+        refreshingHistoryChats.clear()
         currentUserId = 0L
         filePaths.clear()
         downloadingFiles.clear()

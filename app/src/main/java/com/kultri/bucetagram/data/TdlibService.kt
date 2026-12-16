@@ -47,6 +47,7 @@ import com.kultri.bucetagram.model.InviteLinkPreview
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
+import com.kultri.bucetagram.model.MessageUpload
 import com.kultri.bucetagram.model.PrivacyAudience
 import com.kultri.bucetagram.model.ProxyDraft
 import com.kultri.bucetagram.model.ProxyEntry
@@ -60,6 +61,7 @@ import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.TwoStepState
 import com.kultri.bucetagram.model.UserProfile
+import com.kultri.bucetagram.model.messageUploadState
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.notifications.NotificationSyncService
@@ -176,6 +178,7 @@ class TdlibService private constructor(context: Context) {
     private val loadedMessageChats = mutableSetOf<Long>()
     private val filePaths = mutableMapOf<Int, String>()
     private val downloadingFiles = mutableSetOf<Int>()
+    private val uploadFileIds = mutableSetOf<Int>()
     private val exportingChatIds = mutableSetOf<Long>()
     private val downloadCallbacks = mutableMapOf<Int, MutableList<(String?) -> Unit>>()
     private var stickerPacksCache: List<StickerPackItem>? = null
@@ -3810,6 +3813,7 @@ class TdlibService private constructor(context: Context) {
             }
             is TdApi.UpdateFile -> {
                 val file = update.file
+                updateUploadProgress(file)
                 val path = file.local?.takeIf { it.isDownloadingCompleted }?.path
                 if (!path.isNullOrBlank()) {
                     downloadingFiles.remove(file.id)
@@ -5043,6 +5047,7 @@ class TdlibService private constructor(context: Context) {
         val linkPreview = (message.content as? TdApi.MessageText)
             ?.linkPreview
             ?.let(::toChatLinkPreview)
+        val media = mediaFor(message.content)
         return ChatMessage(
             id = message.id,
             chatId = message.chatId,
@@ -5071,7 +5076,7 @@ class TdlibService private constructor(context: Context) {
                 ?.mapNotNull(::toChatTextEntity)
                 .orEmpty(),
             canBeQuoted = formattedText?.text?.isNotBlank() == true,
-            media = mediaFor(message.content),
+            media = media,
             albumId = message.mediaAlbumId,
             poll = pollFor(message.content),
             linkPreview = linkPreview,
@@ -5096,6 +5101,7 @@ class TdlibService private constructor(context: Context) {
             canRetry = (message.sendingState as? TdApi.MessageSendingStateFailed)
                 ?.canRetry
                 ?: true,
+            upload = uploadForMessage(message),
         )
     }
 
@@ -5465,6 +5471,7 @@ class TdlibService private constructor(context: Context) {
         currentUserId = 0L
         filePaths.clear()
         downloadingFiles.clear()
+        uploadFileIds.clear()
         clearPickerCaches()
         userPhotoIds.clear()
         userPhotoPaths.clear()
@@ -6485,6 +6492,62 @@ class TdlibService private constructor(context: Context) {
             canSeeResults = poll.canSeeResults,
             canVote = poll.voteRestrictionReason == null,
         )
+    }
+
+    private fun uploadFileFor(content: TdApi.MessageContent?): TdApi.File? {
+        return when (content) {
+            is TdApi.MessageVideo -> content.video.video
+            is TdApi.MessageVideoNote -> content.videoNote.video
+            else -> null
+        }
+    }
+
+    private fun uploadForMessage(message: TdApi.Message): MessageUpload? {
+        if (!message.isOutgoing || message.sendingState !is TdApi.MessageSendingStatePending) {
+            return null
+        }
+        val file = uploadFileFor(message.content) ?: return null
+        if (file.remote?.isUploadingCompleted == true) {
+            return null
+        }
+        uploadFileIds += file.id
+        return uploadState(file)
+    }
+
+    private fun uploadState(file: TdApi.File): MessageUpload {
+        val remote = file.remote
+        return messageUploadState(
+            uploadedSize = remote?.uploadedSize ?: 0L,
+            size = file.size,
+            expectedSize = file.expectedSize,
+            isActive = remote?.isUploadingActive == true,
+            isCompleted = remote?.isUploadingCompleted == true,
+        )
+    }
+
+    private fun updateUploadProgress(file: TdApi.File) {
+        if (file.id !in uploadFileIds) {
+            return
+        }
+        val upload = uploadState(file)
+        _messages.update { allMessages ->
+            var changed = false
+            val updated = allMessages.mapValues { (_, messages) ->
+                messages.map { message ->
+                    if (message.upload != null && message.media?.fileId == file.id) {
+                        if (message.upload == upload) {
+                            message
+                        } else {
+                            changed = true
+                            message.copy(upload = upload)
+                        }
+                    } else {
+                        message
+                    }
+                }
+            }
+            if (changed) updated else allMessages
+        }
     }
 
     private fun mediaFor(content: TdApi.MessageContent?): ChatMedia? {

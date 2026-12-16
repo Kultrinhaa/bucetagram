@@ -97,6 +97,7 @@ data class ChatMessage(
     val forumTopicId: Int = 0,
     val sendState: MessageSendState = MessageSendState.Sent,
     val canRetry: Boolean = true,
+    val upload: MessageUpload? = null,
 ) {
     val hasComments: Boolean
         get() = commentCount > 0 || (isChannelPost && commentsAvailable)

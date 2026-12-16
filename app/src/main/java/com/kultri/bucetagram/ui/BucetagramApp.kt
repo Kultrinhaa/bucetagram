@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
@@ -37,6 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.PermanentDrawerSheet
+import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
@@ -49,6 +52,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -181,6 +186,13 @@ fun BucetagramApp(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val windowInfo = LocalWindowInfo.current
+    val expandedLayout by remember(windowInfo) {
+        derivedStateOf { windowInfo.containerDpSize.width >= 840.dp }
+    }
+    LaunchedEffect(expandedLayout) {
+        if (expandedLayout) drawerState.close()
+    }
     val folderShareTitle = stringResource(R.string.chats_folder_share_title)
     val typingStates by service.typingStates.collectAsState()
     var sectionName by rememberSaveable { mutableStateOf(AppSection.Chats.name) }
@@ -199,6 +211,35 @@ fun BucetagramApp(
         settingsFolderId = folder.id
         settingsFolderAddChats = addChats
         sectionName = AppSection.Settings.name
+    }
+
+    val onDrawerItemClick: (AppSection) -> Unit = { item ->
+        if (item == AppSection.SavedMessages) {
+            val saved = chats.firstOrNull { it.isSavedMessages }
+                ?: archivedChats.firstOrNull { it.isSavedMessages }
+            if (saved != null) {
+                sectionName = AppSection.Chats.name
+                openedChat = saved
+                openChatId = saved.id
+            } else {
+                service.findSavedMessages { resolved ->
+                    if (resolved != null) {
+                        sectionName = AppSection.Chats.name
+                        openedChat = resolved
+                        openChatId = resolved.id
+                    } else {
+                        Toast.makeText(
+                            context,
+                            R.string.saved_messages_unavailable,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        } else {
+            sectionName = item.name
+        }
+        scope.launch { drawerState.close() }
     }
 
     LaunchedEffect(visibleFolders) {
@@ -306,16 +347,14 @@ fun BucetagramApp(
         )
     }
 
-    BackHandler(enabled = openChatId == null && drawerState.isOpen) {
+    BackHandler(enabled = openChatId == null && !expandedLayout && drawerState.isOpen) {
         scope.launch { drawerState.close() }
     }
-    BackHandler(enabled = openChatId == null && !drawerState.isOpen) {
+    BackHandler(enabled = openChatId == null && (expandedLayout || !drawerState.isOpen)) {
         when {
             section != AppSection.Chats -> sectionName = AppSection.Chats.name
             exitArmed -> (context as? Activity)?.finish()
-            else -> {
-                scope.launch { drawerState.open() }
-            }
+            else -> showExitHint()
         }
     }
 
@@ -437,68 +476,7 @@ fun BucetagramApp(
                 },
             )
         } else {
-            ModalNavigationDrawer(
-                drawerState = drawerState,
-                gesturesEnabled = true,
-                drawerContent = {
-                    ModalDrawerSheet(
-                        drawerShape = RoundedCornerShape(topEnd = 38.dp, bottomEnd = 38.dp),
-                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        DrawerHeader(
-                            profile = currentUser,
-                            hideName = hideNameInDrawer,
-                        )
-                        HorizontalDivider()
-                        Spacer(modifier = Modifier.height(10.dp))
-                        AppSection.entries.forEach { item ->
-                            NavigationDrawerItem(
-                                label = { Text(text = stringResource(item.titleRes)) },
-                                selected = section == item,
-                                onClick = {
-                                    if (item == AppSection.SavedMessages) {
-                                        val saved = chats.firstOrNull { it.isSavedMessages }
-                                            ?: archivedChats.firstOrNull { it.isSavedMessages }
-                                        if (saved != null) {
-                                            sectionName = AppSection.Chats.name
-                                            openedChat = saved
-                                            openChatId = saved.id
-                                        } else {
-                                            service.findSavedMessages { resolved ->
-                                                if (resolved != null) {
-                                                    sectionName = AppSection.Chats.name
-                                                    openedChat = resolved
-                                                    openChatId = resolved.id
-                                                } else {
-                                                    Toast.makeText(
-                                                        context,
-                                                        R.string.saved_messages_unavailable,
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        sectionName = item.name
-                                    }
-                                    scope.launch { drawerState.close() }
-                                },
-                                icon = { Icon(painter = painterResource(item.iconRes), contentDescription = null) },
-                                shape = MaterialTheme.shapes.large,
-                                colors = NavigationDrawerItemDefaults.colors(
-                                    selectedContainerColor =
-                                        MaterialTheme.colorScheme.secondaryContainer,
-                                    selectedIconColor =
-                                        MaterialTheme.colorScheme.onSecondaryContainer,
-                                    selectedTextColor =
-                                        MaterialTheme.colorScheme.onSecondaryContainer,
-                                ),
-                                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                            )
-                        }
-                    }
-                },
-            ) {
+            val mainContent: @Composable () -> Unit = {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.surface,
                     topBar = {
@@ -509,7 +487,11 @@ fun BucetagramApp(
                                 connectionStatus = connectionStatus,
                                 headerTitleMode = headerTitleMode,
                                 customHeaderText = customHeaderText,
-                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onOpenDrawer = if (expandedLayout) {
+                                    null
+                                } else {
+                                    { scope.launch { drawerState.open() } }
+                                },
                                 windowInsets = TopAppBarDefaults.windowInsets,
                             )
                         }
@@ -522,7 +504,11 @@ fun BucetagramApp(
                                 connectionStatus = connectionStatus,
                                 headerTitleMode = headerTitleMode,
                                 customHeaderText = customHeaderText,
-                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onOpenDrawer = if (expandedLayout) {
+                                    null
+                                } else {
+                                    { scope.launch { drawerState.open() } }
+                                },
                                 windowInsets = WindowInsets.navigationBars,
                             )
                         }
@@ -545,233 +531,274 @@ fun BucetagramApp(
                         }
                     },
                 ) { innerPadding ->
-                    AnimatedContent(
-                        targetState = section,
+                    Box(
                         modifier = Modifier
                             .padding(innerPadding)
                             .fillMaxSize(),
-                        transitionSpec = {
-                            val forward = targetState.ordinal > initialState.ordinal
-                            val slideSpec = spring<IntOffset>(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow,
-                            )
-                            val fadeSpec = tween<Float>(durationMillis = 140)
-                            if (forward) {
-                                (slideInHorizontally(animationSpec = slideSpec) { it / 4 } +
-                                    fadeIn(animationSpec = fadeSpec)) togetherWith
-                                    (slideOutHorizontally(animationSpec = slideSpec) { -it / 4 } +
-                                        fadeOut(animationSpec = fadeSpec))
-                            } else {
-                                (slideInHorizontally(animationSpec = slideSpec) { -it / 4 } +
-                                    fadeIn(animationSpec = fadeSpec)) togetherWith
-                                    (slideOutHorizontally(animationSpec = slideSpec) { it / 4 } +
-                                        fadeOut(animationSpec = fadeSpec))
-                            }
-                        },
-                        label = "sectionTransition",
-                    ) { currentSection ->
-                        when (currentSection) {
-                            AppSection.Chats, AppSection.SavedMessages -> ChatsScreen(
-                                chats = visibleChats,
-                                modifier = Modifier.fillMaxSize(),
-                                folders = visibleFolders,
-                                mainChatListPosition = mainChatListPosition,
-                                selectedFolderId = selectedFolderId,
-                                typingStates = typingStates,
-                                onFolderSelected = { selectedFolderId = it },
-                                onFolderMarkRead = { folder ->
-                                    service.markFolderAsRead(folder.id)
-                                },
-                                onFolderEdit = { folder ->
-                                    openFolderInSettings(folder, addChats = false)
-                                },
-                                onFolderAddChats = { folder ->
-                                    openFolderInSettings(folder, addChats = true)
-                                },
-                                onFolderShare = { folder ->
-                                    service.shareChatFolder(
-                                        folderId = folder.id,
-                                        onError = { message ->
-                                            Toast.makeText(
-                                                context,
-                                                message,
-                                                Toast.LENGTH_LONG,
-                                            ).show()
-                                        },
-                                    ) { link ->
-                                        val send = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, link)
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        AnimatedContent(
+                            targetState = section,
+                            modifier = Modifier
+                                .widthIn(max = 840.dp)
+                                .fillMaxSize(),
+                            transitionSpec = {
+                                val forward = targetState.ordinal > initialState.ordinal
+                                val slideSpec = spring<IntOffset>(
+                                    dampingRatio = 0.78f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                )
+                                val fadeSpec = tween<Float>(durationMillis = 140)
+                                if (forward) {
+                                    (slideInHorizontally(animationSpec = slideSpec) { it / 4 } +
+                                        fadeIn(animationSpec = fadeSpec)) togetherWith
+                                        (slideOutHorizontally(animationSpec = slideSpec) { -it / 4 } +
+                                            fadeOut(animationSpec = fadeSpec))
+                                } else {
+                                    (slideInHorizontally(animationSpec = slideSpec) { -it / 4 } +
+                                        fadeIn(animationSpec = fadeSpec)) togetherWith
+                                        (slideOutHorizontally(animationSpec = slideSpec) { it / 4 } +
+                                            fadeOut(animationSpec = fadeSpec))
+                                }
+                            },
+                            label = "sectionTransition",
+                        ) { currentSection ->
+                            when (currentSection) {
+                                AppSection.Chats, AppSection.SavedMessages -> ChatsScreen(
+                                    chats = visibleChats,
+                                    modifier = Modifier.fillMaxSize(),
+                                    folders = visibleFolders,
+                                    mainChatListPosition = mainChatListPosition,
+                                    selectedFolderId = selectedFolderId,
+                                    typingStates = typingStates,
+                                    onFolderSelected = { selectedFolderId = it },
+                                    onFolderMarkRead = { folder ->
+                                        service.markFolderAsRead(folder.id)
+                                    },
+                                    onFolderEdit = { folder ->
+                                        openFolderInSettings(folder, addChats = false)
+                                    },
+                                    onFolderAddChats = { folder ->
+                                        openFolderInSettings(folder, addChats = true)
+                                    },
+                                    onFolderShare = { folder ->
+                                        service.shareChatFolder(
+                                            folderId = folder.id,
+                                            onError = { message ->
+                                                Toast.makeText(
+                                                    context,
+                                                    message,
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                            },
+                                        ) { link ->
+                                            val send = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, link)
+                                            }
+                                            context.startActivity(
+                                                Intent.createChooser(send, folderShareTitle),
+                                            )
                                         }
-                                        context.startActivity(
-                                            Intent.createChooser(send, folderShareTitle),
-                                        )
-                                    }
-                                },
-                                onFolderHide = { folder ->
-                                    onHiddenFolderIdsChange(hiddenFolderIds + folder.id)
-                                    if (selectedFolderId == folder.id) {
-                                        selectedFolderId = null
-                                    }
-                                },
-                                onFolderRemove = { folder ->
-                                    if (folder.id in hiddenFolderIds) {
-                                        onHiddenFolderIdsChange(hiddenFolderIds - folder.id)
-                                    }
-                                    service.deleteChatFolder(folder.id)
-                                },
-                                onChatClick = { chat ->
-                                    openedChat = null
-                                    openChatId = chat.id
-                                },
-                                onChatPinToggle = { chat, pinned ->
-                                    service.setChatPinned(chat, pinned, selectedFolderId)
-                                },
-                                onChatMarkRead = service::markChatRead,
-                                onChatMarkUnread = service::markChatUnread,
-                                onChatArchiveToggle = service::setChatArchived,
-                                onChatMute = { chat, seconds ->
-                                    service.setChatMuted(chat.id, seconds) { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onChatPreviewChange = { chat, showPreview ->
-                                    service.setChatNotificationPreview(
-                                        chat.id,
-                                        showPreview,
-                                    ) { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onChatLeave = service::leaveChat,
-                                onChatDelete = service::deleteChat,
-                            )
-                            AppSection.Search -> GlobalSearchScreen(
-                                service = service,
-                                onOpenChat = { chat ->
-                                    openedChat = chat
-                                    openChatId = chat.id
-                                },
-                                onOpenContact = { userId ->
-                                    service.openPrivateChat(userId) { chat ->
+                                    },
+                                    onFolderHide = { folder ->
+                                        onHiddenFolderIdsChange(hiddenFolderIds + folder.id)
+                                        if (selectedFolderId == folder.id) {
+                                            selectedFolderId = null
+                                        }
+                                    },
+                                    onFolderRemove = { folder ->
+                                        if (folder.id in hiddenFolderIds) {
+                                            onHiddenFolderIdsChange(hiddenFolderIds - folder.id)
+                                        }
+                                        service.deleteChatFolder(folder.id)
+                                    },
+                                    onChatClick = { chat ->
+                                        openedChat = null
+                                        openChatId = chat.id
+                                    },
+                                    onChatPinToggle = { chat, pinned ->
+                                        service.setChatPinned(chat, pinned, selectedFolderId)
+                                    },
+                                    onChatMarkRead = service::markChatRead,
+                                    onChatMarkUnread = service::markChatUnread,
+                                    onChatArchiveToggle = service::setChatArchived,
+                                    onChatMute = { chat, seconds ->
+                                        service.setChatMuted(chat.id, seconds) { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onChatPreviewChange = { chat, showPreview ->
+                                        service.setChatNotificationPreview(
+                                            chat.id,
+                                            showPreview,
+                                        ) { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onChatLeave = service::leaveChat,
+                                    onChatDelete = service::deleteChat,
+                                )
+                                AppSection.Search -> GlobalSearchScreen(
+                                    service = service,
+                                    onOpenChat = { chat ->
                                         openedChat = chat
                                         openChatId = chat.id
-                                    }
-                                },
-                                onOpenSettings = {
-                                    sectionName = AppSection.Settings.name
-                                },
-                                hidePhoneNumbers = hidePhoneNumbers,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            AppSection.Archived -> ArchivedChatsScreen(
-                                chats = archivedChats,
-                                loading = archivedLoading,
-                                onLoad = service::loadArchivedChats,
-                                modifier = Modifier.fillMaxSize(),
-                                typingStates = typingStates,
-                                onChatClick = { chat ->
-                                    openedChat = null
-                                    openChatId = chat.id
-                                },
-                                onChatPinToggle = { chat, pinned ->
-                                    service.setChatPinned(chat, pinned)
-                                },
-                                onChatMarkRead = service::markChatRead,
-                                onChatMarkUnread = service::markChatUnread,
-                                onChatArchiveToggle = service::setChatArchived,
-                                onChatMute = { chat, seconds ->
-                                    service.setChatMuted(chat.id, seconds) { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onChatPreviewChange = { chat, showPreview ->
-                                    service.setChatNotificationPreview(
-                                        chat.id,
-                                        showPreview,
-                                    ) { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onChatLeave = service::leaveChat,
-                                onChatDelete = service::deleteChat,
-                            )
-                            AppSection.Contacts -> ContactsScreen(
-                                service = service,
-                                hidePhoneNumbers = hidePhoneNumbers,
-                                onOpenContact = { userId ->
-                                    service.openPrivateChat(
-                                        userId = userId,
-                                        onResult = { chat ->
+                                    },
+                                    onOpenContact = { userId ->
+                                        service.openPrivateChat(userId) { chat ->
                                             openedChat = chat
                                             openChatId = chat.id
-                                        },
-                                        onError = {
-                                            Toast.makeText(
-                                                context,
-                                                R.string.contacts_open_failed,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        },
-                                    )
-                                },
-                                onOpenSearch = {
-                                    sectionName = AppSection.Search.name
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            AppSection.Settings -> SettingsScreen(
-                                service = service,
-                                currentUser = currentUser,
-                                themeMode = themeMode,
-                                onThemeModeChange = onThemeModeChange,
-                                headerTitleMode = headerTitleMode,
-                                customHeaderText = customHeaderText,
-                                onHeaderTitleModeChange = onHeaderTitleModeChange,
-                                onCustomHeaderTextChange = onCustomHeaderTextChange,
-                                headerPosition = headerPosition,
-                                onHeaderPositionChange = onHeaderPositionChange,
-                                blurMenuBackground = blurMenuBackground,
-                                onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
-                                replyTextSize = replyTextSize,
-                                onReplyTextSizeChange = onReplyTextSizeChange,
-                                messageTextSize = messageTextSize,
-                                onMessageTextSizeChange = onMessageTextSizeChange,
-                                chatDensity = chatDensity,
-                                onChatDensityChange = onChatDensityChange,
-                                bubbleStyle = bubbleStyle,
-                                onBubbleStyleChange = onBubbleStyleChange,
-                                accentPalette = accentPalette,
-                                onAccentPaletteChange = onAccentPaletteChange,
-                                hidePhoneNumbers = hidePhoneNumbers,
-                                onHidePhoneNumbersChange = onHidePhoneNumbersChange,
-                                hideNameInDrawer = hideNameInDrawer,
-                                onHideNameInDrawerChange = onHideNameInDrawerChange,
-                                deleteForEveryoneByDefault = deleteForEveryoneByDefault,
-                                onDeleteForEveryoneByDefaultChange =
-                                    onDeleteForEveryoneByDefaultChange,
-                                rememberChatScrollPosition = rememberChatScrollPosition,
-                                onRememberChatScrollPositionChange =
-                                    onRememberChatScrollPositionChange,
-                                hiddenFolderIds = hiddenFolderIds,
-                                onHiddenFolderIdsChange = onHiddenFolderIdsChange,
-                                initialFolderId = settingsFolderId,
-                                initialFolderAddChats = settingsFolderAddChats,
-                                onInitialFolderHandled = {
-                                    settingsFolderId = null
-                                    settingsFolderAddChats = false
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                                onLogout = onLogout,
-                            )
-                            AppSection.Help -> HelpScreen(
-                                service = service,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                                        }
+                                    },
+                                    onOpenSettings = {
+                                        sectionName = AppSection.Settings.name
+                                    },
+                                    hidePhoneNumbers = hidePhoneNumbers,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                AppSection.Archived -> ArchivedChatsScreen(
+                                    chats = archivedChats,
+                                    loading = archivedLoading,
+                                    onLoad = service::loadArchivedChats,
+                                    modifier = Modifier.fillMaxSize(),
+                                    typingStates = typingStates,
+                                    onChatClick = { chat ->
+                                        openedChat = null
+                                        openChatId = chat.id
+                                    },
+                                    onChatPinToggle = { chat, pinned ->
+                                        service.setChatPinned(chat, pinned)
+                                    },
+                                    onChatMarkRead = service::markChatRead,
+                                    onChatMarkUnread = service::markChatUnread,
+                                    onChatArchiveToggle = service::setChatArchived,
+                                    onChatMute = { chat, seconds ->
+                                        service.setChatMuted(chat.id, seconds) { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onChatPreviewChange = { chat, showPreview ->
+                                        service.setChatNotificationPreview(
+                                            chat.id,
+                                            showPreview,
+                                        ) { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onChatLeave = service::leaveChat,
+                                    onChatDelete = service::deleteChat,
+                                )
+                                AppSection.Contacts -> ContactsScreen(
+                                    service = service,
+                                    hidePhoneNumbers = hidePhoneNumbers,
+                                    onOpenContact = { userId ->
+                                        service.openPrivateChat(
+                                            userId = userId,
+                                            onResult = { chat ->
+                                                openedChat = chat
+                                                openChatId = chat.id
+                                            },
+                                            onError = {
+                                                Toast.makeText(
+                                                    context,
+                                                    R.string.contacts_open_failed,
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                        )
+                                    },
+                                    onOpenSearch = {
+                                        sectionName = AppSection.Search.name
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                AppSection.Settings -> SettingsScreen(
+                                    service = service,
+                                    currentUser = currentUser,
+                                    themeMode = themeMode,
+                                    onThemeModeChange = onThemeModeChange,
+                                    headerTitleMode = headerTitleMode,
+                                    customHeaderText = customHeaderText,
+                                    onHeaderTitleModeChange = onHeaderTitleModeChange,
+                                    onCustomHeaderTextChange = onCustomHeaderTextChange,
+                                    headerPosition = headerPosition,
+                                    onHeaderPositionChange = onHeaderPositionChange,
+                                    blurMenuBackground = blurMenuBackground,
+                                    onBlurMenuBackgroundChange = onBlurMenuBackgroundChange,
+                                    replyTextSize = replyTextSize,
+                                    onReplyTextSizeChange = onReplyTextSizeChange,
+                                    messageTextSize = messageTextSize,
+                                    onMessageTextSizeChange = onMessageTextSizeChange,
+                                    chatDensity = chatDensity,
+                                    onChatDensityChange = onChatDensityChange,
+                                    bubbleStyle = bubbleStyle,
+                                    onBubbleStyleChange = onBubbleStyleChange,
+                                    accentPalette = accentPalette,
+                                    onAccentPaletteChange = onAccentPaletteChange,
+                                    hidePhoneNumbers = hidePhoneNumbers,
+                                    onHidePhoneNumbersChange = onHidePhoneNumbersChange,
+                                    hideNameInDrawer = hideNameInDrawer,
+                                    onHideNameInDrawerChange = onHideNameInDrawerChange,
+                                    deleteForEveryoneByDefault = deleteForEveryoneByDefault,
+                                    onDeleteForEveryoneByDefaultChange =
+                                        onDeleteForEveryoneByDefaultChange,
+                                    rememberChatScrollPosition = rememberChatScrollPosition,
+                                    onRememberChatScrollPositionChange =
+                                        onRememberChatScrollPositionChange,
+                                    hiddenFolderIds = hiddenFolderIds,
+                                    onHiddenFolderIdsChange = onHiddenFolderIdsChange,
+                                    initialFolderId = settingsFolderId,
+                                    initialFolderAddChats = settingsFolderAddChats,
+                                    onInitialFolderHandled = {
+                                        settingsFolderId = null
+                                        settingsFolderAddChats = false
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                    onLogout = onLogout,
+                                )
+                                AppSection.Help -> HelpScreen(
+                                    service = service,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 }
+            }
+            if (expandedLayout) {
+                PermanentNavigationDrawer(
+                    drawerContent = {
+                        PermanentDrawerSheet(
+                            drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            AppDrawerContent(
+                                profile = currentUser,
+                                hideName = hideNameInDrawer,
+                                section = section,
+                                onItemClick = onDrawerItemClick,
+                            )
+                        }
+                    },
+                ) { mainContent() }
+            } else {
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = true,
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            drawerShape = RoundedCornerShape(topEnd = 38.dp, bottomEnd = 38.dp),
+                            drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            AppDrawerContent(
+                                profile = currentUser,
+                                hideName = hideNameInDrawer,
+                                section = section,
+                                onItemClick = onDrawerItemClick,
+                            )
+                        }
+                    },
+                ) { mainContent() }
             }
         }
     }
@@ -903,7 +930,7 @@ private fun BucetagramTopBar(
     connectionStatus: ConnectionStatus,
     headerTitleMode: HeaderTitleMode,
     customHeaderText: String,
-    onOpenDrawer: () -> Unit,
+    onOpenDrawer: (() -> Unit)?,
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
 ) {
     val sectionTitle = stringResource(section.titleRes)
@@ -959,14 +986,53 @@ private fun BucetagramTopBar(
             }
         },
         navigationIcon = {
-            FilledTonalIconButton(onClick = onOpenDrawer) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_menu),
-                    contentDescription = stringResource(R.string.cd_menu),
-                )
+            if (onOpenDrawer != null) {
+                FilledTonalIconButton(onClick = onOpenDrawer) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_menu),
+                        contentDescription = stringResource(R.string.cd_menu),
+                    )
+                }
             }
         },
     )
+}
+
+@Composable
+private fun AppDrawerContent(
+    profile: UserProfile?,
+    hideName: Boolean,
+    section: AppSection,
+    onItemClick: (AppSection) -> Unit,
+) {
+    Column {
+        DrawerHeader(
+            profile = profile,
+            hideName = hideName,
+        )
+        HorizontalDivider()
+        Spacer(modifier = Modifier.height(10.dp))
+        AppSection.entries.forEach { item ->
+            NavigationDrawerItem(
+                label = { Text(text = stringResource(item.titleRes)) },
+                selected = section == item,
+                onClick = { onItemClick(item) },
+                icon = {
+                    Icon(
+                        painter = painterResource(item.iconRes),
+                        contentDescription = null,
+                    )
+                },
+                shape = MaterialTheme.shapes.large,
+                colors = NavigationDrawerItemDefaults.colors(
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+            )
+        }
+    }
 }
 
 @Composable

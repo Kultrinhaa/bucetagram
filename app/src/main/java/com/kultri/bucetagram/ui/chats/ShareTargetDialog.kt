@@ -5,27 +5,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,8 +32,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.SharePayload
@@ -45,7 +39,7 @@ import com.kultri.bucetagram.model.ChatSummary
 import java.io.File
 import com.kultri.bucetagram.ui.components.ExpressiveSearchField
 
-/** Full-screen chat picker used when the app receives shared content. */
+/** Chat picker sheet used when the app receives shared content. */
 @Composable
 fun ShareTargetDialog(
     destinations: List<ChatSummary>,
@@ -62,81 +56,52 @@ fun ShareTargetDialog(
             destinations.filter { it.title.contains(value, ignoreCase = true) }
         }
     }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.statusBars.union(WindowInsets.navigationBars),
-                    ),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.cd_close),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.share_target_title),
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                SharePreview(payload = payload, modifier = Modifier.padding(horizontal = 16.dp))
-                ExpressiveSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    placeholder = { Text(text = stringResource(R.string.share_target_search_hint)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_search),
-                            contentDescription = null,
-                        )
-                    },
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.share_target_title),
+            iconRes = R.drawable.ic_forward,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        SharePreview(payload = payload, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        ExpressiveSearchField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            placeholder = { Text(text = stringResource(R.string.share_target_search_hint)) },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = null,
                 )
-                if (filtered.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.share_target_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    ) {
-                        items(filtered, key = { it.id }) { destination ->
-                            ShareDestinationRow(
-                                chat = destination,
-                                onClick = { onSelect(destination) },
-                            )
-                            HorizontalDivider(modifier = Modifier.padding(start = 68.dp))
-                        }
-                    }
+            },
+        )
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.share_target_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp),
+            ) {
+                items(filtered, key = { it.id }) { destination ->
+                    ShareDestinationRow(
+                        chat = destination,
+                        onClick = { onSelect(destination) },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 68.dp))
                 }
             }
         }

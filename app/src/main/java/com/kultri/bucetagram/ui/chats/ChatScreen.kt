@@ -3361,147 +3361,117 @@ private fun ForwardPickerDialog(
             destinations.filter { it.title.contains(value, ignoreCase = true) }
         }
     }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.statusBars.union(WindowInsets.navigationBars),
-                    ),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.cd_close),
-                        )
-                    }
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (multiSelect) {
-                        TextButton(
-                            enabled = selectedIds.isNotEmpty(),
-                            onClick = {
-                                val chosen = destinations.filter { it.id in selectedIds }
-                                if (chosen.isNotEmpty()) {
-                                    onSelectMany(chosen)
-                                }
-                            },
-                        ) {
-                            Text(text = stringResource(R.string.action_send))
-                        }
-                    }
-                }
-                ExpressiveTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    singleLine = true,
-                    placeholder = {
-                        Text(text = stringResource(R.string.chat_forward_search_hint))
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_search),
-                            contentDescription = null,
-                        )
-                    },
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = title,
+            iconRes = R.drawable.ic_forward,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        ExpressiveTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            singleLine = true,
+            placeholder = {
+                Text(text = stringResource(R.string.chat_forward_search_hint))
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = null,
                 )
-                if (filtered.isEmpty()) {
-                    Box(
+            },
+        )
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_forward_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp),
+            ) {
+                items(filtered, key = { it.id }) { destination ->
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.chat_forward_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    ) {
-                        items(filtered, key = { it.id }) { destination ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (multiSelect) {
-                                            selectedIds = if (destination.id in selectedIds) {
-                                                selectedIds - destination.id
-                                            } else {
-                                                selectedIds + destination.id
-                                            }
-                                        } else {
-                                            onSelectMany(listOf(destination))
-                                        }
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ChatAvatar(chat = destination)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = destination.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val subtitle = when {
-                                        destination.isGroup && destination.memberCount > 0 ->
-                                            pluralStringResource(
-                                                R.plurals.chat_members_count,
-                                                destination.memberCount,
-                                                destination.memberCount,
-                                            )
-                                        destination.presenceText != null -> destination.presenceText
-                                        destination.isGroup -> stringResource(R.string.chat_group)
-                                        else -> ""
-                                    }
-                                    if (subtitle.isNotEmpty()) {
-                                        Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
+                            .clickable {
                                 if (multiSelect) {
-                                    Checkbox(
-                                        checked = destination.id in selectedIds,
-                                        onCheckedChange = null,
-                                    )
+                                    selectedIds = if (destination.id in selectedIds) {
+                                        selectedIds - destination.id
+                                    } else {
+                                        selectedIds + destination.id
+                                    }
+                                } else {
+                                    onSelectMany(listOf(destination))
                                 }
                             }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ChatAvatar(chat = destination)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = destination.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val subtitle = when {
+                                destination.isGroup && destination.memberCount > 0 ->
+                                    pluralStringResource(
+                                        R.plurals.chat_members_count,
+                                        destination.memberCount,
+                                        destination.memberCount,
+                                    )
+                                destination.presenceText != null -> destination.presenceText
+                                destination.isGroup -> stringResource(R.string.chat_group)
+                                else -> ""
+                            }
+                            if (subtitle.isNotEmpty()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (multiSelect) {
+                            Checkbox(
+                                checked = destination.id in selectedIds,
+                                onCheckedChange = null,
+                            )
                         }
                     }
                 }
             }
+        }
+        if (multiSelect) {
+            SheetActions(
+                confirmLabelRes = R.string.action_send,
+                confirmEnabled = selectedIds.isNotEmpty(),
+                onConfirm = {
+                    val chosen = destinations.filter { it.id in selectedIds }
+                    if (chosen.isNotEmpty()) {
+                        onSelectMany(chosen)
+                    }
+                },
+            )
         }
     }
 }

@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -1939,7 +1940,7 @@ private fun FolderPickerRow(
                 text = if (count == 0) {
                     stringResource(R.string.chats_folder_none)
                 } else {
-                    stringResource(R.string.chats_folder_selected_count, count)
+                    pluralStringResource(R.plurals.chats_folder_selected_count, count, count)
                 },
             )
         },

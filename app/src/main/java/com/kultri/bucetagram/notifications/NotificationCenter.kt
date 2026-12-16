@@ -94,9 +94,6 @@ object NotificationCenter {
     )
 
     fun ensureChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return
-        }
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
         manager.createNotificationChannelGroup(
@@ -269,15 +266,12 @@ object NotificationCenter {
         }
         val total = summaryEntries.values.sumOf { it.count }
         val chatCount = summaryEntries.size
-        val summaryTitle = if (total == 1) {
-            context.getString(R.string.notifications_summary_title_single)
-        } else {
-            context.getString(
-                R.string.notifications_summary_title,
-                total,
-                chatCount,
-            )
-        }
+        val summaryTitle = context.resources.getQuantityString(
+            R.plurals.notifications_summary_title,
+            total,
+            total,
+            chatCount,
+        )
         val summaryText = context.getString(R.string.notifications_summary_text)
         val style = NotificationCompat.InboxStyle()
             .setBigContentTitle(summaryTitle)

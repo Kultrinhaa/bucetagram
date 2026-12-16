@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -535,7 +536,11 @@ private fun FolderActionSheet(
                 )
                 Text(
                     text = if (folder.unreadCount > 0) {
-                        stringResource(R.string.chats_folder_unread_count, folder.unreadCount)
+                        pluralStringResource(
+                            R.plurals.chats_folder_unread_count,
+                            folder.unreadCount,
+                            folder.unreadCount,
+                        )
                     } else {
                         stringResource(R.string.chats_folder_no_unread)
                     },
@@ -650,7 +655,7 @@ private fun ChatSelectionBar(
                 )
             }
             Text(
-                text = stringResource(R.string.chat_list_selected_count, count),
+                text = pluralStringResource(R.plurals.chat_list_selected_count, count, count),
                 style = MaterialTheme.typography.labelLargeEmphasized,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f),

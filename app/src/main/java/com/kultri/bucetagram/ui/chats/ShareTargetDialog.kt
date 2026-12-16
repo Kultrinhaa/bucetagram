@@ -237,7 +237,11 @@ private fun ShareDestinationRow(chat: ChatSummary, onClick: () -> Unit) {
             )
             val subtitle = when {
                 chat.isGroup && chat.memberCount > 0 ->
-                    stringResource(R.string.chat_members_count, chat.memberCount)
+                    pluralStringResource(
+                        R.plurals.chat_members_count,
+                        chat.memberCount,
+                        chat.memberCount,
+                    )
                 chat.presenceText != null -> chat.presenceText
                 chat.isGroup -> stringResource(R.string.chat_group)
                 else -> ""

@@ -80,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1136,7 +1137,7 @@ private fun autoDeleteLabel(seconds: Int): String = when (seconds) {
     86400 -> stringResource(R.string.chat_auto_delete_day)
     604800 -> stringResource(R.string.chat_auto_delete_week)
     2592000 -> stringResource(R.string.chat_auto_delete_month)
-    else -> stringResource(R.string.chat_auto_delete_custom, seconds)
+    else -> pluralStringResource(R.plurals.chat_auto_delete_custom, seconds, seconds)
 }
 
 @Composable

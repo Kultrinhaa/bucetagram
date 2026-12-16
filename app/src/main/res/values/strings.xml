@@ -31,7 +31,7 @@
     <string name="login_2fa_forgot">Forgot password?</string>
     <string name="login_2fa_recover_email">Recover via email</string>
     <string name="login_credentials_missing">Telegram API credentials are missing in this build.</string>
-    <string name="login_unsupported">This login method is not supported yet...</string>
+    <string name="login_unsupported">This login method is not supported yet…</string>
 
     <!-- Main navigation -->
     <string name="nav_chats">Chats</string>
@@ -60,7 +60,7 @@
     <string name="help_open_failed">Could not open link</string>
 
     <!-- Chats list -->
-    <string name="chats_empty_title">No chats yet...</string>
+    <string name="chats_empty_title">No chats yet…</string>
     <string name="chats_empty_description">Start a conversation to see it here!</string>
     <string name="chats_archived">Archived</string>
     <string name="chats_archived_empty_title">No archived chats</string>
@@ -87,7 +87,7 @@
     <string name="search_group_label">Group</string>
     <string name="search_see_more">See more (%1$d)</string>
     <string name="search_show_less">Show less</string>
-    <string name="search_no_results">No results...</string>
+    <string name="search_no_results">No results…</string>
     <string name="search_no_results_description">Try a different search term.</string>
 
     <!-- Message previews -->
@@ -197,7 +197,10 @@
     <string name="chat_poll_public">Public</string>
     <string name="chat_poll_quiz">Quiz</string>
     <string name="chat_poll_multiple_answers">Multiple answers</string>
-    <string name="chat_poll_votes">%1$d votes</string>
+    <plurals name="chat_poll_votes">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
     <string name="chat_poll_no_votes">No votes yet</string>
     <string name="chat_poll_vote_failed">Could not submit vote</string>
     <string name="chat_bot_button_copied">Copied</string>
@@ -235,7 +238,10 @@
     <string name="chat_action_select">Select</string>
     <string name="chat_action_see_more">See more</string>
     <string name="chat_action_show_less">Show less</string>
-    <string name="chat_selected_count">%1$d selected</string>
+    <plurals name="chat_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="chat_forward_title">Forward to</string>
     <string name="chat_reply_another_chat_title">Reply in</string>
     <string name="chat_reply_another_chat_unavailable">This message can\'t be replied to in another chat</string>
@@ -245,8 +251,10 @@
     <string name="chat_forwarded_from">Forwarded from %1$s</string>
     <string name="chat_unread_divider">Unread messages</string>
     <string name="chat_link_preview_open">Open link</string>
-    <string name="chat_delete_title">Delete message</string>
-    <string name="chat_delete_title_plural">Delete %1$d messages</string>
+    <plurals name="chat_delete_title_plural">
+        <item quantity="one">Delete %1$d message</item>
+        <item quantity="other">Delete %1$d messages</item>
+    </plurals>
     <string name="chat_delete_for_me">Delete for me</string>
     <string name="chat_delete_for_everyone">Delete for everyone</string>
     <string name="chat_clear_history">Clear history</string>
@@ -306,7 +314,10 @@
     <string name="chat_scroll_to_bottom">Scroll to bottom</string>
     <string name="chat_search_action">Search messages</string>
     <string name="chat_search_hint">Search messages</string>
-    <string name="chat_search_results_count">%1$d results</string>
+    <plurals name="chat_search_results_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
     <string name="chat_search_no_results">No messages found</string>
     <string name="chat_search_no_results_description">Try a different search term.</string>
     <string name="chat_search_no_filter_results_description">Nothing found for this filter.</string>
@@ -382,7 +393,7 @@
     <string name="media_send_failed">Could not send this file</string>
 
     <!-- Contacts -->
-    <string name="contacts_empty_title">No contacts yet...</string>
+    <string name="contacts_empty_title">No contacts yet…</string>
     <string name="contacts_empty_description">Add contacts to find them quickly!</string>
     <string name="contacts_search_hint">Search contacts</string>
     <string name="contacts_add">Add contact</string>
@@ -397,11 +408,11 @@
     <string name="contacts_add_success">Contact added</string>
     <string name="contacts_delete_success">Contact deleted</string>
     <string name="contacts_search_action">Search globally</string>
-    <string name="contacts_no_results_title">No contacts found...</string>
+    <string name="contacts_no_results_title">No contacts found…</string>
     <string name="contacts_no_results_description">Try another name, username, or phone number.</string>
-    <string name="contacts_load_error_title">Couldn\'t load contacts....</string>
+    <string name="contacts_load_error_title">Couldn\'t load contacts…</string>
     <string name="contacts_load_error_description">Check your connection and try again.</string>
-    <string name="contacts_open_failed">Could not open this chat...</string>
+    <string name="contacts_open_failed">Could not open this chat…</string>
 
     <!-- Profile -->
     <string name="profile_title">Profile</string>
@@ -471,8 +482,10 @@
     <string name="notifications_channel_mentions_description">Notifications when you are mentioned</string>
     <string name="notifications_channel_summary">Message summaries</string>
     <string name="notifications_channel_summary_description">Grouped notifications for new messages</string>
-    <string name="notifications_summary_title">%1$d new messages from %2$d chats</string>
-    <string name="notifications_summary_title_single">1 new message from 1 chat</string>
+    <plurals name="notifications_summary_title">
+        <item quantity="one">%1$d new message from %2$d chats</item>
+        <item quantity="other">%1$d new messages from %2$d chats</item>
+    </plurals>
     <string name="notifications_summary_text">Tap to open your messages</string>
     <string name="notifications_action_reply">Reply</string>
     <string name="notifications_action_mark_read">Mark as read</string>
@@ -649,7 +662,10 @@
     <string name="chats_folder_excluded_chats">Excluded chats</string>
     <string name="chats_folder_pinned_chats">Pinned chats</string>
     <string name="chats_folder_none">None</string>
-    <string name="chats_folder_selected_count">%1$d selected</string>
+    <plurals name="chats_folder_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="chats_folder_search">Search chats</string>
     <string name="chats_folder_no_results">No chats found</string>
     <string name="chats_folder_delete">Delete folder</string>
@@ -666,7 +682,10 @@
     <string name="chats_folder_show_in_list">Show in chat list</string>
     <string name="chats_folder_choose_icon">Choose icon</string>
     <string name="chats_folder_default_icon">Default</string>
-    <string name="chats_folder_unread_count">%1$d unread</string>
+    <plurals name="chats_folder_unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="chats_folder_no_unread">All caught up</string>
     <string name="chats_folder_shareable">Shareable folder</string>
     <string name="chats_folder_move_up">Move up</string>
@@ -703,7 +722,10 @@
     <string name="join_link_hint">https://t.me/+…</string>
     <string name="join_link_check">Check link</string>
     <string name="join_link_join">Join</string>
-    <string name="join_link_members">%1$d members</string>
+    <plurals name="join_link_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
     <string name="join_link_public">Public</string>
     <string name="join_link_private">Private</string>
     <string name="join_link_approval">An admin must approve your request.</string>
@@ -752,7 +774,10 @@
     <string name="cd_avatar">Profile photo</string>
 
     <!-- Chat: groups -->
-    <string name="chat_members_count">%1$d members</string>
+    <plurals name="chat_members_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
     <string name="chat_group">Group</string>
 
     <!-- Chat profile -->
@@ -846,7 +871,10 @@
     <string name="saved_messages_unavailable">Saved Messages are still loading. Try again in a moment.</string>
 
     <string name="chat_list_draft">Draft: %1$s</string>
-    <string name="chat_list_selected_count">%1$d selected</string>
+    <plurals name="chat_list_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="login_qr_button">Log in with QR code</string>
     <string name="login_qr_title">Scan QR code</string>
     <string name="login_qr_description">Open Telegram on another device, go to Settings › Devices and scan this code to log in.</string>
@@ -862,8 +890,10 @@
     <string name="chat_auto_delete_day">1 day</string>
     <string name="chat_auto_delete_week">1 week</string>
     <string name="chat_auto_delete_month">1 month</string>
-    <string name="chat_auto_delete_custom">%1$d seconds</string>
-    <string name="chat_action_auto_delete">Auto-delete</string>
+    <plurals name="chat_auto_delete_custom">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
     <string name="settings_proxy">Proxy</string>
     <string name="proxy_title">Proxy</string>
     <string name="proxy_description">Connect to Telegram through a SOCKS5, HTTP, or MTProto proxy. Only one proxy can be active at a time.</string>
@@ -873,10 +903,6 @@
     <string name="proxy_server_hint">Host or IP address</string>
     <string name="proxy_port">Port</string>
     <string name="proxy_port_hint">1080</string>
-    <string name="proxy_type">Type</string>
-    <string name="proxy_type_socks5">SOCKS5</string>
-    <string name="proxy_type_http">HTTP</string>
-    <string name="proxy_type_mtproto">MTProto</string>
     <string name="proxy_username">Username (optional)</string>
     <string name="proxy_password">Password (optional)</string>
     <string name="proxy_secret">Secret</string>

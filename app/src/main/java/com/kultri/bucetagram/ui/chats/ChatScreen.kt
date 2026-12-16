@@ -164,6 +164,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -2484,7 +2485,11 @@ private fun ChatTopBar(
                             chat.isSecret ->
                                 stringResource(R.string.chat_secret_subtitle)
                             chat.isGroup -> if (chat.memberCount > 0) {
-                                stringResource(R.string.chat_members_count, chat.memberCount)
+                                pluralStringResource(
+                                    R.plurals.chat_members_count,
+                                    chat.memberCount,
+                                    chat.memberCount,
+                                )
                             } else {
                                 stringResource(R.string.chat_group)
                             }
@@ -2768,7 +2773,11 @@ private fun ChatSearchResults(
             if (results.isNotEmpty()) {
                 item(key = "search_count") {
                     Text(
-                        text = stringResource(R.string.chat_search_results_count, results.size),
+                        text = pluralStringResource(
+                            R.plurals.chat_search_results_count,
+                            results.size,
+                            results.size,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -2970,7 +2979,7 @@ private fun SelectionTopBar(
             },
         ) {
             Text(
-                text = stringResource(R.string.chat_selected_count, count),
+                text = pluralStringResource(R.plurals.chat_selected_count, count, count),
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
             )
@@ -3139,8 +3148,9 @@ private fun ForwardPickerDialog(
                                     )
                                     val subtitle = when {
                                         destination.isGroup && destination.memberCount > 0 ->
-                                            stringResource(
-                                                R.string.chat_members_count,
+                                            pluralStringResource(
+                                                R.plurals.chat_members_count,
+                                                destination.memberCount,
                                                 destination.memberCount,
                                             )
                                         destination.presenceText != null -> destination.presenceText
@@ -4950,7 +4960,11 @@ private fun PollMessage(
         ) {
             Text(
                 text = if (poll.totalVoters > 0) {
-                    stringResource(R.string.chat_poll_votes, poll.totalVoters)
+                    pluralStringResource(
+                        R.plurals.chat_poll_votes,
+                        poll.totalVoters,
+                        poll.totalVoters,
+                    )
                 } else {
                     stringResource(R.string.chat_poll_no_votes)
                 },
@@ -8113,11 +8127,7 @@ private fun DeleteMessagesDialog(
     onDeleteForMe: () -> Unit,
     onDeleteForEveryone: () -> Unit,
 ) {
-    val title = if (count == 1) {
-        stringResource(R.string.chat_delete_title)
-    } else {
-        stringResource(R.string.chat_delete_title_plural, count)
-    }
+    val title = pluralStringResource(R.plurals.chat_delete_title_plural, count, count)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title) },

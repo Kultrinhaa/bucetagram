@@ -210,9 +210,6 @@ class NotificationSyncService : Service() {
     }
 
     private fun ensureServiceChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return
-        }
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
         if (manager.getNotificationChannel(SERVICE_CHANNEL_ID) != null) {

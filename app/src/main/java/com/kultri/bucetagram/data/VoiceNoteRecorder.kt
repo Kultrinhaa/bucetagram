@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
@@ -16,6 +17,7 @@ class VoiceNoteRecorder(private val context: Context) {
     private var outputFile: File? = null
     private var startedAt = 0L
 
+    @SuppressLint("InlinedApi")
     fun start(): Boolean {
         if (recorder != null) {
             return false

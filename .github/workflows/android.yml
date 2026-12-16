@@ -41,7 +41,11 @@ jobs:
           fi
 
       - name: Run Android lint
-        run: gradle :app:lintRelease --stacktrace
+        run: |
+          gradle :app:lintRelease --stacktrace || {
+            cat app/build/reports/lint-results-release.txt || true
+            exit 1
+          }
 
       - name: Run unit tests
         run: gradle :app:testReleaseUnitTest --stacktrace

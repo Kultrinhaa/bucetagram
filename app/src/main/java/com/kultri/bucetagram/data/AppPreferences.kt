@@ -11,6 +11,7 @@ import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.ui.theme.AccentPalette
 import com.kultri.bucetagram.ui.theme.ThemeMode
+import java.security.MessageDigest
 
 class AppPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("bucetagram_preferences", Context.MODE_PRIVATE)
@@ -65,6 +66,37 @@ class AppPreferences(context: Context) {
         set(value) {
             preferences.edit().putBoolean(KEY_DELETE_FOR_EVERYONE_DEFAULT, value).apply()
         }
+
+    var appLockEnabled: Boolean
+        get() = preferences.getBoolean(KEY_APP_LOCK_ENABLED, false) &&
+            appLockPinHash.isNotBlank()
+        set(value) {
+            preferences.edit().putBoolean(KEY_APP_LOCK_ENABLED, value).apply()
+            if (!value) {
+                preferences.edit().remove(KEY_APP_LOCK_PIN_HASH).apply()
+            }
+        }
+
+    val appLockPinHash: String
+        get() = preferences.getString(KEY_APP_LOCK_PIN_HASH, "").orEmpty()
+
+    fun setAppLockPin(pin: String) {
+        preferences.edit()
+            .putString(KEY_APP_LOCK_PIN_HASH, hashPin(pin))
+            .putBoolean(KEY_APP_LOCK_ENABLED, true)
+            .apply()
+    }
+
+    fun verifyAppLockPin(pin: String): Boolean {
+        val stored = appLockPinHash
+        return stored.isNotBlank() && stored == hashPin(pin)
+    }
+
+    private fun hashPin(pin: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("bucetagram-app-lock:$pin".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
 
     var loggedIn: Boolean
         get() = preferences.getBoolean(KEY_LOGGED_IN, false)
@@ -258,6 +290,8 @@ class AppPreferences(context: Context) {
         const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
         const val KEY_HIDE_NAME_IN_DRAWER = "hide_name_in_drawer"
         const val KEY_DELETE_FOR_EVERYONE_DEFAULT = "delete_for_everyone_default"
+        const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
+        const val KEY_APP_LOCK_PIN_HASH = "app_lock_pin_hash"
         const val KEY_LOGGED_IN = "logged_in"
         const val KEY_BACKGROUND_SYNC_ENABLED = "background_sync_enabled"
         const val KEY_REMEMBER_CHAT_SCROLL_POSITION = "remember_chat_scroll_position"

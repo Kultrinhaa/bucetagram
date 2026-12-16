@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +27,7 @@ import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.notifications.NotificationNavigation
 import com.kultri.bucetagram.notifications.NotificationSyncService
+import com.kultri.bucetagram.ui.AppLockScreen
 import com.kultri.bucetagram.ui.BucetagramRoot
 import com.kultri.bucetagram.ui.theme.AccentPalette
 import com.kultri.bucetagram.ui.theme.BucetagramTheme
@@ -38,10 +40,12 @@ class MainActivity : ComponentActivity() {
 
     private var pendingShare by mutableStateOf<SharePayload?>(null)
     private var pendingDeepLink by mutableStateOf<String?>(null)
+    private var appLocked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        appLocked = AppPreferences(this).appLockEnabled
         NotificationCenter.ensureChannels(this)
         requestNotificationPermission()
         handleNotificationIntent(intent)
@@ -82,87 +86,95 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    BucetagramRoot(
-                        themeMode = themeMode,
-                        onThemeModeChange = { mode ->
-                            preferences.themeMode = mode
-                            themeMode = mode
-                        },
-                        headerTitleMode = headerTitleMode,
-                        customHeaderText = customHeaderText,
-                        onHeaderTitleModeChange = { mode ->
-                            preferences.headerTitleMode = mode
-                            headerTitleMode = mode
-                        },
-                        onCustomHeaderTextChange = { text ->
-                            preferences.customHeaderText = text
-                            customHeaderText = text
-                        },
-                        headerPosition = headerPosition,
-                        onHeaderPositionChange = { position ->
-                            preferences.headerPosition = position
-                            headerPosition = position
-                        },
-                        blurMenuBackground = blurMenuBackground,
-                        onBlurMenuBackgroundChange = { enabled ->
-                            preferences.blurMenuBackground = enabled
-                            blurMenuBackground = enabled
-                        },
-                        replyTextSize = replyTextSize,
-                        onReplyTextSizeChange = { size ->
-                            preferences.replyTextSize = size
-                            replyTextSize = size
-                        },
-                        messageTextSize = messageTextSize,
-                        onMessageTextSizeChange = { size ->
-                            preferences.messageTextSize = size
-                            messageTextSize = size
-                        },
-                        chatDensity = chatDensity,
-                        onChatDensityChange = { density ->
-                            preferences.chatDensity = density
-                            chatDensity = density
-                        },
-                        bubbleStyle = bubbleStyle,
-                        onBubbleStyleChange = { style ->
-                            preferences.bubbleStyle = style
-                            bubbleStyle = style
-                        },
-                        accentPalette = accentPalette,
-                        onAccentPaletteChange = { palette ->
-                            preferences.accentPalette = palette
-                            accentPalette = palette
-                        },
-                        hidePhoneNumbers = hidePhoneNumbers,
-                        onHidePhoneNumbersChange = { enabled ->
-                            preferences.hidePhoneNumbers = enabled
-                            hidePhoneNumbers = enabled
-                        },
-                        hideNameInDrawer = hideNameInDrawer,
-                        onHideNameInDrawerChange = { enabled ->
-                            preferences.hideNameInDrawer = enabled
-                            hideNameInDrawer = enabled
-                        },
-                        deleteForEveryoneByDefault = deleteForEveryoneByDefault,
-                        onDeleteForEveryoneByDefaultChange = { enabled ->
-                            preferences.deleteForEveryoneByDefault = enabled
-                            deleteForEveryoneByDefault = enabled
-                        },
-                        rememberChatScrollPosition = rememberChatScrollPosition,
-                        onRememberChatScrollPositionChange = { enabled ->
-                            preferences.rememberChatScrollPosition = enabled
-                            rememberChatScrollPosition = enabled
-                        },
-                        hiddenFolderIds = hiddenFolderIds,
-                        onHiddenFolderIdsChange = { ids ->
-                            preferences.hiddenChatFolderIds = ids
-                            hiddenFolderIds = ids
-                        },
-                        sharePayload = pendingShare,
-                        onShareConsumed = { pendingShare = null },
-                        deepLink = pendingDeepLink,
-                        onDeepLinkHandled = { pendingDeepLink = null },
-                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        BucetagramRoot(
+                            themeMode = themeMode,
+                            onThemeModeChange = { mode ->
+                                preferences.themeMode = mode
+                                themeMode = mode
+                            },
+                            headerTitleMode = headerTitleMode,
+                            customHeaderText = customHeaderText,
+                            onHeaderTitleModeChange = { mode ->
+                                preferences.headerTitleMode = mode
+                                headerTitleMode = mode
+                            },
+                            onCustomHeaderTextChange = { text ->
+                                preferences.customHeaderText = text
+                                customHeaderText = text
+                            },
+                            headerPosition = headerPosition,
+                            onHeaderPositionChange = { position ->
+                                preferences.headerPosition = position
+                                headerPosition = position
+                            },
+                            blurMenuBackground = blurMenuBackground,
+                            onBlurMenuBackgroundChange = { enabled ->
+                                preferences.blurMenuBackground = enabled
+                                blurMenuBackground = enabled
+                            },
+                            replyTextSize = replyTextSize,
+                            onReplyTextSizeChange = { size ->
+                                preferences.replyTextSize = size
+                                replyTextSize = size
+                            },
+                            messageTextSize = messageTextSize,
+                            onMessageTextSizeChange = { size ->
+                                preferences.messageTextSize = size
+                                messageTextSize = size
+                            },
+                            chatDensity = chatDensity,
+                            onChatDensityChange = { density ->
+                                preferences.chatDensity = density
+                                chatDensity = density
+                            },
+                            bubbleStyle = bubbleStyle,
+                            onBubbleStyleChange = { style ->
+                                preferences.bubbleStyle = style
+                                bubbleStyle = style
+                            },
+                            accentPalette = accentPalette,
+                            onAccentPaletteChange = { palette ->
+                                preferences.accentPalette = palette
+                                accentPalette = palette
+                            },
+                            hidePhoneNumbers = hidePhoneNumbers,
+                            onHidePhoneNumbersChange = { enabled ->
+                                preferences.hidePhoneNumbers = enabled
+                                hidePhoneNumbers = enabled
+                            },
+                            hideNameInDrawer = hideNameInDrawer,
+                            onHideNameInDrawerChange = { enabled ->
+                                preferences.hideNameInDrawer = enabled
+                                hideNameInDrawer = enabled
+                            },
+                            deleteForEveryoneByDefault = deleteForEveryoneByDefault,
+                            onDeleteForEveryoneByDefaultChange = { enabled ->
+                                preferences.deleteForEveryoneByDefault = enabled
+                                deleteForEveryoneByDefault = enabled
+                            },
+                            rememberChatScrollPosition = rememberChatScrollPosition,
+                            onRememberChatScrollPositionChange = { enabled ->
+                                preferences.rememberChatScrollPosition = enabled
+                                rememberChatScrollPosition = enabled
+                            },
+                            hiddenFolderIds = hiddenFolderIds,
+                            onHiddenFolderIdsChange = { ids ->
+                                preferences.hiddenChatFolderIds = ids
+                                hiddenFolderIds = ids
+                            },
+                            sharePayload = pendingShare,
+                            onShareConsumed = { pendingShare = null },
+                            deepLink = pendingDeepLink,
+                            onDeepLinkHandled = { pendingDeepLink = null },
+                        )
+                        if (appLocked) {
+                            AppLockScreen(
+                                preferences = preferences,
+                                onUnlocked = { appLocked = false },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -180,6 +192,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         AppVisibility.isForeground = false
+        if (AppPreferences(this).appLockEnabled) {
+            appLocked = true
+        }
         super.onStop()
     }
 

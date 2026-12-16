@@ -895,4 +895,19 @@
     <string name="proxy_status_disabled">Disabled</string>
     <string name="chat_translation_loading">Translating…</string>
     <string name="chat_send_silently">Send silently</string>
+    <string name="app_lock_title">App lock</string>
+    <string name="app_lock_description">Require a PIN to open Bucetagram.</string>
+    <string name="app_lock_locked_message">Enter your PIN to continue</string>
+    <string name="app_lock_pin_label">PIN</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_wrong_pin">Incorrect PIN.</string>
+    <string name="app_lock_set_title">Set app lock PIN</string>
+    <string name="app_lock_new_pin">New PIN</string>
+    <string name="app_lock_confirm_pin">Confirm PIN</string>
+    <string name="app_lock_current_pin">Current PIN</string>
+    <string name="app_lock_pin_mismatch">PINs don\'t match.</string>
+    <string name="app_lock_pin_min_length">Use at least 4 digits.</string>
+    <string name="app_lock_save">Save</string>
+    <string name="app_lock_disable_title">Turn off app lock</string>
+    <string name="app_lock_disable">Turn off</string>
 </resources>

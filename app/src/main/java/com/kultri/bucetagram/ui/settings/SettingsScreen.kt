@@ -2235,6 +2235,10 @@ private fun PrivacyScreen(
     var audienceSetting by remember { mutableStateOf<PrivacySetting?>(null) }
     var showTwoStep by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val preferences = remember(context) { AppPreferences(context) }
+    var appLockEnabled by remember { mutableStateOf(preferences.appLockEnabled) }
+    var showAppLockSetup by remember { mutableStateOf(false) }
+    var showAppLockDisable by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(
             title = stringResource(R.string.privacy_title),
@@ -2319,6 +2323,40 @@ private fun PrivacyScreen(
                         )
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+            }
+            item {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.app_lock_title))
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(R.string.app_lock_description))
+                    },
+                    leadingContent = {
+                        SettingsIconBadge(iconRes = R.drawable.ic_lock)
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = appLockEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    showAppLockSetup = true
+                                } else {
+                                    showAppLockDisable = true
+                                }
+                            },
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        if (appLockEnabled) {
+                            showAppLockDisable = true
+                        } else {
+                            showAppLockSetup = true
+                        }
+                    },
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
             }
@@ -2462,6 +2500,139 @@ private fun PrivacyScreen(
             onRemove = onRemovePassword,
         )
     }
+
+    if (showAppLockSetup) {
+        SetAppLockPinDialog(
+            onDismiss = { showAppLockSetup = false },
+            onSave = { pin ->
+                preferences.setAppLockPin(pin)
+                appLockEnabled = true
+                showAppLockSetup = false
+            },
+        )
+    }
+
+    if (showAppLockDisable) {
+        VerifyAppLockPinDialog(
+            preferences = preferences,
+            onDismiss = { showAppLockDisable = false },
+            onVerified = {
+                preferences.appLockEnabled = false
+                appLockEnabled = false
+                showAppLockDisable = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun SetAppLockPinDialog(
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    val mismatch = stringResource(R.string.app_lock_pin_mismatch)
+    val minLength = stringResource(R.string.app_lock_pin_min_length)
+    val error = when {
+        pin.isNotEmpty() && pin.length < 4 -> minLength
+        confirm.isNotEmpty() && pin != confirm -> mismatch
+        else -> null
+    }
+    val canSave = pin.length >= 4 && pin == confirm
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.app_lock_set_title)) },
+        text = {
+            Column {
+                ExpressiveTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter(Char::isDigit).take(12) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.app_lock_new_pin)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ExpressiveTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it.filter(Char::isDigit).take(12) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.app_lock_confirm_pin)) },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { message -> { Text(text = message) } },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = canSave, onClick = { onSave(pin) }) {
+                Text(text = stringResource(R.string.app_lock_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun VerifyAppLockPinDialog(
+    preferences: AppPreferences,
+    onDismiss: () -> Unit,
+    onVerified: () -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    val wrongPin = stringResource(R.string.app_lock_wrong_pin)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.app_lock_disable_title)) },
+        text = {
+            ExpressiveTextField(
+                value = pin,
+                onValueChange = {
+                    pin = it.filter(Char::isDigit).take(12)
+                    error = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.app_lock_current_pin)) },
+                singleLine = true,
+                isError = error,
+                supportingText = if (error) {
+                    { Text(text = wrongPin) }
+                } else {
+                    null
+                },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = pin.length >= 4,
+                onClick = {
+                    if (preferences.verifyAppLockPin(pin)) {
+                        onVerified()
+                    } else {
+                        error = true
+                    }
+                },
+            ) {
+                Text(text = stringResource(R.string.app_lock_disable))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable

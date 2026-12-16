@@ -5,6 +5,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.MediaController
@@ -5539,6 +5540,7 @@ private fun StickerMessage(
         AndroidView(
             factory = { context ->
                 VideoView(context).apply {
+                    setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
                     setVideoPath(stickerPath)
                     setOnPreparedListener { player ->
                         player.isLooping = true
@@ -5728,6 +5730,7 @@ private fun VideoMessage(
     }
     val videoPath = media.path
     var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
+    var playerActive by remember(videoPath) { mutableStateOf(false) }
     var playing by remember(videoPath) { mutableStateOf(false) }
     var revealed by remember(media.fileId) { mutableStateOf(!media.hasSpoiler) }
 
@@ -5747,8 +5750,8 @@ private fun VideoMessage(
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
+            val thumbnailPath = media.thumbnailPath
             if (!revealed) {
-                val thumbnailPath = media.thumbnailPath
                 if (thumbnailPath != null) {
                     AsyncImage(
                         model = File(thumbnailPath),
@@ -5760,84 +5763,33 @@ private fun VideoMessage(
                     )
                 }
                 SpoilerOverlay(onReveal = { revealed = true })
-            } else if (videoPath != null) {
-                AndroidView(
-                    factory = { context ->
-                        VideoView(context).apply {
-                            tag = videoPath
-                            setVideoPath(videoPath)
-                            val controller = MediaController(context)
-                            controller.setAnchorView(this)
-                            setMediaController(controller)
-                            setOnCompletionListener { playing = false }
-                            videoView = this
-                        }
-                    },
-                    update = { view ->
-                        if (view.tag != videoPath) {
-                            view.tag = videoPath
-                            view.setVideoPath(videoPath)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable {
-                            val view = videoView ?: return@clickable
-                            runCatching {
-                                if (view.isPlaying) {
-                                    view.pause()
-                                    playing = false
-                                } else {
-                                    view.start()
+            } else {
+                if (videoPath != null && playerActive) {
+                    AndroidView(
+                        factory = { context ->
+                            VideoView(context).apply {
+                                tag = videoPath
+                                setVideoPath(videoPath)
+                                val controller = MediaController(context)
+                                controller.setAnchorView(this)
+                                setMediaController(controller)
+                                setOnPreparedListener {
+                                    start()
                                     playing = true
                                 }
+                                setOnCompletionListener { playing = false }
+                                videoView = this
                             }
                         },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!playing) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.45f),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_play),
-                                contentDescription = stringResource(R.string.preview_video),
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .size(32.dp),
-                                tint = Color.White,
-                            )
-                        }
-                    }
-                }
-                IconButton(
-                    onClick = {
-                        runCatching {
-                            videoView?.pause()
-                        }
-                        playing = false
-                        onOpenVideo(videoPath)
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(32.dp)
-                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_fullscreen),
-                        contentDescription = stringResource(R.string.chat_media_fullscreen),
-                        modifier = Modifier.size(20.dp),
-                        tint = Color.White,
+                        update = { view ->
+                            if (view.tag != videoPath) {
+                                view.tag = videoPath
+                                view.setVideoPath(videoPath)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
                     )
-                }
-            } else {
-                val thumbnailPath = media.thumbnailPath
-                if (thumbnailPath != null) {
+                } else if (thumbnailPath != null) {
                     AsyncImage(
                         model = File(thumbnailPath),
                         contentDescription = stringResource(R.string.preview_video),
@@ -5846,6 +5798,66 @@ private fun VideoMessage(
                     )
                 } else {
                     MediaLoading(contentColor)
+                }
+                if (videoPath != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable {
+                                if (!playerActive) {
+                                    playerActive = true
+                                    return@clickable
+                                }
+                                val view = videoView ?: return@clickable
+                                runCatching {
+                                    if (view.isPlaying) {
+                                        view.pause()
+                                        playing = false
+                                    } else {
+                                        view.start()
+                                        playing = true
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!playing) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.45f),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_play),
+                                    contentDescription = stringResource(R.string.preview_video),
+                                    modifier = Modifier
+                                        .padding(12.dp)
+                                        .size(32.dp),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            runCatching {
+                                videoView?.pause()
+                            }
+                            playing = false
+                            onOpenVideo(videoPath)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(32.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_fullscreen),
+                            contentDescription = stringResource(R.string.chat_media_fullscreen),
+                            modifier = Modifier.size(20.dp),
+                            tint = Color.White,
+                        )
+                    }
                 }
             }
         }
@@ -5898,6 +5910,7 @@ private fun AnimationMessage(
             AndroidView(
                 factory = { context ->
                     VideoView(context).apply {
+                        setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
                         setVideoPath(videoPath)
                         setOnPreparedListener { player ->
                             player.isLooping = true

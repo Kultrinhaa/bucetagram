@@ -3366,7 +3366,6 @@ class TdlibService private constructor(context: Context) {
         PrivacySetting.LastSeen -> TdApi.UserPrivacySettingShowStatus()
         PrivacySetting.ProfilePhoto -> TdApi.UserPrivacySettingShowProfilePhoto()
         PrivacySetting.PhoneNumber -> TdApi.UserPrivacySettingShowPhoneNumber()
-        PrivacySetting.Calls -> TdApi.UserPrivacySettingAllowCalls()
         PrivacySetting.Invites -> TdApi.UserPrivacySettingAllowChatInvites()
         PrivacySetting.FindingByPhoneNumber ->
             TdApi.UserPrivacySettingAllowFindingByPhoneNumber()
@@ -3680,8 +3679,6 @@ class TdlibService private constructor(context: Context) {
                     phoneNumber = info.phoneNumber,
                     codeLength = codeLength(info.type),
                     resendTimeout = info.timeout,
-                    isCall = info.type is TdApi.AuthenticationCodeTypeCall ||
-                        info.type is TdApi.AuthenticationCodeTypeMissedCall,
                 )
                 _authError.value = null
                 updateBackgroundSync(hasSession = false)

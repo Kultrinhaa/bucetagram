@@ -2853,7 +2853,6 @@ private fun PrivacySetting.titleRes(): Int = when (this) {
     PrivacySetting.LastSeen -> R.string.privacy_last_seen
     PrivacySetting.ProfilePhoto -> R.string.privacy_profile_photo
     PrivacySetting.PhoneNumber -> R.string.privacy_phone_number
-    PrivacySetting.Calls -> R.string.privacy_calls
     PrivacySetting.Invites -> R.string.privacy_invites
     PrivacySetting.FindingByPhoneNumber -> R.string.privacy_finding
 }
@@ -2862,7 +2861,6 @@ private fun PrivacySetting.iconRes(): Int = when (this) {
     PrivacySetting.LastSeen -> R.drawable.ic_visibility
     PrivacySetting.ProfilePhoto -> R.drawable.ic_person
     PrivacySetting.PhoneNumber -> R.drawable.ic_call
-    PrivacySetting.Calls -> R.drawable.ic_videocam
     PrivacySetting.Invites -> R.drawable.ic_person_add
     PrivacySetting.FindingByPhoneNumber -> R.drawable.ic_search
 }

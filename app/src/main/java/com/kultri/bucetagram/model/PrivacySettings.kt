@@ -5,7 +5,6 @@ enum class PrivacySetting {
     LastSeen,
     ProfilePhoto,
     PhoneNumber,
-    Calls,
     Invites,
     FindingByPhoneNumber,
 }

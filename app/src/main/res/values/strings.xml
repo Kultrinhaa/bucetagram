@@ -19,7 +19,6 @@
     <string name="login_code_sent">We sent the code to the phone number ending in %1$s! Verify your Messages.</string>
     <string name="login_resend">Resend code</string>
     <string name="login_resend_in">Resend code in %1$s</string>
-    <string name="login_call_me">Call me</string>
     <string name="login_code_invalid">Invalid code. Please try again.</string>
     <string name="login_code_expired">The code has expired. Request a new one.</string>
     <string name="login_flood_wait">Too many attempts. Try again in %1$s.</string>
@@ -362,9 +361,9 @@
     <string name="chat_block">Block user</string>
     <string name="chat_unblock">Unblock user</string>
     <string name="chat_block_confirm_title">Block user?</string>
-    <string name="chat_block_confirm_text">You won\'t receive messages or calls from this user. They won\'t be notified.</string>
+    <string name="chat_block_confirm_text">You won\'t receive messages from this user. They won\'t be notified.</string>
     <string name="chat_block_confirm_action">Block</string>
-    <string name="chat_unblock_confirm_text">This user will be able to message you and call you again.</string>
+    <string name="chat_unblock_confirm_text">This user will be able to message you again.</string>
     <string name="chat_block_failed">Could not update block status</string>
     <string name="chat_block_success">User blocked</string>
     <string name="chat_unblock_success">User unblocked</string>
@@ -531,7 +530,6 @@
     <string name="privacy_last_seen">Last seen and online</string>
     <string name="privacy_profile_photo">Profile photo</string>
     <string name="privacy_phone_number">Phone number</string>
-    <string name="privacy_calls">Voice and video calls</string>
     <string name="privacy_invites">Groups and channels</string>
     <string name="privacy_finding">Find me by phone number</string>
     <string name="privacy_audience_everybody">Everybody</string>

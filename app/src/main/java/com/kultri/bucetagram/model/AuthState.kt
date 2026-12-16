@@ -8,7 +8,6 @@ sealed interface AuthState {
         val phoneNumber: String,
         val codeLength: Int,
         val resendTimeout: Int,
-        val isCall: Boolean,
     ) : AuthState
     data class WaitPassword(val hint: String?) : AuthState
     data object Ready : AuthState

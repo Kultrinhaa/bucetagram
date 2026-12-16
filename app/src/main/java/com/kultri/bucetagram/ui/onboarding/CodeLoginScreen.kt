@@ -101,7 +101,7 @@ fun CodeLoginScreen(
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.End,
         ) {
             TextButton(
                 enabled = resendSeconds == 0,
@@ -120,14 +120,6 @@ fun CodeLoginScreen(
                         stringResource(R.string.login_resend)
                     },
                 )
-            }
-            TextButton(
-                onClick = {
-                    onResend()
-                    resendSeconds = 60
-                },
-            ) {
-                Text(text = stringResource(R.string.login_call_me))
             }
         }
     }

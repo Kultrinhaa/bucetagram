@@ -901,6 +901,14 @@
     <string name="audio_stop">Stop</string>
     <string name="chat_attach_camera">Camera</string>
     <string name="chat_camera_failed">Could not open camera</string>
+    <string name="chat_export_title">Export chat history</string>
+    <string name="chat_export_supporting">Save up to 5,000 messages as a text file</string>
+    <string name="chat_export_exporting">Exporting messages…</string>
+    <string name="chat_export_empty">This chat has no messages to export.</string>
+    <string name="chat_export_failed">Could not export chat history.</string>
+    <string name="chat_export_share_title">Share chat export</string>
+    <string name="chat_export_subject">Chat export: %1$s</string>
+    <string name="chat_export_header">%1$s\nExported %2$s</string>
     <string name="app_lock_title">App lock</string>
     <string name="app_lock_description">Require a PIN to open Bucetagram.</string>
     <string name="app_lock_locked_message">Enter your PIN to continue</string>

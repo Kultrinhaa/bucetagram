@@ -36,6 +36,7 @@ import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.DeepLinkResult
 import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.ContactsState
+import com.kultri.bucetagram.model.CopyFormat
 import com.kultri.bucetagram.model.EmojiCategoryItem
 import com.kultri.bucetagram.model.ForumTopicSummary
 import com.kultri.bucetagram.model.GlobalChatResult
@@ -62,9 +63,13 @@ import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
 import com.kultri.bucetagram.notifications.NotificationSyncService
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
@@ -78,6 +83,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -89,6 +95,9 @@ import java.util.concurrent.Executors
 
 private const val MESSAGE_PAGE_SIZE = 50
 private const val MESSAGE_SEARCH_LIMIT = 100
+private const val EXPORT_PAGE_SIZE = 100
+private const val EXPORT_MAX_MESSAGES = 5000
+private const val EXPORT_KEEP_FILES = 5
 private const val MEMBER_PAGE_SIZE = 30
 private const val MEMBER_SEARCH_LIMIT = 50
 private const val JOIN_REQUEST_SENT_WINDOW_MS = 2 * 60 * 1000L
@@ -167,6 +176,7 @@ class TdlibService private constructor(context: Context) {
     private val loadedMessageChats = mutableSetOf<Long>()
     private val filePaths = mutableMapOf<Int, String>()
     private val downloadingFiles = mutableSetOf<Int>()
+    private val exportingChatIds = mutableSetOf<Long>()
     private val downloadCallbacks = mutableMapOf<Int, MutableList<(String?) -> Unit>>()
     private var stickerPacksCache: List<StickerPackItem>? = null
     private val stickerPackItemsCache = mutableMapOf<Long, List<StickerPickerItem>>()
@@ -520,6 +530,168 @@ class TdlibService private constructor(context: Context) {
                 }
             }
         }
+    }
+
+    fun exportChat(
+        chat: ChatSummary,
+        onResult: (File) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        scope.launch {
+            if (!exportingChatIds.add(chat.id)) {
+                return@launch
+            }
+            try {
+                val rawMessages = fetchExportMessages(chat.id)
+                if (rawMessages.isEmpty()) {
+                    mainHandler.post {
+                        onError(appContext.getString(R.string.chat_export_empty))
+                    }
+                    return@launch
+                }
+                val senderIds = rawMessages
+                    .mapNotNull { message ->
+                        (message.senderId as? TdApi.MessageSenderUser)?.userId
+                    }
+                    .filter { it != currentUserId }
+                    .distinct()
+                senderIds.chunked(16).forEach { chunk ->
+                    coroutineScope {
+                        chunk.map { userId ->
+                            async { resolveUserNameForExport(userId) }
+                        }.awaitAll()
+                    }
+                }
+                val messages = rawMessages
+                    .map(::toChatMessage)
+                    .sortedBy { it.id }
+                val currentUserName = _profile.value?.displayName.orEmpty()
+                val body = withContext(Dispatchers.Default) {
+                    MessageCopyFormatter.format(
+                        context = appContext,
+                        messages = messages,
+                        format = CopyFormat.Timeline,
+                        customTemplate = "",
+                        currentUserName = currentUserName,
+                        chatTitle = chat.title,
+                        allChatMessages = messages,
+                    )
+                }
+                if (body.isBlank()) {
+                    mainHandler.post {
+                        onError(appContext.getString(R.string.chat_export_empty))
+                    }
+                    return@launch
+                }
+                val now = Date()
+                val header = appContext.getString(
+                    R.string.chat_export_header,
+                    chat.title,
+                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(now),
+                )
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(appContext.filesDir, "exports").apply { mkdirs() }
+                    val safeTitle = chat.title
+                        .replace(Regex("[^A-Za-z0-9._-]+"), "_")
+                        .trim('_')
+                        .ifBlank { "chat" }
+                        .take(48)
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now)
+                    val target = File(dir, "${safeTitle}_$stamp.txt")
+                    target.writeText(header + "\n\n" + body + "\n")
+                    dir.listFiles()
+                        ?.sortedByDescending { it.lastModified() }
+                        ?.drop(EXPORT_KEEP_FILES)
+                        ?.forEach { old -> old.delete() }
+                    target
+                }
+                mainHandler.post { onResult(file) }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    onError(
+                        error.message?.takeIf { it.isNotBlank() }
+                            ?: appContext.getString(R.string.chat_export_failed),
+                    )
+                }
+            } finally {
+                exportingChatIds.remove(chat.id)
+            }
+        }
+    }
+
+    private suspend fun fetchExportMessages(chatId: Long): List<TdApi.Message> {
+        val collected = mutableListOf<TdApi.Message>()
+        val seenIds = mutableSetOf<Long>()
+        var fromMessageId = 0L
+        while (collected.size < EXPORT_MAX_MESSAGES) {
+            val page = sendForExport(
+                TdApi.GetChatHistory(
+                    chatId,
+                    fromMessageId,
+                    0,
+                    EXPORT_PAGE_SIZE,
+                    false,
+                ),
+            ) ?: break
+            val pageMessages = page.messages.toList()
+            if (pageMessages.isEmpty()) {
+                break
+            }
+            var added = 0
+            for (message in pageMessages) {
+                if (seenIds.add(message.id)) {
+                    collected.add(message)
+                    added += 1
+                    if (collected.size >= EXPORT_MAX_MESSAGES) {
+                        break
+                    }
+                }
+            }
+            val nextFromMessageId = pageMessages.last().id
+            if (added == 0 || nextFromMessageId == fromMessageId) {
+                break
+            }
+            fromMessageId = nextFromMessageId
+        }
+        return collected
+    }
+
+    private suspend fun resolveUserNameForExport(userId: Long) {
+        userNames[userId]?.takeIf { it.isNotBlank() }?.let { return }
+        userCache[userId]?.let { user ->
+            userNames[userId] = displayName(user)
+            return
+        }
+        val user = sendForExport(TdApi.GetUser(userId)) ?: return
+        cacheUserName(user)
+    }
+
+    private suspend fun <T : TdApi.Object> sendForExport(
+        function: TdApi.Function<T>,
+    ): T? {
+        val activeClient = client ?: return null
+        val deferred = CompletableDeferred<TdApi.Object?>()
+        activeClient.send(
+            function,
+            { result ->
+                if (!deferred.isCompleted) {
+                    deferred.complete(result)
+                }
+            },
+            { exception ->
+                if (!deferred.isCompleted) {
+                    deferred.complete(
+                        TdApi.Error(500, exception.message.orEmpty()),
+                    )
+                }
+            },
+        )
+        val result = withTimeoutOrNull(20_000L) { deferred.await() }
+        if (result == null || result is TdApi.Error) {
+            return null
+        }
+        @Suppress("UNCHECKED_CAST")
+        return result as? T
     }
 
     fun searchChatMessages(

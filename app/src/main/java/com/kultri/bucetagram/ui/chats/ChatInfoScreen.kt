@@ -139,6 +139,7 @@ fun ChatInfoScreen(
     var showPermissions by remember(chat.id) { mutableStateOf(false) }
     var showAutoDelete by remember(chat.id) { mutableStateOf(false) }
     var joiningChat by remember(chat.id) { mutableStateOf(false) }
+    var exportingChat by remember(chat.id) { mutableStateOf(false) }
     var memberRightsTarget by remember(chat.id) {
         mutableStateOf<ChatProfileMember?>(null)
     }
@@ -219,6 +220,51 @@ fun ChatInfoScreen(
                 }
             }
         }
+    }
+    fun exportChatHistory() {
+        if (exportingChat) {
+            return
+        }
+        exportingChat = true
+        service.exportChat(
+            chat = chat,
+            onResult = { file ->
+                exportingChat = false
+                runCatching {
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.files",
+                        file,
+                    )
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(
+                            Intent.EXTRA_SUBJECT,
+                            context.getString(R.string.chat_export_subject, chat.title),
+                        )
+                        clipData = ClipData.newRawUri("", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        Intent.createChooser(
+                            sendIntent,
+                            context.getString(R.string.chat_export_share_title),
+                        ),
+                    )
+                }.onFailure {
+                    Toast.makeText(
+                        context,
+                        R.string.chat_export_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onError = { message ->
+                exportingChat = false
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            },
+        )
     }
     BackHandler { goBack() }
 
@@ -330,6 +376,9 @@ fun ChatInfoScreen(
                         null
                     },
                     autoDeleteSeconds = chat.messageAutoDeleteTime,
+                    canExport = viewedUserId == null,
+                    exporting = exportingChat,
+                    onExportClick = ::exportChatHistory,
                     onShareContactClick = viewedUserId?.let { userId ->
                         { onShareContact?.invoke(userId) }
                     },
@@ -1118,6 +1167,9 @@ private fun ProfileContent(
     onStartSecretChat: (() -> Unit)? = null,
     onAutoDeleteClick: (() -> Unit)? = null,
     autoDeleteSeconds: Int = 0,
+    canExport: Boolean = false,
+    exporting: Boolean = false,
+    onExportClick: (() -> Unit)? = null,
     onAddMembersClick: () -> Unit = {},
     onEditInfoClick: () -> Unit = {},
     onPermissionsClick: () -> Unit = {},
@@ -1783,6 +1835,50 @@ private fun ProfileContent(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                     modifier = Modifier.clickable(onClick = autoDeleteAction),
+                )
+            }
+        }
+        val exportAction = onExportClick
+        if (
+            canExport &&
+            exportAction != null &&
+            profile.key == chat.id &&
+            !profile.isDeleted
+        ) {
+            item(key = "export_chat") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(
+                                if (exporting) {
+                                    R.string.chat_export_exporting
+                                } else {
+                                    R.string.chat_export_title
+                                },
+                            ),
+                        )
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(R.string.chat_export_supporting))
+                    },
+                    leadingContent = {
+                        if (exporting) {
+                            DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_download),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(
+                        enabled = !exporting,
+                        onClick = exportAction,
+                    ),
                 )
             }
         }

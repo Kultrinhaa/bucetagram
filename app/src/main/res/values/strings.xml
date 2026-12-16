@@ -188,6 +188,18 @@
     <string name="chat_picker_no_stickers_description">Install a sticker pack in Telegram to use it here.</string>
     <string name="chat_picker_empty_pack_title">Empty sticker pack</string>
     <string name="chat_picker_empty_pack_description">This pack does not contain any stickers.</string>
+    <string name="chat_open_sticker_pack">View sticker pack</string>
+    <string name="chat_sticker_pack">Sticker pack</string>
+    <plurals name="chat_sticker_pack_count">
+        <item quantity="one">%1$d sticker</item>
+        <item quantity="other">%1$d stickers</item>
+    </plurals>
+    <string name="chat_sticker_pack_load_failed">Could not load sticker pack</string>
+    <string name="chat_sticker_pack_add">Add stickers</string>
+    <string name="chat_sticker_pack_remove">Remove</string>
+    <string name="chat_sticker_pack_added">Sticker pack added</string>
+    <string name="chat_sticker_pack_removed">Sticker pack removed</string>
+    <string name="chat_sticker_pack_update_failed">Could not update sticker pack</string>
     <string name="chat_picker_no_gifs_title">No saved GIFs</string>
     <string name="chat_picker_no_gifs_description">Save a GIF from a received message to reuse it here.</string>
     <string name="chat_picker_search_stickers">Search stickers</string>

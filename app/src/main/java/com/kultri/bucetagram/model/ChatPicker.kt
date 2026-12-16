@@ -27,6 +27,15 @@ data class StickerPickerItem(
     val isAnimated: Boolean,
 )
 
+data class StickerPackDetails(
+    val id: Long,
+    val title: String,
+    val name: String,
+    val isInstalled: Boolean,
+    val isOfficial: Boolean,
+    val stickers: List<StickerPickerItem>,
+)
+
 data class SavedAnimationItem(
     val fileId: Int,
     val thumbnailFileId: Int?,

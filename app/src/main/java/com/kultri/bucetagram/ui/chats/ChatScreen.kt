@@ -244,6 +244,7 @@ import com.kultri.bucetagram.model.MessageUpload
 import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.SavedAnimationItem
+import com.kultri.bucetagram.model.StickerPackDetails
 import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
@@ -621,6 +622,7 @@ fun ChatScreen(
     var videoViewerIndex by remember(chat.id) { mutableIntStateOf(0) }
     var videoNoteViewerPath by remember(chat.id) { mutableStateOf<String?>(null) }
     var animationViewerPath by remember(chat.id) { mutableStateOf<String?>(null) }
+    var stickerPackSetId by remember(chat.id) { mutableStateOf<Long?>(null) }
     var viewOncePhotoPath by remember(chat.id) { mutableStateOf<String?>(null) }
     var viewOnceVideoPath by remember(chat.id) { mutableStateOf<String?>(null) }
     var replyInAnotherChatSource by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
@@ -1315,6 +1317,25 @@ fun ChatScreen(
         animationViewerPath = path
     }
 
+    fun openStickerPack(setId: Long) {
+        if (setId != 0L) {
+            stickerPackSetId = setId
+        }
+    }
+
+    fun sendStickerItem(sticker: StickerPickerItem) {
+        service.sendSticker(
+            chat.id,
+            sticker,
+            replyTarget,
+            topicId = selectedTopicId,
+            silent = sendSilently,
+        ) { error ->
+            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+        }
+        clearReply()
+    }
+
     fun openViewOnceMedia(message: ChatMessage, media: ChatMedia) {
         val fileId = when (media) {
             is ChatMedia.Photo -> media.fileId
@@ -1834,18 +1855,7 @@ fun ChatScreen(
                                         sendVoiceRecording()
                                     }
                                 },
-                                onSendSticker = { sticker ->
-                                    service.sendSticker(
-                                        chat.id,
-                                        sticker,
-                                        replyTarget,
-                                        topicId = selectedTopicId,
-                                        silent = sendSilently,
-                                    ) { error ->
-                                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                                    }
-                                    clearReply()
-                                },
+                                onSendSticker = { sticker -> sendStickerItem(sticker) },
                                 onSendAnimation = { animation ->
                                     service.sendSavedAnimation(
                                         chatId = chat.id,
@@ -2035,6 +2045,7 @@ fun ChatScreen(
                                 onOpenVideo = ::openVideoViewer,
                                 onOpenVideoNote = ::openVideoNoteViewer,
                                 onOpenAnimation = ::openAnimationViewer,
+                                onOpenStickerPack = ::openStickerPack,
                                 onOpenViewOnce = ::openViewOnceMedia,
                                 onOpenSender = { userId ->
                                     profileInitialUserId = userId
@@ -2613,6 +2624,18 @@ fun ChatScreen(
             startMuted = true,
             showMute = false,
             onDismiss = { animationViewerPath = null },
+        )
+    }
+
+    stickerPackSetId?.let { setId ->
+        StickerPackDialog(
+            setId = setId,
+            service = service,
+            onDismiss = { stickerPackSetId = null },
+            onSendSticker = { sticker ->
+                sendStickerItem(sticker)
+                stickerPackSetId = null
+            },
         )
     }
 
@@ -3816,6 +3839,7 @@ private fun MessageBubble(
     onOpenVideo: (String) -> Unit,
     onOpenVideoNote: (String) -> Unit,
     onOpenAnimation: (String) -> Unit,
+    onOpenStickerPack: (Long) -> Unit,
     onOpenViewOnce: (ChatMessage, ChatMedia) -> Unit,
     onOpenSender: (Long) -> Unit,
     menuExpanded: Boolean,
@@ -4269,6 +4293,11 @@ private fun MessageBubble(
                         is ChatMedia.Sticker -> StickerMessage(
                             media = media,
                             contentColor = contentColor,
+                            onOpenStickerPack = if (selectionMode) {
+                                null
+                            } else {
+                                onOpenStickerPack
+                            },
                         )
                         is ChatMedia.Voice -> VoiceMessage(
                             playbackKey = "${chat.id}:${message.id}",
@@ -6489,11 +6518,13 @@ private fun FullScreenVideoViewer(
 private fun StickerMessage(
     media: ChatMedia.Sticker,
     contentColor: Color,
+    onOpenStickerPack: ((Long) -> Unit)? = null,
 ) {
     val stickerPath = media.path
     val thumbnailPath = media.thumbnailPath
     val animatedWebm = media.isAnimated &&
         stickerPath?.endsWith(".webm", ignoreCase = true) == true
+    val openPackLabel = stringResource(R.string.chat_open_sticker_pack)
     if (animatedWebm) {
         var videoView by remember(stickerPath) { mutableStateOf<VideoView?>(null) }
         DisposableEffect(stickerPath) {
@@ -6502,33 +6533,54 @@ private fun StickerMessage(
                 videoView = null
             }
         }
-        AndroidView(
-            factory = { context ->
-                VideoView(context).apply {
-                    setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
-                    setVideoPath(stickerPath)
-                    setOnPreparedListener { player ->
-                        player.isLooping = true
-                        player.setVolume(0f, 0f)
-                        start()
-                    }
-                    videoView = this
-                }
-            },
+        Box(
             modifier = Modifier
                 .size(160.dp)
                 .clip(RoundedCornerShape(12.dp)),
-        )
+        ) {
+            AndroidView(
+                factory = { context ->
+                    VideoView(context).apply {
+                        setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
+                        setVideoPath(stickerPath)
+                        setOnPreparedListener { player ->
+                            player.isLooping = true
+                            player.setVolume(0f, 0f)
+                            start()
+                        }
+                        videoView = this
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (onOpenStickerPack != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(onClickLabel = openPackLabel) {
+                            onOpenStickerPack.invoke(media.setId)
+                        },
+                )
+            }
+        }
         return
     }
     val imagePath = thumbnailPath ?: stickerPath
+    val openPackModifier = if (onOpenStickerPack != null) {
+        Modifier.clickable(onClickLabel = openPackLabel) {
+            onOpenStickerPack.invoke(media.setId)
+        }
+    } else {
+        Modifier
+    }
     if (imagePath != null) {
         AsyncImage(
             model = File(imagePath),
             contentDescription = stringResource(R.string.preview_sticker),
             modifier = Modifier
                 .size(160.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(12.dp))
+                .then(openPackModifier),
             contentScale = ContentScale.Fit,
         )
     } else {
@@ -6536,6 +6588,7 @@ private fun StickerMessage(
             text = media.emoji.ifBlank { stringResource(R.string.preview_sticker) },
             style = MaterialTheme.typography.displayMedium,
             color = contentColor,
+            modifier = openPackModifier,
         )
     }
 }
@@ -9349,6 +9402,160 @@ private fun wallpaperLabelRes(wallpaper: ChatWallpaper): Int = when (wallpaper) 
     ChatWallpaper.Lavender -> R.string.chat_wallpaper_lavender
     ChatWallpaper.Graphite -> R.string.chat_wallpaper_graphite
     ChatWallpaper.Ocean -> R.string.chat_wallpaper_ocean
+}
+
+@Composable
+private fun StickerPackDialog(
+    setId: Long,
+    service: TdlibService,
+    onDismiss: () -> Unit,
+    onSendSticker: (StickerPickerItem) -> Unit,
+) {
+    var details by remember(setId) { mutableStateOf<StickerPackDetails?>(null) }
+    var loading by remember(setId) { mutableStateOf(true) }
+    var changing by remember(setId) { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    LaunchedEffect(setId) {
+        service.loadStickerPackDetails(setId) { result ->
+            details = result
+            loading = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = details?.title ?: stringResource(R.string.chat_sticker_pack))
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val current = details
+                when {
+                    loading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(96.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            DelayedLoadingIndicator()
+                        }
+                    }
+
+                    current == null -> {
+                        Text(text = stringResource(R.string.chat_sticker_pack_load_failed))
+                    }
+
+                    current.stickers.isEmpty() -> {
+                        Text(text = stringResource(R.string.chat_picker_empty_pack_description))
+                    }
+
+                    else -> {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.chat_sticker_pack_count,
+                                current.stickers.size,
+                                current.stickers.size,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 420.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            items(current.stickers.chunked(4)) { rowStickers ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    rowStickers.forEach { sticker ->
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(1f)
+                                                .clip(MaterialTheme.shapes.medium)
+                                                .clickable {
+                                                    onSendSticker(sticker)
+                                                    onDismiss()
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            PickerThumbnail(
+                                                service = service,
+                                                fileId = sticker.thumbnailFileId,
+                                                initialPath = sticker.thumbnailPath,
+                                                contentDescription = sticker.emoji.ifBlank {
+                                                    stringResource(R.string.preview_sticker)
+                                                },
+                                                placeholderIconRes = R.drawable.ic_sticker,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(6.dp),
+                                            )
+                                        }
+                                    }
+                                    repeat(4 - rowStickers.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val current = details
+            if (current != null && current.stickers.isNotEmpty()) {
+                TextButton(
+                    enabled = !changing,
+                    onClick = {
+                        changing = true
+                        val installing = !current.isInstalled
+                        service.setStickerPackInstalled(setId, installing) { success ->
+                            changing = false
+                            if (success) {
+                                details = current.copy(isInstalled = installing)
+                                Toast.makeText(
+                                    context,
+                                    if (installing) {
+                                        R.string.chat_sticker_pack_added
+                                    } else {
+                                        R.string.chat_sticker_pack_removed
+                                    },
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    R.string.chat_sticker_pack_update_failed,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (current.isInstalled) {
+                                R.string.chat_sticker_pack_remove
+                            } else {
+                                R.string.chat_sticker_pack_add
+                            },
+                        ),
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        },
+    )
 }
 
 @Composable

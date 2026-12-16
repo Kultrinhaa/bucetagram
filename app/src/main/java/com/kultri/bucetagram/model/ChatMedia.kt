@@ -61,6 +61,7 @@ sealed interface ChatMedia {
         val isAnimated: Boolean,
         val thumbnailFileId: Int? = null,
         val thumbnailPath: String? = null,
+        val setId: Long = 0L,
     ) : ChatMedia
 
     data class Voice(

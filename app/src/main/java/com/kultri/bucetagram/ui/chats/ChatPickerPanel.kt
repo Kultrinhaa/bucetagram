@@ -587,7 +587,7 @@ private fun StickerCell(
 }
 
 @Composable
-private fun PickerThumbnail(
+internal fun PickerThumbnail(
     service: TdlibService,
     fileId: Int?,
     initialPath: String?,

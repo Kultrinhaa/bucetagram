@@ -57,6 +57,7 @@ import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.SavedAnimationItem
 import com.kultri.bucetagram.model.StickerPackItem
 import com.kultri.bucetagram.model.StickerPackKind
+import com.kultri.bucetagram.model.StickerPackDetails
 import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.TwoStepState
@@ -2565,6 +2566,46 @@ class TdlibService private constructor(context: Context) {
                 val items = set.stickers.orEmpty().mapNotNull(::toStickerPickerItem)
                 stickerPackItemsCache[packId] = items
                 mainHandler.post { onResult(items) }
+            }
+        }
+    }
+
+    fun loadStickerPackDetails(
+        setId: Long,
+        onResult: (StickerPackDetails?) -> Unit,
+    ) {
+        scope.launch {
+            send(
+                TdApi.GetStickerSet(setId),
+                onError = { mainHandler.post { onResult(null) } },
+            ) { set ->
+                val items = set.stickers.orEmpty().mapNotNull(::toStickerPickerItem)
+                stickerPackItemsCache[setId] = items
+                val details = StickerPackDetails(
+                    id = set.id,
+                    title = set.title.ifBlank { set.name },
+                    name = set.name,
+                    isInstalled = set.isInstalled,
+                    isOfficial = set.isOfficial,
+                    stickers = items,
+                )
+                mainHandler.post { onResult(details) }
+            }
+        }
+    }
+
+    fun setStickerPackInstalled(
+        setId: Long,
+        installed: Boolean,
+        onResult: (Boolean) -> Unit,
+    ) {
+        scope.launch {
+            send(
+                TdApi.ChangeStickerSet(setId, installed, false),
+                onError = { mainHandler.post { onResult(false) } },
+            ) {
+                stickerPacksCache = null
+                mainHandler.post { onResult(true) }
             }
         }
     }
@@ -6600,6 +6641,7 @@ class TdlibService private constructor(context: Context) {
                     isAnimated = animated,
                     thumbnailFileId = thumbnail?.id,
                     thumbnailPath = requestFile(thumbnail, priority = 12),
+                    setId = sticker.setId,
                 )
             }
             is TdApi.MessageVoiceNote -> {

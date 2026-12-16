@@ -10,6 +10,7 @@ class ChatMediaTest {
     fun kindMatchesEveryMediaSubtype() {
         assertEquals(ChatMediaKind.Photo, ChatMedia.Photo(1, null, 100, 100).kind)
         assertEquals(ChatMediaKind.Sticker, ChatMedia.Sticker(2, null, "😀", false).kind)
+        assertEquals(42L, ChatMedia.Sticker(2, null, "😀", false, setId = 42L).setId)
         assertEquals(ChatMediaKind.Voice, ChatMedia.Voice(3, null, 5).kind)
         assertEquals(
             ChatMediaKind.Video,

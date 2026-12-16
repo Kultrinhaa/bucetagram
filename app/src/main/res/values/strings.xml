@@ -150,6 +150,9 @@
     <string name="chat_media_fullscreen">Full screen</string>
     <string name="chat_media_next">Next</string>
     <string name="chat_media_previous">Previous</string>
+    <string name="chat_upload_video">Uploading video</string>
+    <string name="chat_upload_video_message">Uploading video message</string>
+    <string name="chat_upload_cancel">Cancel upload</string>
     <string name="chat_send_spoiler">Send with spoiler</string>
     <string name="chat_send_view_once">Send view once</string>
     <string name="chat_action_attach">Attach</string>

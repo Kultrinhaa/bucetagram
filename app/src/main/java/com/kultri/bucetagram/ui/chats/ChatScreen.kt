@@ -234,6 +234,7 @@ import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
+import com.kultri.bucetagram.model.MessageUpload
 import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.SavedAnimationItem
@@ -1910,6 +1911,9 @@ fun ChatScreen(
                                 onPinToggle = onPinToggle,
                                 onDelete = { deleteTarget = it },
                                 onRetry = onRetryMessage,
+                                onCancelUpload = { target ->
+                                    service.deleteMessage(target, revoke = true)
+                                },
                                 onToggleReaction = { target, reaction ->
                                     service.toggleMessageReaction(target, reaction)
                                 },
@@ -3678,6 +3682,7 @@ private fun MessageBubble(
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
     onRetry: (ChatMessage) -> Unit,
+    onCancelUpload: (ChatMessage) -> Unit,
     onToggleReaction: (ChatMessage, MessageReaction) -> Unit,
     onMoreReactions: (ChatMessage) -> Unit,
     onVotePoll: (ChatMessage, List<Int>) -> Unit,
@@ -4113,13 +4118,17 @@ private fun MessageBubble(
                         )
                         is ChatMedia.Video -> VideoMessage(
                             media = media,
+                            upload = message.upload,
                             contentColor = contentColor,
+                            onCancelUpload = { onCancelUpload(message) },
                             onOpenVideo = onOpenVideo,
                             onOpenViewOnce = { onOpenViewOnce(message, media) },
                         )
                         is ChatMedia.VideoNote -> VideoNoteMessage(
                             media = media,
+                            upload = message.upload,
                             contentColor = contentColor,
+                            onCancelUpload = { onCancelUpload(message) },
                             onOpenViewOnce = { onOpenViewOnce(message, media) },
                         )
                         is ChatMedia.Animation -> AnimationMessage(
@@ -6158,16 +6167,28 @@ private fun VoiceMessage(
 private fun VideoMessage(
     media: ChatMedia.Video,
     contentColor: Color,
+    upload: MessageUpload?,
+    onCancelUpload: () -> Unit,
     onOpenVideo: (String) -> Unit,
     onOpenViewOnce: () -> Unit,
 ) {
+    val uploadDescription = stringResource(R.string.chat_upload_video)
     if (media.isSecret) {
         Column {
-            ViewOncePlaceholder(
-                isVideo = true,
-                contentColor = contentColor,
-                onOpen = onOpenViewOnce,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                ViewOncePlaceholder(
+                    isVideo = true,
+                    contentColor = contentColor,
+                    onOpen = onOpenViewOnce,
+                )
+                upload?.let {
+                    MediaUploadProgress(
+                        upload = it,
+                        contentDescription = uploadDescription,
+                        onCancel = onCancelUpload,
+                    )
+                }
+            }
             MediaCaption(
                 caption = media.caption,
                 contentColor = contentColor,
@@ -6269,7 +6290,7 @@ private fun VideoMessage(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (!playing) {
+                        if (!playing && upload == null) {
                             Surface(
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.45f),
@@ -6315,6 +6336,14 @@ private fun VideoMessage(
                     }
                 }
             }
+            upload?.let {
+                MediaUploadProgress(
+                    upload = it,
+                    contentDescription = uploadDescription,
+                    onCancel = onCancelUpload,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
         }
         MediaCaption(
             caption = media.caption,
@@ -6328,14 +6357,26 @@ private fun VideoMessage(
 private fun VideoNoteMessage(
     media: ChatMedia.VideoNote,
     contentColor: Color,
+    upload: MessageUpload?,
+    onCancelUpload: () -> Unit,
     onOpenViewOnce: () -> Unit,
 ) {
+    val uploadDescription = stringResource(R.string.chat_upload_video_message)
     if (media.isSecret) {
-        ViewOncePlaceholder(
-            isVideo = true,
-            contentColor = contentColor,
-            onOpen = onOpenViewOnce,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            ViewOncePlaceholder(
+                isVideo = true,
+                contentColor = contentColor,
+                onOpen = onOpenViewOnce,
+            )
+            upload?.let {
+                MediaUploadProgress(
+                    upload = it,
+                    contentDescription = uploadDescription,
+                    onCancel = onCancelUpload,
+                )
+            }
+        }
         return
     }
     val videoPath = media.path
@@ -6431,7 +6472,7 @@ private fun VideoNoteMessage(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (!playing) {
+                if (!playing && upload == null) {
                     Surface(
                         shape = CircleShape,
                         color = Color.Black.copy(alpha = 0.45f),
@@ -6447,6 +6488,14 @@ private fun VideoNoteMessage(
                     }
                 }
             }
+        }
+        upload?.let {
+            MediaUploadProgress(
+                upload = it,
+                contentDescription = uploadDescription,
+                onCancel = onCancelUpload,
+                modifier = Modifier.align(Alignment.Center),
+            )
         }
     }
 }

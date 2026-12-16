@@ -736,7 +736,7 @@ fun ChatScreen(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or
                         Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
-                .setClipData(ClipData.newRawUri("", uri))
+            intent.clipData = ClipData.newRawUri("", uri)
             cameraCapturePath = file.absolutePath
             cameraLauncher.launch(intent)
         }.onFailure {

@@ -1744,6 +1744,25 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    private fun messageSendOptions(silent: Boolean): TdApi.MessageSendOptions? {
+        if (!silent) {
+            return null
+        }
+        return TdApi.MessageSendOptions(
+            null,
+            true,
+            false,
+            false,
+            false,
+            0L,
+            false,
+            null,
+            0L,
+            0,
+            false,
+        )
+    }
+
     fun sendMedia(
         chatId: Long,
         uri: Uri,
@@ -1752,6 +1771,7 @@ class TdlibService private constructor(context: Context) {
         viewOnce: Boolean = false,
         spoiler: Boolean = false,
         topicId: Int? = null,
+        silent: Boolean = false,
     ) {
         cancelTyping(chatId)
         scope.launch {
@@ -1763,7 +1783,14 @@ class TdlibService private constructor(context: Context) {
             val content = buildInputMessageContent(prepared, caption, viewOnce, spoiler)
             val replyTo = inputReplyTo(reply)
             send(
-                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
+                TdApi.SendMessage(
+                    chatId,
+                    inputTopic(topicId),
+                    replyTo,
+                    messageSendOptions(silent),
+                    null,
+                    content,
+                ),
                 onError = { error -> _settingsError.value = mapError(error) },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -1781,6 +1808,7 @@ class TdlibService private constructor(context: Context) {
         viewOnce: Boolean = false,
         spoiler: Boolean = false,
         topicId: Int? = null,
+        silent: Boolean = false,
     ) {
         if (uris.isEmpty()) {
             return
@@ -1795,12 +1823,13 @@ class TdlibService private constructor(context: Context) {
                     viewOnce = true,
                     spoiler = spoiler,
                     topicId = topicId,
+                    silent = silent,
                 )
             }
             return
         }
         if (uris.size == 1 || viewOnce) {
-            sendMedia(chatId, uris.first(), caption, reply, viewOnce, spoiler, topicId)
+            sendMedia(chatId, uris.first(), caption, reply, viewOnce, spoiler, topicId, silent)
             return
         }
         cancelTyping(chatId)
@@ -1820,7 +1849,7 @@ class TdlibService private constructor(context: Context) {
                     chatId,
                     inputTopic(topicId),
                     inputReplyTo(reply),
-                    null,
+                    messageSendOptions(silent),
                     contents,
                 ),
                 onError = { error -> _settingsError.value = mapError(error) },
@@ -1837,6 +1866,7 @@ class TdlibService private constructor(context: Context) {
         userId: Long,
         reply: ReplyTarget?,
         topicId: Int? = null,
+        silent: Boolean = false,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -1858,7 +1888,7 @@ class TdlibService private constructor(context: Context) {
                         chatId,
                         inputTopic(topicId),
                         replyTo,
-                        null,
+                        messageSendOptions(silent),
                         null,
                         TdApi.InputMessageContact(contact),
                     ),
@@ -1879,6 +1909,7 @@ class TdlibService private constructor(context: Context) {
         allowsMultipleAnswers: Boolean,
         reply: ReplyTarget?,
         topicId: Int? = null,
+        silent: Boolean = false,
         onError: (String) -> Unit = {},
     ) {
         val cleanQuestion = question.trim()
@@ -1909,7 +1940,14 @@ class TdlibService private constructor(context: Context) {
                 false,
             )
             send(
-                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
+                TdApi.SendMessage(
+                    chatId,
+                    inputTopic(topicId),
+                    replyTo,
+                    messageSendOptions(silent),
+                    null,
+                    content,
+                ),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -1966,6 +2004,7 @@ class TdlibService private constructor(context: Context) {
         horizontalAccuracy: Double,
         reply: ReplyTarget?,
         topicId: Int? = null,
+        silent: Boolean = false,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -1975,7 +2014,14 @@ class TdlibService private constructor(context: Context) {
                 TdApi.Location(latitude, longitude, horizontalAccuracy),
             )
             send(
-                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
+                TdApi.SendMessage(
+                    chatId,
+                    inputTopic(topicId),
+                    replyTo,
+                    messageSendOptions(silent),
+                    null,
+                    content,
+                ),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -1991,6 +2037,7 @@ class TdlibService private constructor(context: Context) {
         durationSeconds: Int,
         reply: ReplyTarget?,
         topicId: Int? = null,
+        silent: Boolean = false,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -2006,7 +2053,14 @@ class TdlibService private constructor(context: Context) {
                 null,
             )
             send(
-                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
+                TdApi.SendMessage(
+                    chatId,
+                    inputTopic(topicId),
+                    replyTo,
+                    messageSendOptions(silent),
+                    null,
+                    content,
+                ),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -2021,6 +2075,7 @@ class TdlibService private constructor(context: Context) {
         sticker: StickerPickerItem,
         reply: ReplyTarget?,
         topicId: Int? = null,
+        silent: Boolean = false,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -2035,7 +2090,14 @@ class TdlibService private constructor(context: Context) {
                 sticker.emoji,
             )
             send(
-                TdApi.SendMessage(chatId, inputTopic(topicId), inputReplyTo(reply), null, null, content),
+                TdApi.SendMessage(
+                    chatId,
+                    inputTopic(topicId),
+                    inputReplyTo(reply),
+                    messageSendOptions(silent),
+                    null,
+                    content,
+                ),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -2050,6 +2112,7 @@ class TdlibService private constructor(context: Context) {
         animation: SavedAnimationItem,
         reply: ReplyTarget?,
         topicId: Int? = null,
+        silent: Boolean = false,
         onError: (String) -> Unit = {},
     ) {
         cancelTyping(chatId)
@@ -2068,7 +2131,14 @@ class TdlibService private constructor(context: Context) {
                 false,
             )
             send(
-                TdApi.SendMessage(chatId, inputTopic(topicId), inputReplyTo(reply), null, null, content),
+                TdApi.SendMessage(
+                    chatId,
+                    inputTopic(topicId),
+                    inputReplyTo(reply),
+                    messageSendOptions(silent),
+                    null,
+                    content,
+                ),
                 onError = { error -> mainHandler.post { onError(mapError(error)) } },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {
@@ -2580,6 +2650,7 @@ class TdlibService private constructor(context: Context) {
         reply: ReplyTarget?,
         quote: TdApi.InputTextQuote? = null,
         topicId: Int? = null,
+        silent: Boolean = false,
         onSent: () -> Unit = {},
         onError: (String) -> Unit = {},
     ) {
@@ -2597,7 +2668,14 @@ class TdlibService private constructor(context: Context) {
             )
             val replyTo = inputReplyTo(reply, quote)
             send(
-                TdApi.SendMessage(chatId, inputTopic(topicId), replyTo, null, null, content),
+                TdApi.SendMessage(
+                    chatId,
+                    inputTopic(topicId),
+                    replyTo,
+                    messageSendOptions(silent),
+                    null,
+                    content,
+                ),
                 onError = { error -> onError(mapError(error)) },
             ) { message ->
                 if (loadedMessageChats.contains(chatId)) {

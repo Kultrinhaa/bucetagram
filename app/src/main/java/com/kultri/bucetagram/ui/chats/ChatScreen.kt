@@ -386,8 +386,8 @@ fun ChatScreen(
     historyState: MessageHistoryState,
     onLoad: () -> Unit,
     onLoadOlder: () -> Unit,
-    onSend: (String, ReplyTarget?, TdApi.InputTextQuote?, Int?) -> Unit,
-    onAttach: (List<Uri>, String?, ReplyTarget?, Boolean, Boolean, Int?) -> Unit,
+    onSend: (String, ReplyTarget?, TdApi.InputTextQuote?, Int?, Boolean) -> Unit,
+    onAttach: (List<Uri>, String?, ReplyTarget?, Boolean, Boolean, Int?, Boolean) -> Unit,
     onEdit: (ChatMessage, String) -> Unit,
     onPinToggle: (ChatMessage, Boolean) -> Unit,
     onDelete: (ChatMessage) -> Unit,
@@ -645,6 +645,7 @@ fun ChatScreen(
                 mediaViewOnce,
                 mediaSpoiler,
                 selectedTopicId,
+                sendSilently,
             )
             draft = ""
             clearReply()
@@ -663,6 +664,7 @@ fun ChatScreen(
                 mediaViewOnce,
                 mediaSpoiler,
                 selectedTopicId,
+                sendSilently,
             )
             draft = ""
             clearReply()
@@ -736,6 +738,7 @@ fun ChatScreen(
             durationSeconds = note.durationSeconds,
             reply = replyTarget,
             topicId = selectedTopicId,
+            silent = sendSilently,
         ) { error ->
             Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
         }
@@ -753,6 +756,7 @@ fun ChatScreen(
                     horizontalAccuracy = location.accuracyMeters,
                     reply = replyTarget,
                     topicId = selectedTopicId,
+                    silent = sendSilently,
                 ) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
@@ -817,6 +821,9 @@ fun ChatScreen(
     val preferences = remember(context) { AppPreferences(context) }
     var chatWallpaper by remember(chat.id) {
         mutableStateOf(preferences.chatWallpaper(chat.id))
+    }
+    var sendSilently by remember(chat.id) {
+        mutableStateOf(preferences.chatSendSilently(chat.id))
     }
     var showWallpaperDialog by remember(chat.id) { mutableStateOf(false) }
     var showNotificationDialog by remember(chat.id) { mutableStateOf(false) }
@@ -939,7 +946,7 @@ fun ChatScreen(
             val text = draft.trim()
             if (text.isNotEmpty()) {
                 val target = replyTarget
-                onSend(text, target, inputQuote(target), selectedTopicId)
+                onSend(text, target, inputQuote(target), selectedTopicId, sendSilently)
                 draft = ""
                 clearReply()
             }
@@ -1364,6 +1371,11 @@ fun ChatScreen(
                         onDeleteChat = { showDeleteChatDialog = true },
                         onWallpaper = { showWallpaperDialog = true },
                         onOpenNotifications = { showNotificationDialog = true },
+                        sendSilently = sendSilently,
+                        onToggleSendSilently = {
+                            sendSilently = !sendSilently
+                            preferences.setChatSendSilently(chat.id, sendSilently)
+                        },
                         onOpenScheduled = if (chat.hasScheduledMessages) {
                             {
                                 showScheduledMessages = true
@@ -1492,6 +1504,7 @@ fun ChatScreen(
                                         sticker,
                                         replyTarget,
                                         topicId = selectedTopicId,
+                                        silent = sendSilently,
                                     ) { error ->
                                         Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                                     }
@@ -1503,6 +1516,7 @@ fun ChatScreen(
                                         animation = animation,
                                         reply = replyTarget,
                                         topicId = selectedTopicId,
+                                        silent = sendSilently,
                                         onError = { error ->
                                             Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                                         },
@@ -1998,6 +2012,7 @@ fun ChatScreen(
                     contact.userId,
                     replyTarget,
                     topicId = selectedTopicId,
+                    silent = sendSilently,
                 ) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
@@ -2018,6 +2033,7 @@ fun ChatScreen(
                     allowsMultipleAnswers = allowsMultiple,
                     reply = replyTarget,
                     topicId = selectedTopicId,
+                    silent = sendSilently,
                 ) { error ->
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
@@ -2191,6 +2207,7 @@ fun ChatScreen(
                     chatId = chat.id,
                     userId = userId,
                     reply = null,
+                    silent = sendSilently,
                     onError = { message ->
                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     },
@@ -2328,6 +2345,8 @@ private fun ChatTopBar(
     onOpenScheduled: (() -> Unit)? = null,
     onWallpaper: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
+    sendSilently: Boolean = false,
+    onToggleSendSilently: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -2434,6 +2453,30 @@ private fun ChatTopBar(
                         onClick = {
                             showMenu = false
                             onWallpaper()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_send_silently),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_notifications_off),
+                                contentDescription = null,
+                            )
+                        },
+                        trailingIcon = {
+                            Switch(
+                                checked = sendSilently,
+                                onCheckedChange = null,
+                            )
+                        },
+                        onClick = {
+                            onToggleSendSilently()
+                            showMenu = false
                         },
                     )
                     DropdownMenuItem(

@@ -126,8 +126,8 @@ fun BucetagramApp(
     historyStates: Map<Long, MessageHistoryState>,
     onLoadMessages: (Long) -> Unit,
     onLoadOlderMessages: (Long) -> Unit,
-    onSendMessage: (Long, String, ReplyTarget?, TdApi.InputTextQuote?, Int?) -> Unit,
-    onSendMedia: (Long, List<Uri>, String?, ReplyTarget?, Boolean, Boolean, Int?) -> Unit,
+    onSendMessage: (Long, String, ReplyTarget?, TdApi.InputTextQuote?, Int?, Boolean) -> Unit,
+    onSendMedia: (Long, List<Uri>, String?, ReplyTarget?, Boolean, Boolean, Int?, Boolean) -> Unit,
     onDeleteMessage: (ChatMessage) -> Unit,
     onLogout: () -> Unit,
     service: TdlibService,
@@ -352,11 +352,20 @@ fun BucetagramApp(
                 historyState = historyStates[chat.id] ?: MessageHistoryState(),
                 onLoad = { onLoadMessages(chat.id) },
                 onLoadOlder = { onLoadOlderMessages(chat.id) },
-                onSend = { text, reply, quote, topicId ->
-                    onSendMessage(chat.id, text, reply, quote, topicId)
+                onSend = { text, reply, quote, topicId, silent ->
+                    onSendMessage(chat.id, text, reply, quote, topicId, silent)
                 },
-                onAttach = { uris, caption, reply, viewOnce, spoiler, topicId ->
-                    onSendMedia(chat.id, uris, caption, reply, viewOnce, spoiler, topicId)
+                onAttach = { uris, caption, reply, viewOnce, spoiler, topicId, silent ->
+                    onSendMedia(
+                        chat.id,
+                        uris,
+                        caption,
+                        reply,
+                        viewOnce,
+                        spoiler,
+                        topicId,
+                        silent,
+                    )
                 },
                 onEdit = { message, text ->
                     service.editMessage(message.chatId, message.id, text)
@@ -850,7 +859,7 @@ fun BucetagramApp(
                 val text = payload.text?.trim()?.takeIf { it.isNotEmpty() }
                 if (payload.uris.isEmpty()) {
                     if (text != null) {
-                        onSendMessage(destination.id, text, null, null, null)
+                        onSendMessage(destination.id, text, null, null, null, false)
                     }
                 } else {
                     onSendMedia(
@@ -861,6 +870,7 @@ fun BucetagramApp(
                         false,
                         false,
                         null,
+                        false,
                     )
                 }
                 Toast.makeText(context, R.string.share_target_sent, Toast.LENGTH_SHORT).show()

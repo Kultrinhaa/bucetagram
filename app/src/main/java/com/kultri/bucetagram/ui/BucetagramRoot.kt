@@ -100,10 +100,10 @@ fun BucetagramRoot(
                 historyStates = historyStates,
                 onLoadMessages = service::loadMessages,
                 onLoadOlderMessages = service::loadOlderMessages,
-                onSendMessage = { chatId, text, reply, quote, topicId ->
-                    service.sendMessage(chatId, text, reply, quote, topicId)
+                onSendMessage = { chatId, text, reply, quote, topicId, silent ->
+                    service.sendMessage(chatId, text, reply, quote, topicId, silent)
                 },
-                onSendMedia = { chatId, uris, caption, reply, viewOnce, spoiler, topicId ->
+                onSendMedia = { chatId, uris, caption, reply, viewOnce, spoiler, topicId, silent ->
                     service.sendMediaAlbum(
                         chatId,
                         uris,
@@ -112,6 +112,7 @@ fun BucetagramRoot(
                         viewOnce,
                         spoiler,
                         topicId,
+                        silent,
                     )
                 },
                 onDeleteMessage = service::deleteMessage,

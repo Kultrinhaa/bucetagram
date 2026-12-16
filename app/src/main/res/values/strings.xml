@@ -890,4 +890,5 @@
     <string name="proxy_status_enabled">Enabled</string>
     <string name="proxy_status_disabled">Disabled</string>
     <string name="chat_translation_loading">Translating…</string>
+    <string name="chat_send_silently">Send silently</string>
 </resources>

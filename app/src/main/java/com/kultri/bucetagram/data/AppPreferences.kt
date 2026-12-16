@@ -216,6 +216,15 @@ class AppPreferences(context: Context) {
             .apply()
     }
 
+    fun chatSendSilently(chatId: Long): Boolean =
+        preferences.getBoolean("$KEY_CHAT_SEND_SILENTLY_PREFIX$chatId", false)
+
+    fun setChatSendSilently(chatId: Long, silent: Boolean) {
+        preferences.edit()
+            .putBoolean("$KEY_CHAT_SEND_SILENTLY_PREFIX$chatId", silent)
+            .apply()
+    }
+
     private companion object {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_HEADER_TITLE_MODE = "header_title_mode"
@@ -230,6 +239,7 @@ class AppPreferences(context: Context) {
         const val KEY_BUBBLE_STYLE = "bubble_style"
         const val KEY_PENDING_JOIN_REQUESTS = "pending_join_requests"
         const val KEY_CHAT_WALLPAPER_PREFIX = "chat_wallpaper_"
+        const val KEY_CHAT_SEND_SILENTLY_PREFIX = "chat_send_silently_"
         const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         const val KEY_NOTIFICATION_PREVIEWS = "notification_previews"
         const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"

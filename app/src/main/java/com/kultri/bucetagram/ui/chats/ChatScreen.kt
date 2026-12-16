@@ -3442,6 +3442,7 @@ private fun MessageBubble(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
+    val bigEmojiScale = remember(message.text) { bigEmojiScale(message.text) }
 
     val density = LocalDensity.current
     val haptic = rememberLongPressHaptic()
@@ -3858,17 +3859,27 @@ private fun MessageBubble(
                             media = media,
                             contentColor = contentColor,
                         )
-                        null -> Text(
-                            text = formattedAnnotatedString(
-                                message.text,
-                                message.textEntities,
-                                revealSpoilers = spoilersRevealed,
-                                spoilerColor = contentColor.copy(alpha = 0.92f),
-                            ),
-                            style = MaterialTheme.typography.bodyLarge
-                                .withFontScale(textScale),
-                            color = contentColor,
-                        )
+                        null -> {
+                            val emojiOnly = bigEmojiScale > 0f &&
+                                message.textEntities.isEmpty() &&
+                                message.linkPreview == null
+                            val textStyle = when {
+                                emojiOnly && bigEmojiScale >= 2f ->
+                                    MaterialTheme.typography.displaySmall
+                                emojiOnly -> MaterialTheme.typography.headlineLarge
+                                else -> MaterialTheme.typography.bodyLarge
+                            }
+                            Text(
+                                text = formattedAnnotatedString(
+                                    message.text,
+                                    message.textEntities,
+                                    revealSpoilers = spoilersRevealed,
+                                    spoilerColor = contentColor.copy(alpha = 0.92f),
+                                ),
+                                style = textStyle.withFontScale(textScale),
+                                color = contentColor,
+                            )
+                        }
                     }
                 }
 
@@ -6348,6 +6359,73 @@ private fun ChatMessage.canBeForwarded(): Boolean = when (val current = media) {
     is ChatMedia.Video -> !current.isSecret
     is ChatMedia.Expired -> false
     else -> true
+}
+
+private fun bigEmojiScale(text: String): Float {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) {
+        return 0f
+    }
+    val codePoints = trimmed.codePoints().toArray()
+    if (codePoints.size > 16) {
+        return 0f
+    }
+    var count = 0
+    var joined = false
+    var previousRegional = false
+    for (cp in codePoints) {
+        when {
+            cp == 0x200D -> joined = true
+            cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3 -> Unit
+            cp in 0x1F3FB..0x1F3FF -> Unit
+            Character.isWhitespace(cp) -> {
+                if (cp == '\n'.code) {
+                    return 0f
+                }
+                joined = false
+                previousRegional = false
+            }
+            cp in 0x1F1E6..0x1F1FF -> {
+                if (!joined && !previousRegional) {
+                    count += 1
+                }
+                joined = false
+                previousRegional = true
+            }
+            isEmojiCodePoint(cp) -> {
+                if (!joined) {
+                    count += 1
+                }
+                joined = false
+                previousRegional = false
+            }
+            else -> return 0f
+        }
+    }
+    return when {
+        count == 1 -> 2.4f
+        count <= 3 -> 1.8f
+        else -> 0f
+    }
+}
+
+private fun isEmojiCodePoint(cp: Int): Boolean {
+    return cp in 0x1F000..0x1FAFF ||
+        cp in 0x2600..0x27BF ||
+        cp in 0x2190..0x21FF ||
+        cp in 0x2300..0x23FF ||
+        cp in 0x2B00..0x2BFF ||
+        cp in 0x1F1E6..0x1F1FF ||
+        cp == 0x00A9 ||
+        cp == 0x00AE ||
+        cp == 0x203C ||
+        cp == 0x2049 ||
+        cp == 0x2122 ||
+        cp == 0x2139 ||
+        cp == 0x3030 ||
+        cp == 0x303D ||
+        cp == 0x3297 ||
+        cp == 0x3299
 }
 
 private fun TextStyle.withFontScale(scale: Float): TextStyle = copy(

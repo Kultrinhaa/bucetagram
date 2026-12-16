@@ -22,8 +22,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +88,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -1878,7 +1884,7 @@ private fun FolderIconOption(
 ) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(MaterialTheme.shapes.medium)
             .background(
                 if (selected) {
@@ -1887,7 +1893,11 @@ private fun FolderIconOption(
                     Color.Transparent
                 },
             )
-            .clickable(onClick = onClick),
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (name.isBlank()) {
@@ -3151,6 +3161,7 @@ private fun copyFormatSampleMessages(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemeSettingsScreen(
     themeMode: ThemeMode,
@@ -3214,30 +3225,45 @@ private fun ThemeSettingsScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     AccentPalette.entries.forEach { palette ->
                         val swatch = accentSwatchColor(palette)
+                        val selected = palette == accentPalette
+                        val label = stringResource(accentPaletteLabelRes(palette))
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(swatch)
-                                .border(
-                                    width = if (palette == accentPalette) 3.dp else 1.dp,
-                                    color = if (palette == accentPalette) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    },
-                                    shape = CircleShape,
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = { onAccentPaletteChange(palette) },
                                 )
-                                .clickable { onAccentPaletteChange(palette) },
-                        )
+                                .semantics { this.contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .border(
+                                        width = if (selected) 3.dp else 1.dp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        shape = CircleShape,
+                                    ),
+                            )
+                        }
                     }
                 }
             }
@@ -3833,6 +3859,17 @@ private fun bubbleStyleLabelRes(style: BubbleStyle): Int = when (style) {
     BubbleStyle.Rounded -> R.string.bubble_style_rounded
     BubbleStyle.Soft -> R.string.bubble_style_soft
     BubbleStyle.Square -> R.string.bubble_style_square
+}
+
+private fun accentPaletteLabelRes(palette: AccentPalette): Int = when (palette) {
+    AccentPalette.Default -> R.string.themes_accent_default
+    AccentPalette.Blue -> R.string.themes_accent_blue
+    AccentPalette.Teal -> R.string.themes_accent_teal
+    AccentPalette.Purple -> R.string.themes_accent_purple
+    AccentPalette.Orange -> R.string.themes_accent_orange
+    AccentPalette.Pink -> R.string.themes_accent_pink
+    AccentPalette.Green -> R.string.themes_accent_green
+    AccentPalette.Red -> R.string.themes_accent_red
 }
 
 private fun accentSwatchColor(palette: AccentPalette): Color = when (palette) {

@@ -22,11 +22,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -184,7 +184,7 @@ private fun EmojiPickerContent(
                         }
                     }
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(42.dp),
+                        columns = GridCells.Adaptive(48.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -431,13 +431,7 @@ private fun StickerSearchField(
             },
         )
         if (query.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable { onQueryChange("") },
-                contentAlignment = Alignment.Center,
-            ) {
+            IconButton(onClick = { onQueryChange("") }) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = stringResource(R.string.chat_picker_search_clear),

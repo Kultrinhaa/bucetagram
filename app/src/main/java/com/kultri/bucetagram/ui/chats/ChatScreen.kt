@@ -108,6 +108,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -168,6 +169,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -2419,7 +2421,6 @@ private fun PinnedMessageBar(
             }
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
@@ -3482,6 +3483,7 @@ private fun UnreadDividerRow(modifier: Modifier = Modifier) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun MessageBubble(
     chat: ChatSummary,
     message: ChatMessage,
@@ -3550,6 +3552,7 @@ private fun MessageBubble(
         MaterialTheme.colorScheme.onSurface
     }
     val bigEmojiScale = remember(message.text) { bigEmojiScale(message.text) }
+    val retryLabel = stringResource(R.string.action_retry)
 
     val density = LocalDensity.current
     val haptic = rememberLongPressHaptic()
@@ -3678,7 +3681,7 @@ private fun MessageBubble(
         ) {
             if (!outgoing && chat.isGroup) {
                 if (groupedWithNewer) {
-                    Spacer(modifier = Modifier.size(28.dp))
+                    Spacer(modifier = Modifier.size(48.dp))
                 } else {
                     SenderAvatar(
                         message = message,
@@ -4113,26 +4116,34 @@ private fun MessageBubble(
                                 modifier = Modifier.size(14.dp),
                                 tint = contentColor.copy(alpha = 0.7f),
                             )
-                            MessageSendState.Failed -> Icon(
-                                painter = painterResource(R.drawable.ic_error),
-                                contentDescription = stringResource(
-                                    if (message.canRetry) {
-                                        R.string.chat_message_failed
-                                    } else {
-                                        R.string.chat_message_not_sent
-                                    },
-                                ),
+                            MessageSendState.Failed -> Box(
                                 modifier = Modifier
-                                    .size(18.dp)
+                                    .minimumInteractiveComponentSize()
                                     .then(
                                         if (message.canRetry) {
-                                            Modifier.clickable { onRetry(message) }
+                                            Modifier.clickable(
+                                                onClickLabel = retryLabel,
+                                                role = Role.Button,
+                                            ) { onRetry(message) }
                                         } else {
                                             Modifier
                                         },
                                     ),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_error),
+                                    contentDescription = stringResource(
+                                        if (message.canRetry) {
+                                            R.string.chat_message_failed
+                                        } else {
+                                            R.string.chat_message_not_sent
+                                        },
+                                    ),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
                             MessageSendState.Sent -> if (message.read) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_done_all),
@@ -4162,11 +4173,12 @@ private fun MessageBubble(
                 onDismissRequest = { onMenuExpandedChange(false) },
                 modifier = Modifier.widthIn(min = 280.dp),
             ) {
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     quickReactions.forEach { emoji ->
                         val chosen = message.reactions.any {
@@ -4174,7 +4186,7 @@ private fun MessageBubble(
                         }
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .clickable {
                                     onMenuExpandedChange(false)
@@ -4193,7 +4205,7 @@ private fun MessageBubble(
                     }
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .clickable {
                                 onMenuExpandedChange(false)
@@ -4834,28 +4846,46 @@ private fun ReactionChip(
 
 @Composable
 private fun SenderAvatar(message: ChatMessage, onClick: (() -> Unit)? = null) {
-    Surface(
+    val openProfileLabel = stringResource(R.string.cd_open_profile)
+    Box(
         modifier = Modifier
-            .size(28.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+            .size(48.dp)
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(
+                            onClickLabel = openProfileLabel,
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            val photoPath = message.senderPhotoPath
-            if (photoPath != null) {
-                AsyncImage(
-                    model = File(photoPath),
-                    contentDescription = stringResource(R.string.cd_avatar),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Text(
-                    text = message.senderName?.trim()?.take(1)?.uppercase() ?: "?",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
+        Surface(
+            modifier = Modifier.size(28.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                val photoPath = message.senderPhotoPath
+                if (photoPath != null) {
+                    AsyncImage(
+                        model = File(photoPath),
+                        contentDescription = stringResource(R.string.cd_avatar),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Text(
+                        text = message.senderName?.trim()?.take(1)?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
             }
         }
     }
@@ -6097,16 +6127,23 @@ private fun VideoMessage(
                         },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(32.dp)
-                            .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                            .padding(6.dp),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_fullscreen),
-                            contentDescription = stringResource(R.string.chat_media_fullscreen),
-                            modifier = Modifier.size(20.dp),
-                            tint = Color.White,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_fullscreen),
+                                contentDescription = stringResource(
+                                    R.string.chat_media_fullscreen,
+                                ),
+                                modifier = Modifier.size(20.dp),
+                                tint = Color.White,
+                            )
+                        }
                     }
                 }
             }
@@ -7102,7 +7139,6 @@ private fun MessageComposer(
                         if (editingMessage == null) {
                         FilledTonalIconButton(
                             onClick = { attachMenuExpanded = true },
-                            modifier = Modifier.size(44.dp),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_attach_file),
@@ -7287,8 +7323,7 @@ private fun MessageComposer(
                             onClick = { togglePicker() },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .padding(end = 4.dp)
-                                .size(40.dp),
+                                .padding(end = 4.dp),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_emoji_emotions),
@@ -7364,7 +7399,7 @@ private fun ComposerPrimaryAction(
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .expressivePressScale(interactionSource)
             .combinedClickable(
                 interactionSource = interactionSource,
@@ -8302,7 +8337,7 @@ private fun ReactionPickerDialog(
                     emojis.forEach { emoji ->
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .clickable { onPick(emoji) },
                             contentAlignment = Alignment.Center,

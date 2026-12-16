@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
+import com.kultri.bucetagram.R
 import kotlinx.coroutines.delay
 
 /**
@@ -36,6 +38,7 @@ fun DelayedLoadingIndicator(
     if (shown) {
         val alpha = remember { Animatable(0f) }
         val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val description = contentDescription ?: stringResource(R.string.state_loading)
         LaunchedEffect(Unit) {
             alpha.animateTo(1f, fadeSpec)
         }
@@ -43,15 +46,9 @@ fun DelayedLoadingIndicator(
             color = color,
             modifier = modifier
                 .graphicsLayer { this.alpha = alpha.value }
-                .then(
-                    if (contentDescription != null) {
-                        Modifier.semantics {
-                            this.contentDescription = contentDescription
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
+                .semantics {
+                    this.contentDescription = description
+                },
         )
     }
 }

@@ -37,10 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,6 +50,7 @@ import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.expressivePressScale
+import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import java.io.File
 import com.kultri.bucetagram.ui.components.ExpressiveSearchField
 import com.kultri.bucetagram.ui.components.ExpressiveTextField
@@ -67,7 +66,7 @@ fun ContactsScreen(
 ) {
     val state by service.contacts.collectAsState()
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberLongPressHaptic()
     var query by rememberSaveable { mutableStateOf("") }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var deletingContact by remember { mutableStateOf<GlobalContactResult?>(null) }
@@ -185,7 +184,7 @@ fun ContactsScreen(
                             hidePhoneNumbers = hidePhoneNumbers,
                             onClick = { onOpenContact(contact.userId) },
                             onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                haptic()
                                 deletingContact = contact
                             },
                         )

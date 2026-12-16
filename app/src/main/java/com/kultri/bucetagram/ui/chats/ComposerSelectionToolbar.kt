@@ -151,7 +151,6 @@ internal fun ComposerSelectionToolbar(
                     if (hasSelection) {
                         IconButton(
                             onClick = { formatsExpanded = !formatsExpanded },
-                            modifier = Modifier.size(40.dp),
                         ) {
                             Icon(
                                 painter = painterResource(
@@ -236,7 +235,6 @@ private fun SelectionFormatAction(
 ) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(40.dp),
     ) {
         Icon(
             painter = painterResource(iconRes),

@@ -624,6 +624,14 @@
     <string name="reply_text_size_large">Large</string>
     <string name="reply_text_size_preview_text">This is how a replied message will look.</string>
     <string name="themes_accent_palette">Accent color</string>
+    <string name="themes_accent_default">Default</string>
+    <string name="themes_accent_blue">Blue</string>
+    <string name="themes_accent_teal">Teal</string>
+    <string name="themes_accent_purple">Purple</string>
+    <string name="themes_accent_orange">Orange</string>
+    <string name="themes_accent_pink">Pink</string>
+    <string name="themes_accent_green">Green</string>
+    <string name="themes_accent_red">Red</string>
     <string name="themes_message_text_size">Message text size</string>
     <string name="themes_chat_density">Chat density</string>
     <string name="chat_density_comfortable">Comfortable</string>
@@ -772,6 +780,7 @@
     <string name="cd_send">Send</string>
     <string name="cd_close">Close</string>
     <string name="cd_avatar">Profile photo</string>
+    <string name="cd_open_profile">Open profile</string>
 
     <!-- Chat: groups -->
     <plurals name="chat_members_count">

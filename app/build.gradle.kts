@@ -104,4 +104,5 @@ dependencies {
     implementation(files("libs/tdlib-api.jar"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     debugImplementation(libs.androidx.ui.tooling)
+    testImplementation(libs.junit)
 }

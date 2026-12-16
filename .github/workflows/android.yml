@@ -40,6 +40,9 @@ jobs:
             echo "::warning::Telegram API credentials are not set; BuildConfig values will be empty."
           fi
 
+      - name: Run unit tests
+        run: gradle :app:testReleaseUnitTest --stacktrace
+
       - name: Decode signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.BUCETAGRAM_KEYSTORE_BASE64 }}

@@ -3800,40 +3800,21 @@ private fun MessageBubble(
                         )
                     }
                 }
-                .pointerInput(message.id, selectionMode, hasHiddenSpoilers, spoilersRevealed) {
-                    detectTapGestures(
-                        onTap = {
-                            if (selectionMode) {
-                                onToggleSelection()
-                            } else if (hasHiddenSpoilers && !spoilersRevealed) {
-                                spoilersRevealed = true
-                            }
-                        },
-                        onLongPress = {
-                            haptic()
-                            if (selectionMode) {
-                                onToggleSelection()
-                            } else {
-                                onMenuExpandedChange(true)
-                            }
-                        },
-                        onDoubleTap = {
-                            if (!selectionMode && !(hasHiddenSpoilers && !spoilersRevealed)) {
-                                haptic()
-                                val emoji = quickReactions.first()
-                                val chosen = message.reactions.any {
-                                    it.customEmojiId == null &&
-                                        it.emoji == emoji &&
-                                        it.isChosen
-                                }
-                                onToggleReaction(
-                                    message,
-                                    MessageReaction(emoji, 0, chosen),
-                                )
-                            }
-                        },
-                    )
-                }
+                .then(
+                    if (selectionMode) {
+                        Modifier.pointerInput(message.id) {
+                            detectTapGestures(
+                                onTap = { onToggleSelection() },
+                                onLongPress = {
+                                    haptic()
+                                    onToggleSelection()
+                                },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(
                     top = if (groupedWithOlder) 0.dp else 4.dp,
                     bottom = if (groupedWithNewer) 0.dp else 4.dp,
@@ -3868,6 +3849,46 @@ private fun MessageBubble(
                         },
                     )
                     .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                    .then(
+                        if (selectionMode) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(
+                                message.id,
+                                hasHiddenSpoilers,
+                                spoilersRevealed,
+                            ) {
+                                detectTapGestures(
+                                    onTap = {
+                                        if (hasHiddenSpoilers && !spoilersRevealed) {
+                                            spoilersRevealed = true
+                                        } else {
+                                            onMenuExpandedChange(true)
+                                        }
+                                    },
+                                    onLongPress = {
+                                        haptic()
+                                        onMenuExpandedChange(true)
+                                    },
+                                    onDoubleTap = {
+                                        if (!(hasHiddenSpoilers && !spoilersRevealed)) {
+                                            haptic()
+                                            val emoji = quickReactions.first()
+                                            val chosen = message.reactions.any {
+                                                it.customEmojiId == null &&
+                                                    it.emoji == emoji &&
+                                                    it.isChosen
+                                            }
+                                            onToggleReaction(
+                                                message,
+                                                MessageReaction(emoji, 0, chosen),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        },
+                    )
                     .then(
                         if (focusLayer != null) {
                             // Record the bubble before the parent's blur is applied so it can

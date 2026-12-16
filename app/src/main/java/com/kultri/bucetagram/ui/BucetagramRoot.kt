@@ -53,6 +53,8 @@ fun BucetagramRoot(
     onHiddenFolderIdsChange: (Set<Int>) -> Unit = {},
     sharePayload: SharePayload? = null,
     onShareConsumed: () -> Unit = {},
+    deepLink: String? = null,
+    onDeepLinkHandled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val service = remember(context) { TdlibService.get(context) }
@@ -145,6 +147,8 @@ fun BucetagramRoot(
                 onShareConsumed = onShareConsumed,
                 externalChatId = pendingChatId,
                 onExternalChatHandled = { NotificationNavigation.pendingChatId.value = null },
+                deepLink = deepLink,
+                onDeepLinkHandled = onDeepLinkHandled,
             )
 
             AuthDestination.Onboarding -> OnboardingFlow(

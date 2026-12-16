@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
     ) {}
 
     private var pendingShare by mutableStateOf<SharePayload?>(null)
+    private var pendingDeepLink by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
         handleNotificationIntent(intent)
         if (savedInstanceState == null) {
             handleShareIntent(intent)
+            handleDeepLinkIntent(intent)
         }
         setContent {
             val preferences = remember { AppPreferences(this) }
@@ -144,6 +146,8 @@ class MainActivity : ComponentActivity() {
                         },
                         sharePayload = pendingShare,
                         onShareConsumed = { pendingShare = null },
+                        deepLink = pendingDeepLink,
+                        onDeepLinkHandled = { pendingDeepLink = null },
                     )
                 }
             }
@@ -170,6 +174,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleNotificationIntent(intent)
         handleShareIntent(intent)
+        handleDeepLinkIntent(intent)
     }
 
     private fun requestNotificationPermission() {
@@ -189,6 +194,23 @@ class MainActivity : ComponentActivity() {
         }
         intent?.removeExtra(NotificationCenter.EXTRA_CHAT_ID)
         NotificationNavigation.pendingChatId.value = chatId
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) {
+            return
+        }
+        val data = intent.data ?: return
+        val scheme = data.scheme?.lowercase()
+        val host = data.host?.lowercase()
+        val supported = scheme == "tg" ||
+            ((scheme == "http" || scheme == "https") &&
+                (host == "t.me" || host == "telegram.me"))
+        if (!supported) {
+            return
+        }
+        pendingDeepLink = data.toString()
+        intent.data = null
     }
 
     @Suppress("DEPRECATION")

@@ -33,6 +33,7 @@ import com.kultri.bucetagram.model.ChatProfile
 import com.kultri.bucetagram.model.ChatProfileMember
 import com.kultri.bucetagram.model.ChatSearchFilter
 import com.kultri.bucetagram.model.ChatSummary
+import com.kultri.bucetagram.model.DeepLinkResult
 import com.kultri.bucetagram.model.ConnectionStatus
 import com.kultri.bucetagram.model.ContactsState
 import com.kultri.bucetagram.model.EmojiCategoryItem
@@ -1498,6 +1499,126 @@ class TdlibService private constructor(context: Context) {
         ) {
             loadChatAdministrators(chatId)
             mainHandler.post(onResult)
+        }
+    }
+
+    fun resolveDeepLink(
+        url: String,
+        onResult: (DeepLinkResult) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val link = url.trim()
+        if (link.isEmpty()) {
+            onError(appContext.getString(R.string.deep_link_unsupported))
+            return
+        }
+        send(
+            TdApi.GetInternalLinkType(link),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { type ->
+            when (type) {
+                is TdApi.InternalLinkTypePublicChat ->
+                    resolvePublicChatDeepLink(type.chatUsername, onResult, onError)
+                is TdApi.InternalLinkTypeUserToken ->
+                    resolvePublicChatDeepLink(type.token, onResult, onError)
+                is TdApi.InternalLinkTypeBotStart ->
+                    resolvePublicChatDeepLink(type.botUsername, onResult, onError)
+                is TdApi.InternalLinkTypeBotStartInGroup ->
+                    resolvePublicChatDeepLink(type.botUsername, onResult, onError)
+                is TdApi.InternalLinkTypeChatInvite ->
+                    resolveInviteDeepLink(type.inviteLink, onResult, onError)
+                is TdApi.InternalLinkTypeMessage ->
+                    resolveMessageDeepLink(type.url, onResult, onError)
+                else -> mainHandler.post {
+                    onError(appContext.getString(R.string.deep_link_unsupported))
+                }
+            }
+        }
+    }
+
+    private fun resolvePublicChatDeepLink(
+        username: String,
+        onResult: (DeepLinkResult) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        send(
+            TdApi.SearchPublicChat(username),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { chat ->
+            updateChat(chat)
+            mainHandler.post { onResult(DeepLinkResult.Chat(toChatSummary(chat))) }
+        }
+    }
+
+    private fun resolveMessageDeepLink(
+        url: String,
+        onResult: (DeepLinkResult) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        send(
+            TdApi.GetMessageLinkInfo(url),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { info ->
+            val chatId = info.chatId
+            if (chatId == 0L) {
+                mainHandler.post { onError(appContext.getString(R.string.deep_link_unsupported)) }
+                return@send
+            }
+            val messageId = info.message?.id?.takeIf { it > 0L }
+            val cached = chatCache[chatId]
+            if (cached != null) {
+                val summary = toChatSummary(cached)
+                mainHandler.post { onResult(DeepLinkResult.Chat(summary, messageId)) }
+            } else {
+                send(
+                    TdApi.GetChat(chatId),
+                    onError = { error -> mainHandler.post { onError(mapError(error)) } },
+                ) { chat ->
+                    updateChat(chat)
+                    mainHandler.post {
+                        onResult(DeepLinkResult.Chat(toChatSummary(chat), messageId))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resolveInviteDeepLink(
+        inviteLink: String,
+        onResult: (DeepLinkResult) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        send(
+            TdApi.CheckChatInviteLink(inviteLink.trim()),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { info ->
+            if (info.chatId != 0L) {
+                val cached = chatCache[info.chatId]
+                if (cached != null) {
+                    val summary = toChatSummary(cached)
+                    mainHandler.post { onResult(DeepLinkResult.Chat(summary)) }
+                } else {
+                    send(
+                        TdApi.GetChat(info.chatId),
+                        onError = { error -> mainHandler.post { onError(mapError(error)) } },
+                    ) { chat ->
+                        updateChat(chat)
+                        mainHandler.post { onResult(DeepLinkResult.Chat(toChatSummary(chat))) }
+                    }
+                }
+                return@send
+            }
+            val preview = InviteLinkPreview(
+                title = info.title,
+                description = info.description?.takeIf { it.isNotBlank() },
+                memberCount = info.memberCount,
+                isChannel = info.type is TdApi.InviteLinkChatTypeChannel,
+                isPublic = info.isPublic,
+                requiresApproval = info.createsJoinRequest,
+            )
+            mainHandler.post {
+                onResult(DeepLinkResult.Invite(inviteLink.trim(), preview))
+            }
         }
     }
 

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -41,6 +42,7 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
@@ -70,6 +72,8 @@ import com.kultri.bucetagram.model.ChatMessage
 import com.kultri.bucetagram.model.ChatFolderSummary
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ConnectionStatus
+import com.kultri.bucetagram.model.DeepLinkResult
+import com.kultri.bucetagram.model.InviteLinkPreview
 import com.kultri.bucetagram.model.BubbleStyle
 import com.kultri.bucetagram.model.ChatDensity
 import com.kultri.bucetagram.model.HeaderPosition
@@ -157,6 +161,8 @@ fun BucetagramApp(
     onShareConsumed: () -> Unit = {},
     externalChatId: Long? = null,
     onExternalChatHandled: () -> Unit = {},
+    deepLink: String? = null,
+    onDeepLinkHandled: () -> Unit = {},
 ) {
     var openChatId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openedChat by remember { mutableStateOf<ChatSummary?>(null) }
@@ -165,6 +171,7 @@ fun BucetagramApp(
     var commentOriginChat by remember { mutableStateOf<ChatSummary?>(null) }
     var commentOriginMessageId by remember { mutableStateOf(0L) }
     var commentThreadChatId by remember { mutableStateOf<Long?>(null) }
+    var deepLinkInvite by remember { mutableStateOf<Pair<String, InviteLinkPreview>?>(null) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -264,6 +271,33 @@ fun BucetagramApp(
                 onError = { pendingExternalJump = null },
             )
         }
+    }
+
+    LaunchedEffect(deepLink) {
+        val link = deepLink ?: return@LaunchedEffect
+        service.resolveDeepLink(
+            url = link,
+            onResult = { result ->
+                onDeepLinkHandled()
+                when (result) {
+                    is DeepLinkResult.Chat -> {
+                        val messageId = result.messageId
+                        if (messageId != null) {
+                            openExternalMessage(result.chat.id, messageId)
+                        } else {
+                            sectionName = AppSection.Chats.name
+                            openedChat = result.chat
+                            openChatId = result.chat.id
+                        }
+                    }
+                    is DeepLinkResult.Invite -> deepLinkInvite = result.link to result.preview
+                }
+            },
+            onError = { message ->
+                onDeepLinkHandled()
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            },
+        )
     }
 
     BackHandler(enabled = openChatId == null && drawerState.isOpen) {
@@ -734,6 +768,74 @@ fun BucetagramApp(
             openChatId = chat.id
         },
     )
+
+    deepLinkInvite?.let { (link, preview) ->
+        AlertDialog(
+            onDismissRequest = { deepLinkInvite = null },
+            title = {
+                Text(
+                    text = preview.title.ifBlank {
+                        stringResource(R.string.join_link_title)
+                    },
+                )
+            },
+            text = {
+                Column {
+                    preview.description?.let { description ->
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    Text(
+                        text = stringResource(R.string.join_link_members, preview.memberCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (preview.requiresApproval) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.join_link_approval),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deepLinkInvite = null
+                        service.joinChatByInviteLink(
+                            inviteLink = link,
+                            onSuccess = { chat ->
+                                sectionName = AppSection.Chats.name
+                                openedChat = chat
+                                openChatId = chat.id
+                            },
+                            onRequestSent = {
+                                Toast.makeText(
+                                    context,
+                                    R.string.join_link_request_sent,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            onError = { message ->
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                    },
+                ) {
+                    Text(text = stringResource(R.string.join_link_join))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deepLinkInvite = null }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 
     sharePayload?.takeIf { !it.isEmpty }?.let { payload ->
         ShareTargetDialog(

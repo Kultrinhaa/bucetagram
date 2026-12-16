@@ -848,4 +848,5 @@
     <string name="login_qr_hint">The code refreshes automatically. Keep this screen open while you scan.</string>
     <string name="login_qr_use_phone">Use phone number</string>
     <string name="cd_qr_code">QR login code</string>
+    <string name="deep_link_unsupported">This link is not supported yet.</string>
 </resources>

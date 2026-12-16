@@ -47,6 +47,9 @@ import com.kultri.bucetagram.model.MessageHistoryState
 import com.kultri.bucetagram.model.MessageReaction
 import com.kultri.bucetagram.model.MessageSendState
 import com.kultri.bucetagram.model.PrivacyAudience
+import com.kultri.bucetagram.model.ProxyDraft
+import com.kultri.bucetagram.model.ProxyEntry
+import com.kultri.bucetagram.model.ProxyKind
 import com.kultri.bucetagram.model.PrivacySetting
 import com.kultri.bucetagram.model.ReplyTarget
 import com.kultri.bucetagram.model.SavedAnimationItem
@@ -273,6 +276,12 @@ class TdlibService private constructor(context: Context) {
 
     private val _storageLoading = MutableStateFlow(false)
     val storageLoading: StateFlow<Boolean> = _storageLoading.asStateFlow()
+
+    private val _proxies = MutableStateFlow<List<ProxyEntry>>(emptyList())
+    val proxies: StateFlow<List<ProxyEntry>> = _proxies.asStateFlow()
+
+    private val _proxiesLoading = MutableStateFlow(false)
+    val proxiesLoading: StateFlow<Boolean> = _proxiesLoading.asStateFlow()
 
     private val _tdlibVersion = MutableStateFlow("")
     val tdlibVersion: StateFlow<String> = _tdlibVersion.asStateFlow()
@@ -2939,6 +2948,119 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun loadProxies() {
+        scope.launch {
+            _proxiesLoading.value = true
+            send(
+                TdApi.GetProxies(),
+                onError = { error ->
+                    _proxiesLoading.value = false
+                    _settingsError.value = mapError(error)
+                },
+            ) { result ->
+                _proxies.value = (result.proxies ?: emptyArray()).map(::toProxyEntry)
+                _proxiesLoading.value = false
+            }
+        }
+    }
+
+    private fun toProxyEntry(added: TdApi.AddedProxy): ProxyEntry {
+        val proxy = added.proxy
+        return ProxyEntry(
+            id = added.id,
+            server = proxy.server,
+            port = proxy.port,
+            kind = when (proxy.type) {
+                is TdApi.ProxyTypeHttp -> ProxyKind.Http
+                is TdApi.ProxyTypeMtproto -> ProxyKind.Mtproto
+                else -> ProxyKind.Socks5
+            },
+            isEnabled = added.isEnabled,
+        )
+    }
+
+    fun addProxy(draft: ProxyDraft) {
+        val server = draft.server.trim()
+        val port = draft.port.trim().toIntOrNull()
+        if (server.isEmpty() || port == null || port !in 1..65535) {
+            _settingsError.value = appContext.getString(R.string.proxy_server_required)
+            return
+        }
+        val type = when (draft.kind) {
+            ProxyKind.Socks5 -> TdApi.ProxyTypeSocks5(
+                draft.username.trim(),
+                draft.password,
+            )
+            ProxyKind.Http -> TdApi.ProxyTypeHttp(
+                draft.username.trim(),
+                draft.password,
+                false,
+            )
+            ProxyKind.Mtproto -> {
+                val secret = draft.secret.trim()
+                if (secret.isEmpty()) {
+                    _settingsError.value = appContext.getString(R.string.proxy_secret_required)
+                    return
+                }
+                TdApi.ProxyTypeMtproto(secret)
+            }
+        }
+        val proxy = TdApi.Proxy(server, port, type)
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.AddProxy(proxy, true, ""),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _settingsMessage.value = appContext.getString(R.string.proxy_added)
+                loadProxies()
+            }
+        }
+    }
+
+    fun enableProxy(proxyId: Int) {
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.EnableProxy(proxyId),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _settingsMessage.value = appContext.getString(R.string.proxy_enabled)
+                loadProxies()
+            }
+        }
+    }
+
+    fun disableProxy() {
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.DisableProxy(),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _settingsMessage.value = appContext.getString(R.string.proxy_disabled)
+                loadProxies()
+            }
+        }
+    }
+
+    fun removeProxy(proxyId: Int) {
+        scope.launch {
+            _settingsBusy.value = true
+            send(
+                TdApi.RemoveProxy(proxyId),
+                onError = ::finishSettingsError,
+            ) {
+                _settingsBusy.value = false
+                _settingsMessage.value = appContext.getString(R.string.proxy_removed)
+                loadProxies()
+            }
+        }
+    }
+
     fun loadStorage() {
         scope.launch {
             _storageLoading.value = true
@@ -5029,6 +5151,8 @@ class TdlibService private constructor(context: Context) {
         _sessionsLoading.value = false
         _storage.value = null
         _storageLoading.value = false
+        _proxies.value = emptyList()
+        _proxiesLoading.value = false
         _tdlibVersion.value = ""
         _twoStepEnabled.value = null
         _twoStepState.value = null

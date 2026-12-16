@@ -116,6 +116,9 @@ import com.kultri.bucetagram.model.HeaderPosition
 import com.kultri.bucetagram.model.HeaderTitleMode
 import com.kultri.bucetagram.model.PrivacyAudience
 import com.kultri.bucetagram.model.PrivacySetting
+import com.kultri.bucetagram.model.ProxyDraft
+import com.kultri.bucetagram.model.ProxyEntry
+import com.kultri.bucetagram.model.ProxyKind
 import com.kultri.bucetagram.model.ReplyTextSize
 import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.TwoStepState
@@ -142,6 +145,7 @@ private enum class SettingsRoute {
     Chats,
     Privacy,
     Customization,
+    Proxy,
     CopyFormat,
     ReplyTextSize,
     Themes,
@@ -167,6 +171,7 @@ private val settingsItems = listOf(
     SettingsItem(SettingsRoute.DataStorage, R.string.settings_data_storage, R.drawable.ic_storage),
     SettingsItem(SettingsRoute.Chats, R.string.settings_chats, R.drawable.ic_chat),
     SettingsItem(SettingsRoute.Privacy, R.string.settings_privacy_security, R.drawable.ic_lock),
+    SettingsItem(SettingsRoute.Proxy, R.string.settings_proxy, R.drawable.ic_proxy),
     SettingsItem(SettingsRoute.Themes, R.string.settings_themes, R.drawable.ic_palette),
     SettingsItem(SettingsRoute.About, R.string.settings_about, R.drawable.ic_info),
 )
@@ -214,6 +219,8 @@ fun SettingsScreen(
     val blockedUsersLoading by service.blockedUsersLoading.collectAsState()
     val storage by service.storage.collectAsState()
     val storageLoading by service.storageLoading.collectAsState()
+    val proxies by service.proxies.collectAsState()
+    val proxiesLoading by service.proxiesLoading.collectAsState()
     val tdlibVersion by service.tdlibVersion.collectAsState()
     val twoStepEnabled by service.twoStepEnabled.collectAsState()
     val twoStepState by service.twoStepState.collectAsState()
@@ -254,6 +261,7 @@ fun SettingsScreen(
         when (route) {
             SettingsRoute.Devices -> service.loadSessions()
             SettingsRoute.DataStorage -> service.loadStorage()
+            SettingsRoute.Proxy -> service.loadProxies()
             SettingsRoute.Privacy -> {
                 service.loadPrivacyState()
                 service.loadPrivacySettings()
@@ -370,6 +378,18 @@ fun SettingsScreen(
                         onError = {},
                     )
                 },
+            )
+
+            SettingsRoute.Proxy -> ProxyScreen(
+                proxies = proxies,
+                loading = proxiesLoading,
+                busy = busy,
+                onBack = { openRoute(SettingsRoute.Root) },
+                onRefresh = service::loadProxies,
+                onAdd = service::addProxy,
+                onEnable = service::enableProxy,
+                onDisable = service::disableProxy,
+                onRemove = service::removeProxy,
             )
 
             SettingsRoute.Customization -> CustomizationScreen(
@@ -3735,6 +3755,263 @@ private fun ProfileAvatar(
             )
         }
     }
+}
+
+@Composable
+private fun ProxyScreen(
+    proxies: List<ProxyEntry>,
+    loading: Boolean,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onAdd: (ProxyDraft) -> Unit,
+    onEnable: (Int) -> Unit,
+    onDisable: () -> Unit,
+    onRemove: (Int) -> Unit,
+) {
+    var showAdd by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        DetailHeader(
+            title = stringResource(R.string.proxy_title),
+            onBack = onBack,
+            onRefresh = onRefresh,
+        )
+        Text(
+            text = stringResource(R.string.proxy_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        )
+        when {
+            loading && proxies.isEmpty() -> Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                DelayedLoadingIndicator(modifier = Modifier.size(40.dp))
+            }
+            proxies.isEmpty() -> Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.proxy_empty),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            else -> LazyColumn(modifier = Modifier.weight(1f)) {
+                items(proxies, key = { it.id }) { proxy ->
+                    ProxyRow(
+                        proxy = proxy,
+                        busy = busy,
+                        onEnable = { onEnable(proxy.id) },
+                        onDisable = onDisable,
+                        onRemove = { onRemove(proxy.id) },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 20.dp))
+                }
+            }
+        }
+        Button(
+            onClick = { showAdd = true },
+            enabled = !busy,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_add),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = stringResource(R.string.proxy_add))
+        }
+    }
+
+    if (showAdd) {
+        AddProxyDialog(
+            onDismiss = { showAdd = false },
+            onSave = { draft ->
+                showAdd = false
+                onAdd(draft)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProxyRow(
+    proxy: ProxyEntry,
+    busy: Boolean,
+    onEnable: () -> Unit,
+    onDisable: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "${proxyKindLabel(proxy.kind)} · ${proxy.server}:${proxy.port}",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(
+                    if (proxy.isEnabled) R.string.proxy_status_enabled
+                    else R.string.proxy_status_disabled,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (proxy.isEnabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        Switch(
+            checked = proxy.isEnabled,
+            onCheckedChange = { checked ->
+                if (checked) onEnable() else onDisable()
+            },
+            enabled = !busy,
+        )
+        IconButton(onClick = onRemove, enabled = !busy) {
+            Icon(
+                painter = painterResource(R.drawable.ic_delete),
+                contentDescription = stringResource(R.string.proxy_remove),
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddProxyDialog(
+    onDismiss: () -> Unit,
+    onSave: (ProxyDraft) -> Unit,
+) {
+    var kindName by remember { mutableStateOf(ProxyKind.Socks5.name) }
+    val kind = ProxyKind.valueOf(kindName)
+    var server by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    val canSave = server.isNotBlank() && port.isNotBlank() &&
+        (kind != ProxyKind.Mtproto || secret.isNotBlank())
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.proxy_add)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ProxyKind.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = kind == option,
+                            onClick = { kindName = option.name },
+                            shape = SegmentedButtonDefaults.itemShape(index, ProxyKind.entries.size),
+                            label = {
+                                Text(
+                                    text = proxyKindLabel(option),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                ExpressiveTextField(
+                    value = server,
+                    onValueChange = { server = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.proxy_server)) },
+                    placeholder = { Text(text = stringResource(R.string.proxy_server_hint)) },
+                    singleLine = true,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ExpressiveTextField(
+                    value = port,
+                    onValueChange = { port = it.filter(Char::isDigit).take(5) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.proxy_port)) },
+                    placeholder = { Text(text = stringResource(R.string.proxy_port_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                if (kind == ProxyKind.Mtproto) {
+                    ExpressiveTextField(
+                        value = secret,
+                        onValueChange = { secret = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(text = stringResource(R.string.proxy_secret)) },
+                        placeholder = { Text(text = stringResource(R.string.proxy_secret_hint)) },
+                        singleLine = true,
+                    )
+                } else {
+                    ExpressiveTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(text = stringResource(R.string.proxy_username)) },
+                        singleLine = true,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ExpressiveTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(text = stringResource(R.string.proxy_password)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = canSave,
+                onClick = {
+                    onSave(
+                        ProxyDraft(
+                            kind = kind,
+                            server = server,
+                            port = port,
+                            username = username,
+                            password = password,
+                            secret = secret,
+                        ),
+                    )
+                },
+            ) {
+                Text(text = stringResource(R.string.proxy_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+private fun proxyKindLabel(kind: ProxyKind): String = when (kind) {
+    ProxyKind.Socks5 -> "SOCKS5"
+    ProxyKind.Http -> "HTTP"
+    ProxyKind.Mtproto -> "MTProto"
 }
 
 @Composable

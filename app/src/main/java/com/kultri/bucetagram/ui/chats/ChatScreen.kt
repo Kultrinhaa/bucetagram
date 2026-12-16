@@ -101,7 +101,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.toShape
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -113,6 +118,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -9404,6 +9410,7 @@ private fun wallpaperLabelRes(wallpaper: ChatWallpaper): Int = when (wallpaper) 
     ChatWallpaper.Ocean -> R.string.chat_wallpaper_ocean
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StickerPackDialog(
     setId: Long,
@@ -9415,6 +9422,9 @@ private fun StickerPackDialog(
     var loading by remember(setId) { mutableStateOf(true) }
     var changing by remember(setId) { mutableStateOf(false) }
     val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val current = details
+    val cover = current?.stickers?.firstOrNull()
 
     LaunchedEffect(setId) {
         service.loadStickerPackDetails(setId) { result ->
@@ -9423,139 +9433,225 @@ private fun StickerPackDialog(
         }
     }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text(text = details?.title ?: stringResource(R.string.chat_sticker_pack))
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                val current = details
-                when {
-                    loading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(96.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            DelayedLoadingIndicator()
-                        }
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(bottom = 12.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(MaterialShapes.Cookie4Sided.toShape())
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val coverEmoji = cover?.emoji
+                    val coverPath = cover?.thumbnailPath
+                    if (coverPath != null) {
+                        AsyncImage(
+                            model = File(coverPath),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else if (!coverEmoji.isNullOrBlank()) {
+                        Text(
+                            text = coverEmoji,
+                            style = MaterialTheme.typography.titleLargeEmphasized,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_sticker),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(26.dp),
+                        )
                     }
-
-                    current == null -> {
-                        Text(text = stringResource(R.string.chat_sticker_pack_load_failed))
-                    }
-
-                    current.stickers.isEmpty() -> {
-                        Text(text = stringResource(R.string.chat_picker_empty_pack_description))
-                    }
-
-                    else -> {
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = current?.title ?: stringResource(R.string.chat_sticker_pack),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (current != null && current.stickers.isNotEmpty()) {
                         Text(
                             text = pluralStringResource(
                                 R.plurals.chat_sticker_pack_count,
                                 current.stickers.size,
                                 current.stickers.size,
                             ),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 8.dp),
                         )
-                        LazyColumn(
-                            modifier = Modifier.heightIn(max = 420.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items(current.stickers.chunked(4)) { rowStickers ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    rowStickers.forEach { sticker ->
-                                        Box(
+                    }
+                }
+            }
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            when {
+                loading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DelayedLoadingIndicator()
+                    }
+                }
+
+                current == null -> {
+                    Text(
+                        text = stringResource(R.string.chat_sticker_pack_load_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(24.dp),
+                    )
+                }
+
+                current.stickers.isEmpty() -> {
+                    Text(
+                        text = stringResource(R.string.chat_picker_empty_pack_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(24.dp),
+                    )
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(current.stickers.chunked(4)) { rowStickers ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                rowStickers.forEach { sticker ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clip(MaterialTheme.shapes.medium)
+                                            .clickable {
+                                                onSendSticker(sticker)
+                                                onDismiss()
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        PickerThumbnail(
+                                            service = service,
+                                            fileId = sticker.thumbnailFileId,
+                                            initialPath = sticker.thumbnailPath,
+                                            contentDescription = sticker.emoji.ifBlank {
+                                                stringResource(R.string.preview_sticker)
+                                            },
+                                            placeholderIconRes = R.drawable.ic_sticker,
                                             modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(1f)
-                                                .clip(MaterialTheme.shapes.medium)
-                                                .clickable {
-                                                    onSendSticker(sticker)
-                                                    onDismiss()
-                                                },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            PickerThumbnail(
-                                                service = service,
-                                                fileId = sticker.thumbnailFileId,
-                                                initialPath = sticker.thumbnailPath,
-                                                contentDescription = sticker.emoji.ifBlank {
-                                                    stringResource(R.string.preview_sticker)
-                                                },
-                                                placeholderIconRes = R.drawable.ic_sticker,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .padding(6.dp),
-                                            )
-                                        }
+                                                .fillMaxSize()
+                                                .padding(6.dp),
+                                        )
                                     }
-                                    repeat(4 - rowStickers.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
+                                }
+                                repeat(4 - rowStickers.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
                     }
-                }
-            }
-        },
-        confirmButton = {
-            val current = details
-            if (current != null && current.stickers.isNotEmpty()) {
-                TextButton(
-                    enabled = !changing,
-                    onClick = {
-                        changing = true
-                        val installing = !current.isInstalled
-                        service.setStickerPackInstalled(setId, installing) { success ->
-                            changing = false
-                            if (success) {
-                                details = current.copy(isInstalled = installing)
-                                Toast.makeText(
-                                    context,
-                                    if (installing) {
-                                        R.string.chat_sticker_pack_added
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+                    val interactionSource = remember { MutableInteractionSource() }
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(
+                                    if (current.isInstalled) {
+                                        R.string.chat_sticker_pack_remove
                                     } else {
-                                        R.string.chat_sticker_pack_removed
+                                        R.string.chat_sticker_pack_add
                                     },
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    R.string.chat_sticker_pack_update_failed,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        }
-                    },
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (current.isInstalled) {
-                                R.string.chat_sticker_pack_remove
-                            } else {
-                                R.string.chat_sticker_pack_add
-                            },
+                                ),
+                                style = MaterialTheme.typography.bodyLargeEmphasized,
+                                color = if (current.isInstalled) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(
+                                    if (current.isInstalled) {
+                                        R.drawable.ic_delete
+                                    } else {
+                                        R.drawable.ic_add
+                                    },
+                                ),
+                                contentDescription = null,
+                                tint = if (current.isInstalled) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
                         ),
+                        modifier = Modifier
+                            .expressivePressScale(interactionSource)
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = LocalIndication.current,
+                                enabled = !changing,
+                                onClick = {
+                                    changing = true
+                                    val installing = !current.isInstalled
+                                    service.setStickerPackInstalled(setId, installing) { success ->
+                                        changing = false
+                                        if (success) {
+                                            details = current.copy(isInstalled = installing)
+                                            Toast.makeText(
+                                                context,
+                                                if (installing) {
+                                                    R.string.chat_sticker_pack_added
+                                                } else {
+                                                    R.string.chat_sticker_pack_removed
+                                                },
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                R.string.chat_sticker_pack_update_failed,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                            ),
                     )
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_close))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 
 @Composable
 fun StartupScreen() {
@@ -53,7 +53,7 @@ fun StartupScreen() {
             style = MaterialTheme.typography.headlineMediumEmphasized,
         )
         Spacer(modifier = Modifier.height(24.dp))
-        LoadingIndicator(modifier = Modifier.size(40.dp))
+        DelayedLoadingIndicator(modifier = Modifier.size(40.dp))
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = stringResource(R.string.state_connecting),

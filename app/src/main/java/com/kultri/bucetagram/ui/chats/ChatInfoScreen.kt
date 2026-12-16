@@ -54,7 +54,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
@@ -103,6 +102,7 @@ import kotlinx.coroutines.delay
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.Locale
+import com.kultri.bucetagram.ui.components.ExpressiveTextField
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -711,14 +711,14 @@ private fun EditChatInfoDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text(text = stringResource(R.string.chat_manage_title)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = {

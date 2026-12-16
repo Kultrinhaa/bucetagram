@@ -24,7 +24,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.ui.components.expressivePressScale
+import com.kultri.bucetagram.ui.components.ExpressiveTextField
 
 @Composable
 fun OnboardingScaffold(
@@ -147,7 +147,7 @@ fun PhoneInput(
             Text(text = dialCode, style = MaterialTheme.typography.bodyLarge)
         }
         Spacer(modifier = Modifier.width(8.dp))
-        OutlinedTextField(
+        ExpressiveTextField(
             value = phone,
             onValueChange = onPhoneChange,
             modifier = Modifier.weight(1f),

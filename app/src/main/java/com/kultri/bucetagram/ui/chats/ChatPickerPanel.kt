@@ -28,7 +28,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -59,6 +58,7 @@ import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.ui.components.EmptyState
 import java.io.File
 import kotlinx.coroutines.delay
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 
 private val pickerPanelHeight = 300.dp
 
@@ -643,7 +643,7 @@ private fun PickerLoading(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        LoadingIndicator(
+        DelayedLoadingIndicator(
             modifier = Modifier.size(28.dp),
         )
     }

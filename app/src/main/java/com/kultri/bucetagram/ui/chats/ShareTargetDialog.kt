@@ -21,7 +21,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import com.kultri.bucetagram.R
 import com.kultri.bucetagram.SharePayload
 import com.kultri.bucetagram.model.ChatSummary
 import java.io.File
+import com.kultri.bucetagram.ui.components.ExpressiveSearchField
 
 /** Full-screen chat picker used when the app receives shared content. */
 @Composable
@@ -96,16 +96,13 @@ fun ShareTargetDialog(
                     )
                 }
                 SharePreview(payload = payload, modifier = Modifier.padding(horizontal = 16.dp))
-                OutlinedTextField(
+                ExpressiveSearchField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    singleLine = true,
-                    placeholder = {
-                        Text(text = stringResource(R.string.share_target_search_hint))
-                    },
+                    placeholder = { Text(text = stringResource(R.string.share_target_search_hint)) },
                     leadingIcon = {
                         Icon(
                             painter = painterResource(R.drawable.ic_search),

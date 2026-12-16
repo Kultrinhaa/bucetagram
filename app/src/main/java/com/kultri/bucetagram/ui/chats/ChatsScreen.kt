@@ -32,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -67,6 +66,15 @@ import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import kotlinx.coroutines.launch
 import java.io.File
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
+import androidx.compose.foundation.border
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 
 @Composable
 fun ArchivedChatsScreen(
@@ -94,7 +102,7 @@ fun ArchivedChatsScreen(
                 modifier = modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                LoadingIndicator(modifier = Modifier.size(36.dp))
+                DelayedLoadingIndicator(modifier = Modifier.size(36.dp))
             }
         } else {
             EmptyState(
@@ -150,8 +158,16 @@ fun ChatsScreen(
     var menuFolderId by remember { mutableStateOf<Int?>(null) }
     var notificationTarget by remember { mutableStateOf<ChatSummary?>(null) }
     var removeTarget by remember { mutableStateOf<ChatFolderSummary?>(null) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val selectionMode = selectedIds.isNotEmpty()
+    val selectedChats = chats.filter { it.id in selectedIds }
+
+    LaunchedEffect(chats) {
+        val validIds = chats.mapTo(mutableSetOf()) { it.id }
+        selectedIds = selectedIds.intersect(validIds)
+    }
 
     fun dismissSheet(then: () -> Unit = {}) {
         scope.launch {
@@ -162,7 +178,25 @@ fun ChatsScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (folders.isNotEmpty()) {
+        if (selectionMode) {
+            ChatSelectionBar(
+                count = selectedIds.size,
+                onClose = { selectedIds = emptySet() },
+                onMarkRead = {
+                    selectedChats.forEach(onChatMarkRead)
+                    selectedIds = emptySet()
+                },
+                onArchive = {
+                    val archive = selectedChats.any { !it.isArchived }
+                    selectedChats.forEach { onChatArchiveToggle(it, archive) }
+                    selectedIds = emptySet()
+                },
+                onDelete = {
+                    selectedChats.forEach(onChatDelete)
+                    selectedIds = emptySet()
+                },
+            )
+        } else if (folders.isNotEmpty()) {
             FolderChipRow(
                 folders = folders,
                 mainChatListPosition = mainChatListPosition,
@@ -208,7 +242,27 @@ fun ChatsScreen(
                     chat = chat,
                     typingText = typingStates[chat.id],
                     modifier = Modifier.animateItem(),
-                    onClick = { onChatClick(chat) },
+                    selectionMode = selectionMode,
+                    selected = chat.id in selectedIds,
+                    onClick = {
+                        if (selectionMode) {
+                            selectedIds = if (chat.id in selectedIds) {
+                                selectedIds - chat.id
+                            } else {
+                                selectedIds + chat.id
+                            }
+                        } else {
+                            onChatClick(chat)
+                        }
+                    },
+                    onSelectToggle = {
+                        selectedIds = if (chat.id in selectedIds) {
+                            selectedIds - chat.id
+                        } else {
+                            selectedIds + chat.id
+                        }
+                    },
+                    onSelectRequest = { selectedIds = selectedIds + chat.id },
                     onPinToggle = { onChatPinToggle(chat, it) },
                     onMarkRead = { onChatMarkRead(chat) },
                     onMarkUnread = { onChatMarkUnread(chat) },
@@ -570,13 +624,85 @@ private fun FolderActionItem(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatSelectionBar(
+    count: Int,
+    onClose: () -> Unit,
+    onMarkRead: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.action_cancel),
+                )
+            }
+            Text(
+                text = stringResource(R.string.chat_list_selected_count, count),
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FilledTonalIconButton(
+                onClick = onMarkRead,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_done_all),
+                    contentDescription = stringResource(R.string.chat_list_mark_read),
+                )
+            }
+            FilledTonalIconButton(
+                onClick = onArchive,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_archive),
+                    contentDescription = stringResource(R.string.chat_list_archive),
+                )
+            }
+            FilledTonalIconButton(
+                onClick = onDelete,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = stringResource(R.string.chat_list_delete),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatRow(
     chat: ChatSummary,
     modifier: Modifier = Modifier,
     typingText: String? = null,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit,
+    onSelectToggle: () -> Unit = {},
+    onSelectRequest: () -> Unit = {},
     onPinToggle: (Boolean) -> Unit,
     onMarkRead: () -> Unit,
     onMarkUnread: () -> Unit,
@@ -588,14 +714,97 @@ private fun ChatRow(
     var showMenu by remember(chat.id) { mutableStateOf(false) }
     val haptic = rememberLongPressHaptic()
     val interactionSource = remember { MutableInteractionSource() }
-    val highlighted = chat.unreadCount > 0 || chat.isPinned
-    val rowColor = if (highlighted) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        Color.Transparent
+    val scope = rememberCoroutineScope()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val swipeState = rememberSwipeToDismissBoxState()
+    val hasUnread = chat.unreadCount > 0 || chat.unreadMentionCount > 0 || chat.unreadReactionCount > 0
+    val highlighted = hasUnread || chat.isPinned
+    val rowColor = when {
+        selected -> MaterialTheme.colorScheme.primaryContainer
+        highlighted -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> Color.Transparent
+    }
+    val draftText = chat.draft.takeIf { it.isNotBlank() }
+    val previewText = typingText ?: draftText?.let {
+        stringResource(R.string.chat_list_draft, it)
+    } ?: chat.lastMessage
+    val previewColor = when {
+        typingText != null -> MaterialTheme.colorScheme.primary
+        draftText != null -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    LaunchedEffect(swipeState.settledValue) {
+        when (swipeState.settledValue) {
+            SwipeToDismissBoxValue.StartToEnd -> {
+                onArchiveToggle(!chat.isArchived)
+                swipeState.reset()
+            }
+            SwipeToDismissBoxValue.EndToStart -> {
+                if (hasUnread) onMarkRead() else onMarkUnread()
+                swipeState.reset()
+            }
+            SwipeToDismissBoxValue.Settled -> Unit
+        }
+    }
+
+    SwipeToDismissBox(
+        state = swipeState,
+        modifier = modifier,
+        enableDismissFromStartToEnd = !selectionMode,
+        enableDismissFromEndToStart = !selectionMode,
+        gesturesEnabled = !selectionMode,
+        backgroundContent = {
+            val startToEnd = swipeState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val background = if (startToEnd) {
+                if (chat.isArchived) MaterialTheme.colorScheme.tertiaryContainer
+                else MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            }
+            val contentColor = if (startToEnd) {
+                if (chat.isArchived) MaterialTheme.colorScheme.onTertiaryContainer
+                else MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(MaterialTheme.shapes.large)
+                    .background(background)
+                    .padding(horizontal = 22.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (startToEnd) Arrangement.Start else Arrangement.End,
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (startToEnd) {
+                            if (chat.isArchived) R.drawable.ic_unarchive else R.drawable.ic_archive
+                        } else {
+                            if (hasUnread) R.drawable.ic_done_all else R.drawable.ic_mark_unread
+                        },
+                    ),
+                    contentDescription = null,
+                    tint = contentColor,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        if (startToEnd) {
+                            if (chat.isArchived) R.string.chat_list_unarchive
+                            else R.string.chat_list_archive
+                        } else {
+                            if (hasUnread) R.string.chat_list_mark_read
+                            else R.string.chat_list_mark_unread
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    color = contentColor,
+                )
+            }
+        },
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -608,50 +817,89 @@ private fun ChatRow(
                     indication = LocalIndication.current,
                     onClick = onClick,
                     onLongClick = {
-                        haptic()
-                        showMenu = true
+                        if (!selectionMode) {
+                            haptic()
+                            showMenu = true
+                        }
                     },
                 )
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                modifier = Modifier.size(52.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = if (chat.isGroup) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    val photoPath = chat.photoPath
-                    if (chat.isSavedMessages) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_bookmark),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    } else if (photoPath != null) {
-                        AsyncImage(
-                            model = File(photoPath),
-                            contentDescription = stringResource(R.string.cd_avatar),
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else if (chat.isGroup) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_group),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
+            if (selectionMode) {
+                Surface(
+                    modifier = Modifier.size(24.dp),
+                    shape = CircleShape,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
                     } else {
-                        Text(
-                            text = chat.initial,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (selected) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+            Box {
+                Surface(
+                    modifier = Modifier.size(52.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (chat.isGroup) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        val photoPath = chat.photoPath
+                        if (chat.isSavedMessages) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_bookmark),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        } else if (photoPath != null) {
+                            AsyncImage(
+                                model = File(photoPath),
+                                contentDescription = stringResource(R.string.cd_avatar),
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else if (chat.isGroup) {
+                            Icon(
+                                painter = painterResource(
+                                    if (chat.isChannel) R.drawable.ic_campaign else R.drawable.ic_group,
+                                ),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        } else {
+                            Text(
+                                text = chat.initial,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
+                if (chat.online && !chat.isGroup && !chat.isSavedMessages) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(14.dp)
+                            .background(MaterialTheme.colorScheme.surface, CircleShape)
+                            .padding(2.dp)
+                            .background(Color(0xFF43A047), CircleShape),
+                    )
                 }
             }
 
@@ -670,6 +918,15 @@ private fun ChatRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (chat.isSecret) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lock),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (chat.isPinned) {
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
@@ -690,13 +947,9 @@ private fun ChatRow(
                     }
                 }
                 Text(
-                    text = typingText ?: chat.lastMessage,
+                    text = previewText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (typingText != null) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = previewColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -734,174 +987,235 @@ private fun ChatRow(
                         },
                     )
                 }
-                if (chat.unreadCount > 0) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Text(
-                            text = chat.unreadCount.toString(),
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (chat.isMuted && hasUnread) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_volume_off),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                } else if (chat.isMarkedAsUnread) {
-                    Surface(
-                        modifier = Modifier.size(10.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                    ) {}
+                    if (chat.unreadMentionCount > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Text(
+                                text = "@",
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
+                    if (chat.unreadReactionCount > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_emoji_emotions),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    .size(12.dp),
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                    }
+                    if (chat.unreadCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Text(
+                                text = chat.unreadCount.toString(),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    } else if (chat.isMarkedAsUnread) {
+                        Surface(
+                            modifier = Modifier.size(10.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {}
+                    }
                 }
             }
         }
+    }
 
-        DropdownMenu(
-            expanded = showMenu,
+    if (showMenu) {
+        ModalBottomSheet(
             onDismissRequest = { showMenu = false },
-            modifier = Modifier.widthIn(min = 240.dp),
-            shape = MaterialTheme.shapes.medium,
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(
-                            if (chat.isPinned) R.string.chat_action_unpin else R.string.chat_action_pin,
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_push_pin),
-                        contentDescription = null,
-                    )
-                },
-                onClick = {
-                    showMenu = false
-                    onPinToggle(!chat.isPinned)
-                },
-            )
-            if (chat.unreadCount > 0) {
-                DropdownMenuItem(
-                    text = {
+            Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Surface(
+                        modifier = Modifier.size(48.dp),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = chat.initial,
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.chat_list_mark_read),
-                            style = MaterialTheme.typography.bodyLarge,
+                            text = chat.title,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_done_all),
-                            contentDescription = null,
-                        )
-                    },
+                        if (chat.presenceText != null) {
+                            Text(
+                                text = chat.presenceText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+                ChatMenuAction(
+                    iconRes = R.drawable.ic_check,
+                    labelRes = R.string.chat_action_select,
                     onClick = {
                         showMenu = false
-                        onMarkRead()
+                        scope.launch {
+                            sheetState.hide()
+                        }.invokeOnCompletion {
+                            onSelectRequest()
+                        }
                     },
                 )
-            } else {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(R.string.chat_list_mark_unread),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chat),
-                            contentDescription = null,
-                        )
-                    },
+                ChatMenuAction(
+                    iconRes = R.drawable.ic_push_pin,
+                    labelRes = if (chat.isPinned) R.string.chat_action_unpin else R.string.chat_action_pin,
                     onClick = {
                         showMenu = false
-                        onMarkUnread()
+                        onPinToggle(!chat.isPinned)
                     },
                 )
-            }
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(
-                            if (chat.isArchived) R.string.chat_list_unarchive
-                            else R.string.chat_list_archive,
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
+                if (hasUnread) {
+                    ChatMenuAction(
+                        iconRes = R.drawable.ic_done_all,
+                        labelRes = R.string.chat_list_mark_read,
+                        onClick = {
+                            showMenu = false
+                            onMarkRead()
+                        },
                     )
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_archive),
-                        contentDescription = null,
+                } else {
+                    ChatMenuAction(
+                        iconRes = R.drawable.ic_mark_unread,
+                        labelRes = R.string.chat_list_mark_unread,
+                        onClick = {
+                            showMenu = false
+                            onMarkUnread()
+                        },
                     )
-                },
-                onClick = {
-                    showMenu = false
-                    onArchiveToggle(!chat.isArchived)
-                },
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(R.string.chat_notifications),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(
-                            if (chat.isMuted) R.drawable.ic_volume_off else R.drawable.ic_notifications,
-                        ),
-                        contentDescription = null,
-                    )
-                },
-                onClick = {
-                    showMenu = false
-                    onNotifications()
-                },
-            )
-            if (chat.isGroup && !chat.isArchived) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(R.string.chat_list_leave),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_logout),
-                            contentDescription = null,
-                        )
-                    },
+                }
+                ChatMenuAction(
+                    iconRes = if (chat.isArchived) R.drawable.ic_unarchive else R.drawable.ic_archive,
+                    labelRes = if (chat.isArchived) R.string.chat_list_unarchive else R.string.chat_list_archive,
                     onClick = {
                         showMenu = false
-                        onLeave()
+                        onArchiveToggle(!chat.isArchived)
+                    },
+                )
+                ChatMenuAction(
+                    iconRes = if (chat.isMuted) R.drawable.ic_volume_off else R.drawable.ic_notifications,
+                    labelRes = R.string.chat_notifications,
+                    onClick = {
+                        showMenu = false
+                        onNotifications()
+                    },
+                )
+                if (chat.isGroup && !chat.isArchived) {
+                    ChatMenuAction(
+                        iconRes = R.drawable.ic_logout,
+                        labelRes = R.string.chat_list_leave,
+                        onClick = {
+                            showMenu = false
+                            onLeave()
+                        },
+                    )
+                }
+                ChatMenuAction(
+                    iconRes = R.drawable.ic_delete,
+                    labelRes = R.string.chat_list_delete,
+                    destructive = true,
+                    onClick = {
+                        showMenu = false
+                        onDelete()
                     },
                 )
             }
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(R.string.chat_list_delete),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_delete),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                },
-                onClick = {
-                    showMenu = false
-                    onDelete()
-                },
-            )
         }
     }
+}
+
+@Composable
+private fun ChatMenuAction(
+    iconRes: Int,
+    labelRes: Int,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    ListItem(
+        headlineContent = {
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.bodyLargeEmphasized,
+                color = if (destructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+        },
+        leadingContent = {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (destructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .expressivePressScale(interactionSource)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+    )
 }

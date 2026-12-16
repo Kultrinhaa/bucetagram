@@ -95,10 +95,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -246,6 +244,9 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.kultri.bucetagram.ui.components.ExpressiveTextField
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
+import com.kultri.bucetagram.ui.components.ExpressiveSearchField
 
 private val quickReactions = listOf("👍", "❤️", "😂", "🔥", "😮", "😢")
 
@@ -2523,24 +2524,15 @@ private fun ChatSearchTopBar(
                 }
             },
             title = {
-                TextField(
+                ExpressiveSearchField(
                     value = query,
                     onValueChange = onQueryChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
+                    modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(text = stringResource(R.string.chat_search_hint)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                    ),
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
+                    focusRequester = focusRequester,
+                    onSearch = { keyboardController?.hide() },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
                             IconButton(onClick = { onQueryChange("") }) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_close),
@@ -2548,9 +2540,9 @@ private fun ChatSearchTopBar(
                                 )
                             }
                         }
+                    } else {
+                        null
                     },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
                 )
             },
         )
@@ -2603,7 +2595,7 @@ private fun ChatSearchResults(
             modifier = modifier,
             contentAlignment = Alignment.Center,
         ) {
-            LoadingIndicator(modifier = Modifier.size(40.dp))
+            DelayedLoadingIndicator(modifier = Modifier.size(40.dp))
         }
         completed && results.isEmpty() -> EmptyState(
             title = stringResource(R.string.chat_search_no_results),
@@ -2931,7 +2923,7 @@ private fun ForwardPickerDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier
@@ -3086,7 +3078,7 @@ private fun HistoryHeader(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            historyState.isLoading -> LoadingIndicator(modifier = Modifier.size(30.dp))
+            historyState.isLoading -> DelayedLoadingIndicator(modifier = Modifier.size(30.dp))
             !hasMessages -> Text(
                 text = stringResource(R.string.chat_no_messages),
                 style = MaterialTheme.typography.bodySmall,
@@ -5076,7 +5068,7 @@ private fun PhotoMessage(
                     color = contentColor.copy(alpha = 0.10f),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        LoadingIndicator(
+                        DelayedLoadingIndicator(
                             modifier = Modifier.size(28.dp),
                             color = contentColor.copy(alpha = 0.7f),
                         )
@@ -6154,7 +6146,7 @@ private fun DocumentMessage(
             }
         }
         if (path == null) {
-            LoadingIndicator(
+            DelayedLoadingIndicator(
                 modifier = Modifier.size(18.dp),
                 color = contentColor.copy(alpha = 0.7f),
             )
@@ -6174,7 +6166,7 @@ private fun MediaLoading(contentColor: Color) {
         color = contentColor.copy(alpha = 0.10f),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            LoadingIndicator(
+            DelayedLoadingIndicator(
                 modifier = Modifier.size(28.dp),
                 color = contentColor.copy(alpha = 0.7f),
             )
@@ -6332,7 +6324,7 @@ private fun GroupActionBar(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) {
-                    LoadingIndicator(modifier = Modifier.size(20.dp))
+                    DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = if (joining) {
@@ -6426,7 +6418,7 @@ private fun ChannelActionBar(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) {
-                    LoadingIndicator(modifier = Modifier.size(20.dp))
+                    DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = if (joining) {
@@ -7351,7 +7343,7 @@ private fun QuoteSelectionDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = value,
                     onValueChange = { newValue ->
                         value = if (newValue.selection.collapsed) {
@@ -7507,7 +7499,7 @@ private fun ManageForumTopicsDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text(text = stringResource(R.string.forum_topic_rename)) },
             text = {
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(text = stringResource(R.string.forum_topic_name)) },
@@ -7630,7 +7622,7 @@ private fun CreateForumTopicDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.forum_topic_create)) },
         text = {
-            OutlinedTextField(
+            ExpressiveTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(text = stringResource(R.string.forum_topic_name)) },
@@ -7737,7 +7729,7 @@ private fun ScheduledMessagesDialog(
                         .height(96.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoadingIndicator()
+                    DelayedLoadingIndicator()
                 }
                 messages.isEmpty() -> Text(
                     text = stringResource(R.string.chat_scheduled_empty),
@@ -7980,7 +7972,7 @@ private fun ReactionPickerDialog(
                         .height(96.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoadingIndicator()
+                    DelayedLoadingIndicator()
                 }
             } else if (emojis.isEmpty()) {
                 Text(text = stringResource(R.string.chat_reaction_empty))
@@ -8110,7 +8102,7 @@ private fun EditMessageDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.chat_action_edit)) },
         text = {
-            OutlinedTextField(
+            ExpressiveTextField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -8158,7 +8150,7 @@ private fun ShareContactDialog(
                             .height(120.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        LoadingIndicator()
+                        DelayedLoadingIndicator()
                     }
                 }
                 shareableContacts.isEmpty() -> {
@@ -8233,7 +8225,7 @@ private fun CreatePollDialog(
         title = { Text(text = stringResource(R.string.chat_poll_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = question,
                     onValueChange = { question = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -8242,7 +8234,7 @@ private fun CreatePollDialog(
                 )
                 options.forEachIndexed { index, option ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
+                        ExpressiveTextField(
                             value = option,
                             onValueChange = { newValue ->
                                 options = options.toMutableList().also { it[index] = newValue }

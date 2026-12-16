@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.model.AuthState
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 
 @Composable
 fun OnboardingFlow(
@@ -161,7 +161,7 @@ private fun LoginLoadingScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LoadingIndicator(modifier = Modifier.size(48.dp))
+        DelayedLoadingIndicator(modifier = Modifier.size(48.dp))
         Spacer(modifier = Modifier.height(18.dp))
         Text(
             text = stringResource(R.string.state_connecting),

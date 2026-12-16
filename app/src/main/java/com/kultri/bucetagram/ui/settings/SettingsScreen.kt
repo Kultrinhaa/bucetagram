@@ -54,10 +54,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -131,6 +129,9 @@ import com.kultri.bucetagram.ui.theme.ThemeMode
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.Locale
+import com.kultri.bucetagram.ui.components.ExpressiveSearchField
+import com.kultri.bucetagram.ui.components.ExpressiveTextField
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 
 private enum class SettingsRoute {
     Root,
@@ -889,7 +890,7 @@ private fun DevicesScreen(
                     .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                LoadingIndicator(modifier = Modifier.size(40.dp))
+                DelayedLoadingIndicator(modifier = Modifier.size(40.dp))
             }
         } else if (sessions.isEmpty()) {
             Box(
@@ -1124,7 +1125,7 @@ private fun DataStorageScreen(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
                     if (busy) {
-                        LoadingIndicator(
+                        DelayedLoadingIndicator(
                             modifier = Modifier.size(18.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
@@ -1301,7 +1302,7 @@ private fun ChatsSettingsScreen(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoadingIndicator(modifier = Modifier.size(36.dp))
+                    DelayedLoadingIndicator(modifier = Modifier.size(36.dp))
                 }
             }
         } else {
@@ -1564,7 +1565,7 @@ private fun FolderEditorScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item {
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = draft.name,
                     onValueChange = {
                         nameError = false
@@ -1918,12 +1919,17 @@ private fun ChatPickerDialog(
         title = { Text(text = title) },
         text = {
             Column {
-                OutlinedTextField(
+                ExpressiveSearchField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(text = stringResource(R.string.chats_folder_search)) },
-                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(text = stringResource(R.string.chats_folder_search)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_search),
+                            contentDescription = null,
+                        )
+                    },
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
@@ -2197,7 +2203,7 @@ private fun PrivacyScreen(
                         modifier = Modifier.weight(1f),
                     )
                     if (privacyLoading) {
-                        LoadingIndicator(modifier = Modifier.size(18.dp))
+                        DelayedLoadingIndicator(modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -2309,7 +2315,7 @@ private fun PrivacyScreen(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        LoadingIndicator(modifier = Modifier.size(24.dp))
+                        DelayedLoadingIndicator(modifier = Modifier.size(24.dp))
                     }
                     blockedUsers.isEmpty() -> Text(
                         text = stringResource(R.string.privacy_blocked_empty),
@@ -2423,7 +2429,7 @@ private fun PrivacyAudienceDialog(
                 }
                 if (updating) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    LoadingIndicator(modifier = Modifier.size(20.dp))
+                    DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
                 }
             }
         },
@@ -2510,7 +2516,7 @@ private fun TwoStepDialog(
                     )
                 }
                 if (hasPassword) {
-                    OutlinedTextField(
+                    ExpressiveTextField(
                         value = currentPassword,
                         onValueChange = {
                             currentPassword = it
@@ -2526,7 +2532,7 @@ private fun TwoStepDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
                 }
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = newPassword,
                     onValueChange = {
                         newPassword = it
@@ -2539,7 +2545,7 @@ private fun TwoStepDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = hint,
                     onValueChange = {
                         hint = it
@@ -2577,7 +2583,7 @@ private fun TwoStepDialog(
                     enabled = !busy,
                 ) {
                     if (busy) {
-                        LoadingIndicator(modifier = Modifier.size(18.dp))
+                        DelayedLoadingIndicator(modifier = Modifier.size(18.dp))
                     } else {
                         Text(text = stringResource(R.string.privacy_two_step_save))
                     }
@@ -2657,7 +2663,7 @@ private fun CustomizationScreen(
             }
             if (headerTitleMode == HeaderTitleMode.Custom) {
                 item {
-                    OutlinedTextField(
+                    ExpressiveTextField(
                         value = customText,
                         onValueChange = {
                             customText = it
@@ -2754,7 +2760,7 @@ private fun CopyFormatScreen(
             }
             if (format == CopyFormat.Custom) {
                 item {
-                    OutlinedTextField(
+                    ExpressiveTextField(
                         value = template,
                         onValueChange = {
                             template = it
@@ -3811,7 +3817,7 @@ private fun NameDialog(
         title = { Text(text = stringResource(R.string.profile_name)) },
         text = {
             Column {
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = first,
                     onValueChange = { first = it },
                     label = { Text(text = stringResource(R.string.profile_first_name)) },
@@ -3824,7 +3830,7 @@ private fun NameDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = last,
                     onValueChange = { last = it },
                     label = { Text(text = stringResource(R.string.profile_last_name)) },
@@ -3867,7 +3873,7 @@ private fun UsernameDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.profile_username)) },
         text = {
-            OutlinedTextField(
+            ExpressiveTextField(
                 value = value,
                 onValueChange = { value = it.filter { char -> char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '_' } },
                 label = { Text(text = stringResource(R.string.profile_username)) },
@@ -3909,7 +3915,7 @@ private fun BioDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.profile_bio)) },
         text = {
-            OutlinedTextField(
+            ExpressiveTextField(
                 value = value,
                 onValueChange = { value = it },
                 label = { Text(text = stringResource(R.string.profile_bio)) },

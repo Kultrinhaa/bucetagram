@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
 import kotlinx.coroutines.delay
 import java.util.Locale
+import com.kultri.bucetagram.ui.components.ExpressiveTextField
 
 @Composable
 fun CodeLoginScreen(
@@ -77,7 +77,7 @@ fun CodeLoginScreen(
             onDone = {},
         )
         Spacer(modifier = Modifier.height(16.dp))
-        OutlinedTextField(
+        ExpressiveTextField(
             value = code,
             onValueChange = onCodeChange,
             modifier = Modifier.fillMaxWidth(),

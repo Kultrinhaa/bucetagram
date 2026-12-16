@@ -268,7 +268,6 @@ fun BucetagramApp(
 
     BackHandler(enabled = openChatId == null && drawerState.isOpen) {
         scope.launch { drawerState.close() }
-        showExitHint()
     }
     BackHandler(enabled = openChatId == null && !drawerState.isOpen) {
         when {

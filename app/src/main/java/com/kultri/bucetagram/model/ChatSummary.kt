@@ -35,6 +35,11 @@ data class ChatSummary(
     val lastMessageOutgoing: Boolean = false,
     val lastMessageRead: Boolean = false,
     val hasScheduledMessages: Boolean = false,
+    val draft: String = "",
+    val unreadMentionCount: Int = 0,
+    val unreadReactionCount: Int = 0,
+    val isSecret: Boolean = false,
+    val messageAutoDeleteTime: Int = 0,
 ) {
     val initial: String
         get() = title.trim().take(1).uppercase().ifBlank { "?" }

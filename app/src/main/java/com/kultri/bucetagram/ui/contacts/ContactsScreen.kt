@@ -22,9 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +53,9 @@ import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import java.io.File
+import com.kultri.bucetagram.ui.components.ExpressiveSearchField
+import com.kultri.bucetagram.ui.components.ExpressiveTextField
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 
 @Composable
 fun ContactsScreen(
@@ -102,7 +103,7 @@ fun ContactsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
+            ExpressiveSearchField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.weight(1f),
@@ -113,8 +114,8 @@ fun ContactsScreen(
                         contentDescription = null,
                     )
                 },
-                trailingIcon = {
-                    if (query.isNotBlank()) {
+                trailingIcon = if (query.isNotBlank()) {
+                    {
                         IconButton(onClick = { query = "" }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_close),
@@ -122,8 +123,9 @@ fun ContactsScreen(
                             )
                         }
                     }
+                } else {
+                    null
                 },
-                singleLine = true,
             )
             IconButton(onClick = { showAddDialog = true }) {
                 Icon(
@@ -139,7 +141,7 @@ fun ContactsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoadingIndicator(modifier = Modifier.size(40.dp))
+                    DelayedLoadingIndicator(modifier = Modifier.size(40.dp))
                 }
             }
             state.error != null && state.contacts.isEmpty() -> {
@@ -355,21 +357,21 @@ private fun AddContactDialog(
         title = { Text(text = stringResource(R.string.contacts_add_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = firstName,
                     onValueChange = { firstName = it },
                     label = { Text(text = stringResource(R.string.contacts_first_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = lastName,
                     onValueChange = { lastName = it },
                     label = { Text(text = stringResource(R.string.contacts_last_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                ExpressiveTextField(
                     value = phone,
                     onValueChange = { phone = it },
                     label = { Text(text = stringResource(R.string.contacts_phone)) },

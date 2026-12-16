@@ -22,9 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +54,8 @@ import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import kotlinx.coroutines.delay
 import java.io.File
+import com.kultri.bucetagram.ui.components.ExpressiveSearchField
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 
 private const val SECTION_LIMIT = 5
 
@@ -108,7 +108,7 @@ fun GlobalSearchScreen(
         settingsResults.isNotEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
-        OutlinedTextField(
+        ExpressiveSearchField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier
@@ -121,8 +121,8 @@ fun GlobalSearchScreen(
                     contentDescription = null,
                 )
             },
-            trailingIcon = {
-                if (query.isNotBlank()) {
+            trailingIcon = if (query.isNotBlank()) {
+                {
                     IconButton(onClick = { query = "" }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
@@ -130,9 +130,9 @@ fun GlobalSearchScreen(
                         )
                     }
                 }
+            } else {
+                null
             },
-            shape = CircleShape,
-            singleLine = true,
         )
 
         when {
@@ -146,7 +146,7 @@ fun GlobalSearchScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                LoadingIndicator(modifier = Modifier.size(40.dp))
+                DelayedLoadingIndicator(modifier = Modifier.size(40.dp))
             }
             !hasResults -> EmptyState(
                 title = stringResource(R.string.search_no_results),

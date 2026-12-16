@@ -3,6 +3,7 @@ package com.kultri.bucetagram.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ fun DelayedLoadingIndicator(
     modifier: Modifier = Modifier,
     delayMillis: Long = 200L,
     contentDescription: String? = null,
+    color: Color = Color.Unspecified,
 ) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -38,6 +40,7 @@ fun DelayedLoadingIndicator(
             alpha.animateTo(1f, fadeSpec)
         }
         LoadingIndicator(
+            color = color,
             modifier = modifier
                 .graphicsLayer { this.alpha = alpha.value }
                 .then(

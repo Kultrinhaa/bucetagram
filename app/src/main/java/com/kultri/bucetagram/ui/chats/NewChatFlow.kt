@@ -24,10 +24,8 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -57,6 +55,9 @@ import com.kultri.bucetagram.model.InviteLinkPreview
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import kotlinx.coroutines.launch
 import java.io.File
+import com.kultri.bucetagram.ui.components.ExpressiveTextField
+import com.kultri.bucetagram.ui.components.ExpressiveSearchField
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 
 private enum class NewChatStep {
     Actions,
@@ -246,7 +247,7 @@ private fun CreateGroupContent(
             .padding(bottom = 16.dp),
     ) {
         SheetHeader(titleRes = R.string.new_group_title, onBack = onBack)
-        OutlinedTextField(
+        ExpressiveTextField(
             value = name,
             onValueChange = { name = it },
             modifier = Modifier
@@ -256,7 +257,7 @@ private fun CreateGroupContent(
             placeholder = { Text(text = stringResource(R.string.new_group_name_hint)) },
             singleLine = true,
         )
-        OutlinedTextField(
+        ExpressiveTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier
@@ -293,7 +294,7 @@ private fun CreateGroupContent(
                         .height(160.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoadingIndicator(modifier = Modifier.size(32.dp))
+                    DelayedLoadingIndicator(modifier = Modifier.size(32.dp))
                 }
             }
 
@@ -376,7 +377,7 @@ private fun CreateChannelContent(
             .padding(bottom = 16.dp),
     ) {
         SheetHeader(titleRes = R.string.new_channel_title, onBack = onBack)
-        OutlinedTextField(
+        ExpressiveTextField(
             value = name,
             onValueChange = { name = it },
             modifier = Modifier
@@ -386,7 +387,7 @@ private fun CreateChannelContent(
             placeholder = { Text(text = stringResource(R.string.new_channel_name_hint)) },
             singleLine = true,
         )
-        OutlinedTextField(
+        ExpressiveTextField(
             value = description,
             onValueChange = { description = it },
             label = { Text(text = stringResource(R.string.new_channel_description_label)) },
@@ -440,7 +441,7 @@ private fun JoinByLinkContent(
             .padding(bottom = 16.dp),
     ) {
         SheetHeader(titleRes = R.string.join_link_title, onBack = onBack)
-        OutlinedTextField(
+        ExpressiveTextField(
             value = link,
             onValueChange = {
                 link = it
@@ -706,7 +707,7 @@ private fun PrimaryButton(
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         if (busy) {
-            LoadingIndicator(
+            DelayedLoadingIndicator(
                 modifier = Modifier.size(18.dp),
                 color = MaterialTheme.colorScheme.onPrimary,
             )

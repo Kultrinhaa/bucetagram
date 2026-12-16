@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,19 +48,10 @@ import com.kultri.bucetagram.BuildConfig
 import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.ui.components.expressivePressScale
-import kotlin.random.Random
 
 private enum class HelpSection {
     Folders,
     Links,
-}
-
-private object HelpSessionSection {
-    val current: HelpSection = if (Random.nextBoolean()) {
-        HelpSection.Folders
-    } else {
-        HelpSection.Links
-    }
 }
 
 @Composable
@@ -69,9 +61,7 @@ fun HelpScreen(
 ) {
     val context = LocalContext.current
     val tdlibVersion by service.tdlibVersion.collectAsState()
-    var showTips by remember {
-        mutableStateOf(HelpSessionSection.current == HelpSection.Folders)
-    }
+    var showTips by rememberSaveable { mutableStateOf(true) }
 
     fun openLink(url: String) {
         runCatching {

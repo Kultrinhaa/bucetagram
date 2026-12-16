@@ -3077,6 +3077,27 @@ class TdlibService private constructor(context: Context) {
                 chat.isMarkedAsUnread = update.isMarkedAsUnread
                 upsertChat(toChatSummary(chat))
             }
+            is TdApi.UpdateChatDraftMessage -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.draftMessage = update.draftMessage
+                update.positions?.takeIf { it.isNotEmpty() }?.let { chat.positions = it }
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatUnreadMentionCount -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.unreadMentionCount = update.unreadMentionCount
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatUnreadReactionCount -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.unreadReactionCount = update.unreadReactionCount
+                upsertChat(toChatSummary(chat))
+            }
+            is TdApi.UpdateChatMessageAutoDeleteTime -> {
+                val chat = chatCache[update.chatId] ?: return
+                chat.messageAutoDeleteTime = update.messageAutoDeleteTime
+                upsertChat(toChatSummary(chat))
+            }
             is TdApi.UpdateMessageIsPinned -> {
                 _messages.update { allMessages ->
                     val current = allMessages[update.chatId] ?: return@update allMessages
@@ -4284,6 +4305,11 @@ class TdlibService private constructor(context: Context) {
         return currentUserId != 0L && type.userId == currentUserId
     }
 
+    private fun draftText(draft: TdApi.DraftMessage?): String {
+        val content = draft?.content as? TdApi.DraftMessageContentText ?: return ""
+        return content.text.text.replace('\n', ' ').trim()
+    }
+
     private fun toChatSummary(chat: TdApi.Chat): ChatSummary {
         val lastMessage = chat.lastMessage
         val mainPosition = chat.positions?.firstOrNull { it.list is TdApi.ChatListMain }
@@ -4361,6 +4387,11 @@ class TdlibService private constructor(context: Context) {
                 it.isOutgoing && it.id <= chat.lastReadOutboxMessageId
             } == true,
             hasScheduledMessages = chat.hasScheduledMessages,
+            draft = draftText(chat.draftMessage),
+            unreadMentionCount = chat.unreadMentionCount,
+            unreadReactionCount = chat.unreadReactionCount,
+            isSecret = chat.type is TdApi.ChatTypeSecret,
+            messageAutoDeleteTime = chat.messageAutoDeleteTime,
         )
     }
 

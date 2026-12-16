@@ -50,7 +50,8 @@ object ChatFolderIcons {
         if (trimmed.isEmpty()) {
             return ""
         }
-        byName[trimmed]?.let { return it }
+        byName.keys.firstOrNull { it.equals(trimmed, ignoreCase = true) }
+            ?.let { return byName.getValue(it) }
         return if (byEmoji.containsKey(normalize(trimmed))) trimmed else ""
     }
 

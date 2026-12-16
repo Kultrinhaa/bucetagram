@@ -6500,8 +6500,15 @@ class TdlibService private constructor(context: Context) {
 
     private fun uploadFileFor(content: TdApi.MessageContent?): TdApi.File? {
         return when (content) {
+            is TdApi.MessagePhoto -> content.photo.sizes.orEmpty()
+                .maxByOrNull { it.width.toLong() * it.height.toLong() }
+                ?.photo
             is TdApi.MessageVideo -> content.video.video
             is TdApi.MessageVideoNote -> content.videoNote.video
+            is TdApi.MessageAnimation -> content.animation.animation
+            is TdApi.MessageAudio -> content.audio.audio
+            is TdApi.MessageVoiceNote -> content.voiceNote.voice
+            is TdApi.MessageDocument -> content.document.document
             else -> null
         }
     }

@@ -457,7 +457,7 @@ fun ChatScreen(
     }
     var selectedMessageIds by remember(chat.id) { mutableStateOf<Set<Long>>(emptySet()) }
     val messagesById = remember(messages) { messages.associateBy { it.id } }
-    val albumPhotos = remember(messages) {
+    val albumMessages = remember(messages) {
         messages
             .filter { it.albumId != 0L }
             .groupBy { it.albumId }
@@ -465,15 +465,12 @@ fun ChatScreen(
                 album.all { (it.media as? ChatMedia.Photo)?.isSecret == false }
             }
             .filterValues { it.size > 1 }
-            .mapValues { (_, album) ->
-                album.mapNotNull { (it.media as? ChatMedia.Photo) }
-            }
     }
-    val visibleMessages = remember(messages, albumPhotos) {
+    val visibleMessages = remember(messages, albumMessages) {
         val seenAlbums = mutableSetOf<Long>()
         messages.filter { message ->
             message.albumId == 0L ||
-                message.albumId !in albumPhotos ||
+                message.albumId !in albumMessages ||
                 seenAlbums.add(message.albumId)
         }
     }
@@ -1848,7 +1845,7 @@ fun ChatScreen(
                                 chat = chat,
                                 message = message,
                                 maxBubbleWidth = bubbleMaxWidth,
-                                albumPhotos = albumPhotos[message.albumId].orEmpty(),
+                                albumMessages = albumMessages[message.albumId].orEmpty(),
                                 replyTarget = message.replyToMessageId
                                     ?.takeIf {
                                         message.replyToChatId == null ||
@@ -3649,7 +3646,7 @@ private fun MessageBubble(
     message: ChatMessage,
     modifier: Modifier = Modifier,
     maxBubbleWidth: Dp = 300.dp,
-    albumPhotos: List<ChatMedia.Photo> = emptyList(),
+    albumMessages: List<ChatMessage> = emptyList(),
     replyTarget: ChatMessage? = null,
     externalReplyPreview: ReplyTarget? = null,
     replyTextScale: Float = 1f,
@@ -4131,8 +4128,11 @@ private fun MessageBubble(
                     when (val media = message.media) {
                         is ChatMedia.Photo -> PhotoMessage(
                             media = media,
-                            albumPhotos = albumPhotos,
+                            albumMessages = albumMessages,
                             contentColor = contentColor,
+                            upload = message.upload,
+                            onCancelUpload = { onCancelUpload(message) },
+                            onCancelAlbumUpload = onCancelUpload,
                             onOpenPhoto = onOpenPhoto,
                             onOpenViewOnce = { onOpenViewOnce(message, media) },
                         )
@@ -4143,7 +4143,9 @@ private fun MessageBubble(
                         is ChatMedia.Voice -> VoiceMessage(
                             playbackKey = "${chat.id}:${message.id}",
                             media = media,
+                            upload = message.upload,
                             contentColor = contentColor,
+                            onCancelUpload = { onCancelUpload(message) },
                         )
                         is ChatMedia.Video -> VideoMessage(
                             media = media,
@@ -4162,16 +4164,22 @@ private fun MessageBubble(
                         )
                         is ChatMedia.Animation -> AnimationMessage(
                             media = media,
+                            upload = message.upload,
                             contentColor = contentColor,
+                            onCancelUpload = { onCancelUpload(message) },
                         )
                         is ChatMedia.Audio -> AudioMessage(
                             playbackKey = "${chat.id}:${message.id}",
                             media = media,
+                            upload = message.upload,
                             contentColor = contentColor,
+                            onCancelUpload = { onCancelUpload(message) },
                         )
                         is ChatMedia.Document -> DocumentMessage(
                             media = media,
+                            upload = message.upload,
                             contentColor = contentColor,
+                            onCancelUpload = { onCancelUpload(message) },
                         )
                         is ChatMedia.Expired -> ExpiredMediaMessage(
                             media = media,
@@ -5333,21 +5341,26 @@ private fun PollBadge(text: String, contentColor: Color) {
 
 @Composable
 private fun AlbumPhotoGrid(
-    photos: List<ChatMedia.Photo>,
+    messages: List<ChatMessage>,
     contentColor: Color,
+    onCancelUpload: (ChatMessage) -> Unit,
     onOpenPhoto: (String) -> Unit,
 ) {
+    val uploadDescription = stringResource(R.string.chat_upload_photo)
     Column(
         modifier = Modifier.width(260.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        photos.chunked(2).forEach { row ->
+        messages.chunked(2).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                row.forEach { photo ->
+                row.forEach photo@{ albumMessage ->
+                    val photo = albumMessage.media as? ChatMedia.Photo
+                        ?: return@photo
                     val path = photo.path
+                    val upload = albumMessage.upload
                     var revealed by remember(photo.fileId) {
                         mutableStateOf(!photo.hasSpoiler)
                     }
@@ -5358,7 +5371,7 @@ private fun AlbumPhotoGrid(
                             .clip(RoundedCornerShape(6.dp))
                             .background(contentColor.copy(alpha = 0.08f))
                             .then(
-                                if (path != null) {
+                                if (path != null && upload == null) {
                                     Modifier.clickable {
                                         if (revealed) onOpenPhoto(path) else revealed = true
                                     }
@@ -5368,20 +5381,29 @@ private fun AlbumPhotoGrid(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (path != null) {
-                            AsyncImage(
-                                model = File(path),
-                                contentDescription = stringResource(R.string.preview_photo),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .blur(if (revealed) 0.dp else 24.dp),
-                                contentScale = ContentScale.Crop,
-                            )
-                            if (!revealed) {
-                                SpoilerOverlay(onReveal = { revealed = true })
+                        when {
+                            path != null -> {
+                                AsyncImage(
+                                    model = File(path),
+                                    contentDescription = stringResource(R.string.preview_photo),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .blur(if (revealed) 0.dp else 24.dp),
+                                    contentScale = ContentScale.Crop,
+                                )
+                                if (!revealed) {
+                                    SpoilerOverlay(onReveal = { revealed = true })
+                                }
                             }
-                        } else {
-                            MediaLoading(contentColor)
+                            upload == null -> MediaLoading(contentColor)
+                        }
+                        upload?.let {
+                            MediaUploadProgress(
+                                upload = it,
+                                contentDescription = uploadDescription,
+                                onCancel = { onCancelUpload(albumMessage) },
+                                modifier = Modifier.align(Alignment.Center),
+                            )
                         }
                     }
                 }
@@ -5500,18 +5522,31 @@ private fun ExpiredMediaMessage(
 @Composable
 private fun PhotoMessage(
     media: ChatMedia.Photo,
-    albumPhotos: List<ChatMedia.Photo>,
+    albumMessages: List<ChatMessage>,
     contentColor: Color,
+    upload: MessageUpload?,
+    onCancelUpload: () -> Unit,
+    onCancelAlbumUpload: (ChatMessage) -> Unit,
     onOpenPhoto: (String) -> Unit,
     onOpenViewOnce: () -> Unit,
 ) {
+    val uploadDescription = stringResource(R.string.chat_upload_photo)
     if (media.isSecret) {
         Column {
-            ViewOncePlaceholder(
-                isVideo = false,
-                contentColor = contentColor,
-                onOpen = onOpenViewOnce,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                ViewOncePlaceholder(
+                    isVideo = false,
+                    contentColor = contentColor,
+                    onOpen = onOpenViewOnce,
+                )
+                upload?.let {
+                    MediaUploadProgress(
+                        upload = it,
+                        contentDescription = uploadDescription,
+                        onCancel = onCancelUpload,
+                    )
+                }
+            }
             MediaCaption(
                 caption = media.caption,
                 contentColor = contentColor,
@@ -5535,10 +5570,11 @@ private fun PhotoMessage(
     }
     height = height.coerceAtLeast(120.dp)
 
-    if (albumPhotos.size > 1) {
+    if (albumMessages.size > 1) {
         AlbumPhotoGrid(
-            photos = albumPhotos,
+            messages = albumMessages,
             contentColor = contentColor,
+            onCancelUpload = onCancelAlbumUpload,
             onOpenPhoto = onOpenPhoto,
         )
     } else {
@@ -5550,7 +5586,7 @@ private fun PhotoMessage(
                     .width(width)
                     .height(height)
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable {
+                    .clickable(enabled = upload == null) {
                         if (revealed) onOpenPhoto(photoPath) else revealed = true
                     },
             ) {
@@ -5564,6 +5600,14 @@ private fun PhotoMessage(
                 )
                 if (!revealed) {
                     SpoilerOverlay(onReveal = { revealed = true })
+                }
+                upload?.let {
+                    MediaUploadProgress(
+                        upload = it,
+                        contentDescription = uploadDescription,
+                        onCancel = onCancelUpload,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
                 }
             }
         } else {
@@ -5579,11 +5623,21 @@ private fun PhotoMessage(
                     color = contentColor.copy(alpha = 0.10f),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        DelayedLoadingIndicator(
-                            modifier = Modifier.size(28.dp),
-                            color = contentColor.copy(alpha = 0.7f),
-                        )
+                        if (upload == null) {
+                            DelayedLoadingIndicator(
+                                modifier = Modifier.size(28.dp),
+                                color = contentColor.copy(alpha = 0.7f),
+                            )
+                        }
                     }
+                }
+                upload?.let {
+                    MediaUploadProgress(
+                        upload = it,
+                        contentDescription = uploadDescription,
+                        onCancel = onCancelUpload,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
                 }
             }
         }
@@ -6083,9 +6137,12 @@ private fun VoiceMessage(
     playbackKey: String,
     media: ChatMedia.Voice,
     contentColor: Color,
+    upload: MessageUpload?,
+    onCancelUpload: () -> Unit,
 ) {
     val context = LocalContext.current
     val voiceTitle = stringResource(R.string.preview_voice)
+    val uploadDescription = stringResource(R.string.chat_upload_voice)
     val playback by AudioPlaybackController.state.collectAsState()
     val isCurrent = playback.key == playbackKey
     val playing = isCurrent && playback.isPlaying
@@ -6102,93 +6159,105 @@ private fun VoiceMessage(
     val shownPositionMs = dragPositionMs ?: positionMs
 
     Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(
-                onClick = {
-                    val path = media.path
-                    if (path != null) {
-                        AudioPlaybackController.toggle(
-                            context = context,
-                            key = playbackKey,
-                            path = path,
-                            title = voiceTitle,
-                            durationMs = fallbackDurationMs,
-                            speed = localSpeed,
+        Box(contentAlignment = Alignment.Center) {
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    IconButton(
+                        onClick = {
+                            val path = media.path
+                            if (path != null) {
+                                AudioPlaybackController.toggle(
+                                    context = context,
+                                    key = playbackKey,
+                                    path = path,
+                                    title = voiceTitle,
+                                    durationMs = fallbackDurationMs,
+                                    speed = localSpeed,
+                                )
+                            }
+                        },
+                        enabled = media.path != null && upload == null,
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                            ),
+                            contentDescription = null,
+                            tint = contentColor,
                         )
                     }
-                },
-                enabled = media.path != null,
-            ) {
-                Icon(
-                    painter = painterResource(
-                        if (playing) R.drawable.ic_pause else R.drawable.ic_play,
-                    ),
-                    contentDescription = null,
-                    tint = contentColor,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${formatDuration((shownPositionMs / 1000).toInt())} / " +
-                        formatDuration((durationMs / 1000).toInt()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor,
-                )
-                Text(
-                    text = voiceTitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.7f),
-                )
-            }
-            TextButton(
-                onClick = {
-                    val next = nextPlaybackSpeed(speed)
-                    localSpeed = next
-                    if (isCurrent) {
-                        AudioPlaybackController.setSpeed(context, next)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${formatDuration((shownPositionMs / 1000).toInt())} / " +
+                                formatDuration((durationMs / 1000).toInt()),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentColor,
+                        )
+                        Text(
+                            text = voiceTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentColor.copy(alpha = 0.7f),
+                        )
                     }
-                },
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp),
-            ) {
-                Text(
-                    text = formatPlaybackSpeed(speed),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentColor,
+                    TextButton(
+                        onClick = {
+                            val next = nextPlaybackSpeed(speed)
+                            localSpeed = next
+                            if (isCurrent) {
+                                AudioPlaybackController.setSpeed(context, next)
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Text(
+                            text = formatPlaybackSpeed(speed),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = contentColor,
+                        )
+                    }
+                }
+                Slider(
+                    value = shownPositionMs.toFloat()
+                        .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                    onValueChange = { value ->
+                        if (isCurrent) {
+                            dragPositionMs = value.toInt()
+                        }
+                    },
+                    onValueChangeFinished = {
+                        val target = dragPositionMs
+                        dragPositionMs = null
+                        if (isCurrent && target != null) {
+                            AudioPlaybackController.seek(context, target)
+                        }
+                    },
+                    valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                    enabled = isCurrent && durationMs > 0 && upload == null,
+                    modifier = Modifier.height(24.dp),
+                )
+            }
+            upload?.let {
+                MediaUploadProgress(
+                    upload = it,
+                    contentDescription = uploadDescription,
+                    onCancel = onCancelUpload,
+                    modifier = Modifier.align(Alignment.Center),
                 )
             }
         }
-        Slider(
-            value = shownPositionMs.toFloat()
-                .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
-            onValueChange = { value ->
-                if (isCurrent) {
-                    dragPositionMs = value.toInt()
-                }
-            },
-            onValueChangeFinished = {
-                val target = dragPositionMs
-                dragPositionMs = null
-                if (isCurrent && target != null) {
-                    AudioPlaybackController.seek(context, target)
-                }
-            },
-            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-            enabled = isCurrent && durationMs > 0,
-            modifier = Modifier.height(24.dp),
-        )
-    }
-    val caption = media.caption
-    if (!caption.isNullOrBlank()) {
-        Spacer(modifier = Modifier.size(4.dp))
-        Text(
-            text = formattedAnnotatedString(caption, media.captionEntities),
-            style = MaterialTheme.typography.bodyLarge,
-            color = contentColor,
-        )
+        val caption = media.caption
+        if (!caption.isNullOrBlank()) {
+            Spacer(modifier = Modifier.size(4.dp))
+            Text(
+                text = formattedAnnotatedString(caption, media.captionEntities),
+                style = MaterialTheme.typography.bodyLarge,
+                color = contentColor,
+            )
+        }
     }
 }
 
@@ -6533,7 +6602,10 @@ private fun VideoNoteMessage(
 private fun AnimationMessage(
     media: ChatMedia.Animation,
     contentColor: Color,
+    upload: MessageUpload?,
+    onCancelUpload: () -> Unit,
 ) {
+    val uploadDescription = stringResource(R.string.chat_upload_animation)
     val videoPath = media.path
     var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
     var revealed by remember(media.fileId) { mutableStateOf(!media.hasSpoiler) }
@@ -6543,68 +6615,78 @@ private fun AnimationMessage(
             videoView = null
         }
     }
-    when {
-        !revealed -> {
-            Box(
-                modifier = Modifier
-                    .size(220.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
-                val thumbnailPath = media.thumbnailPath
-                if (thumbnailPath != null) {
-                    AsyncImage(
-                        model = File(thumbnailPath),
-                        contentDescription = stringResource(R.string.preview_animation),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .blur(24.dp),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
-                SpoilerOverlay(onReveal = { revealed = true })
-            }
-        }
-        videoPath != null -> {
-            AndroidView(
-                factory = { context ->
-                    VideoView(context).apply {
-                        setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
-                        setVideoPath(videoPath)
-                        setOnPreparedListener { player ->
-                            player.isLooping = true
-                            player.setVolume(0f, 0f)
-                            start()
-                        }
-                        videoView = this
+    Box(contentAlignment = Alignment.Center) {
+        when {
+            !revealed -> {
+                Box(
+                    modifier = Modifier
+                        .size(220.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val thumbnailPath = media.thumbnailPath
+                    if (thumbnailPath != null) {
+                        AsyncImage(
+                            model = File(thumbnailPath),
+                            contentDescription = stringResource(R.string.preview_animation),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .blur(24.dp),
+                            contentScale = ContentScale.Crop,
+                        )
                     }
-                },
-                modifier = Modifier
-                    .size(220.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-            )
-        }
-        media.thumbnailPath != null -> {
-            AsyncImage(
-                model = File(media.thumbnailPath),
-                contentDescription = stringResource(R.string.preview_animation),
-                modifier = Modifier
-                    .size(220.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Fit,
-            )
-        }
-        else -> {
-            Box(
-                modifier = Modifier
-                    .width(220.dp)
-                    .height(160.dp)
-                    .clip(RoundedCornerShape(18.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                MediaLoading(contentColor)
+                    SpoilerOverlay(onReveal = { revealed = true })
+                }
             }
+            videoPath != null && upload == null -> {
+                AndroidView(
+                    factory = { context ->
+                        VideoView(context).apply {
+                            setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
+                            setVideoPath(videoPath)
+                            setOnPreparedListener { player ->
+                                player.isLooping = true
+                                player.setVolume(0f, 0f)
+                                start()
+                            }
+                            videoView = this
+                        }
+                    },
+                    modifier = Modifier
+                        .size(220.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                )
+            }
+            media.thumbnailPath != null -> {
+                AsyncImage(
+                    model = File(media.thumbnailPath),
+                    contentDescription = stringResource(R.string.preview_animation),
+                    modifier = Modifier
+                        .size(220.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .width(220.dp)
+                        .height(160.dp)
+                        .clip(RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MediaLoading(contentColor)
+                }
+            }
+        }
+        upload?.let {
+            MediaUploadProgress(
+                upload = it,
+                contentDescription = uploadDescription,
+                onCancel = onCancelUpload,
+                modifier = Modifier.align(Alignment.Center),
+            )
         }
     }
     MediaCaption(
@@ -6619,8 +6701,11 @@ private fun AudioMessage(
     playbackKey: String,
     media: ChatMedia.Audio,
     contentColor: Color,
+    upload: MessageUpload?,
+    onCancelUpload: () -> Unit,
 ) {
     val context = LocalContext.current
+    val uploadDescription = stringResource(R.string.chat_upload_audio)
     val playback by AudioPlaybackController.state.collectAsState()
     val isCurrent = playback.key == playbackKey
     val playing = isCurrent && playback.isPlaying
@@ -6639,90 +6724,103 @@ private fun AudioMessage(
     var dragPositionMs by remember(playbackKey) { mutableStateOf<Int?>(null) }
     val shownPositionMs = dragPositionMs ?: positionMs
 
-    Column(modifier = Modifier.widthIn(max = 260.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(
-                onClick = {
-                    val path = media.path
-                    if (path != null) {
-                        AudioPlaybackController.toggle(
-                            context = context,
-                            key = playbackKey,
-                            path = path,
-                            title = title,
-                            durationMs = fallbackDurationMs,
-                            speed = localSpeed,
-                        )
-                    }
-                },
-                enabled = media.path != null,
+    Box(
+        modifier = Modifier.widthIn(max = 260.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    painter = painterResource(
-                        if (playing) R.drawable.ic_pause else R.drawable.ic_play,
-                    ),
-                    contentDescription = null,
-                    tint = contentColor,
-                )
+                IconButton(
+                    onClick = {
+                        val path = media.path
+                        if (path != null) {
+                            AudioPlaybackController.toggle(
+                                context = context,
+                                key = playbackKey,
+                                path = path,
+                                title = title,
+                                durationMs = fallbackDurationMs,
+                                speed = localSpeed,
+                            )
+                        }
+                    },
+                    enabled = media.path != null && upload == null,
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                        ),
+                        contentDescription = null,
+                        tint = contentColor,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listOfNotNull(
+                            media.performer?.takeIf { it.isNotBlank() },
+                            "${formatDuration((shownPositionMs / 1000).toInt())} / " +
+                                formatDuration((durationMs / 1000).toInt()),
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = 0.7f),
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        val next = nextPlaybackSpeed(speed)
+                        localSpeed = next
+                        if (isCurrent) {
+                            AudioPlaybackController.setSpeed(context, next)
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp),
+                ) {
+                    Text(
+                        text = formatPlaybackSpeed(speed),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentColor,
+                    )
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = listOfNotNull(
-                        media.performer?.takeIf { it.isNotBlank() },
-                        "${formatDuration((shownPositionMs / 1000).toInt())} / " +
-                            formatDuration((durationMs / 1000).toInt()),
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.7f),
-                )
-            }
-            TextButton(
-                onClick = {
-                    val next = nextPlaybackSpeed(speed)
-                    localSpeed = next
+            Slider(
+                value = shownPositionMs.toFloat()
+                    .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                onValueChange = { value ->
                     if (isCurrent) {
-                        AudioPlaybackController.setSpeed(context, next)
+                        dragPositionMs = value.toInt()
                     }
                 },
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp),
-            ) {
-                Text(
-                    text = formatPlaybackSpeed(speed),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentColor,
-                )
-            }
+                onValueChangeFinished = {
+                    val target = dragPositionMs
+                    dragPositionMs = null
+                    if (isCurrent && target != null) {
+                        AudioPlaybackController.seek(context, target)
+                    }
+                },
+                valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                enabled = isCurrent && durationMs > 0 && upload == null,
+                modifier = Modifier.height(24.dp),
+            )
         }
-        Slider(
-            value = shownPositionMs.toFloat()
-                .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
-            onValueChange = { value ->
-                if (isCurrent) {
-                    dragPositionMs = value.toInt()
-                }
-            },
-            onValueChangeFinished = {
-                val target = dragPositionMs
-                dragPositionMs = null
-                if (isCurrent && target != null) {
-                    AudioPlaybackController.seek(context, target)
-                }
-            },
-            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-            enabled = isCurrent && durationMs > 0,
-            modifier = Modifier.height(24.dp),
-        )
+        upload?.let {
+            MediaUploadProgress(
+                upload = it,
+                contentDescription = uploadDescription,
+                onCancel = onCancelUpload,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
     }
     MediaCaption(
         caption = media.caption,
@@ -6735,8 +6833,11 @@ private fun AudioMessage(
 private fun DocumentMessage(
     media: ChatMedia.Document,
     contentColor: Color,
+    upload: MessageUpload?,
+    onCancelUpload: () -> Unit,
 ) {
     val context = LocalContext.current
+    val uploadDescription = stringResource(R.string.chat_upload_document)
     val path = media.path
     val fileName = media.fileName
         ?: path?.let { File(it).name }
@@ -6763,43 +6864,53 @@ private fun DocumentMessage(
         }
     }
 
-    Row(
-        modifier = Modifier
-            .widthIn(max = 260.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(contentColor.copy(alpha = 0.08f))
-            .clickable(enabled = path != null) { openDocument() }
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_insert_drive_file),
-            contentDescription = null,
-            tint = contentColor,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = fileName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = contentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    Box(contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 260.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(contentColor.copy(alpha = 0.08f))
+                .clickable(enabled = path != null && upload == null) { openDocument() }
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_insert_drive_file),
+                contentDescription = null,
+                tint = contentColor,
             )
-            if (details.isNotBlank()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = details,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.7f),
-                    maxLines = 1,
+                    text = fileName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentColor,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+                if (details.isNotBlank()) {
+                    Text(
+                        text = details,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (path == null && upload == null) {
+                DelayedLoadingIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = contentColor.copy(alpha = 0.7f),
                 )
             }
         }
-        if (path == null) {
-            DelayedLoadingIndicator(
-                modifier = Modifier.size(18.dp),
-                color = contentColor.copy(alpha = 0.7f),
+        upload?.let {
+            MediaUploadProgress(
+                upload = it,
+                contentDescription = uploadDescription,
+                onCancel = onCancelUpload,
+                modifier = Modifier.align(Alignment.Center),
             )
         }
     }

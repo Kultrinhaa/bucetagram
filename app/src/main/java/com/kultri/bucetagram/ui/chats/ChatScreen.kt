@@ -566,6 +566,10 @@ fun ChatScreen(
             }
         },
     )
+    val windowWidth = LocalWindowInfo.current.containerDpSize.width
+    val bubbleMaxWidth = remember(windowWidth) {
+        (windowWidth * 0.8f).coerceIn(260.dp, 560.dp)
+    }
     LaunchedEffect(chat.id) {
         NotificationCenter.clearChat(context, chat.id)
     }
@@ -1692,6 +1696,7 @@ fun ChatScreen(
                                     MessageBubble(
                                 chat = chat,
                                 message = message,
+                                maxBubbleWidth = bubbleMaxWidth,
                                 albumPhotos = albumPhotos[message.albumId].orEmpty(),
                                 replyTarget = message.replyToMessageId
                                     ?.takeIf {
@@ -3488,6 +3493,7 @@ private fun MessageBubble(
     chat: ChatSummary,
     message: ChatMessage,
     modifier: Modifier = Modifier,
+    maxBubbleWidth: Dp = 300.dp,
     albumPhotos: List<ChatMedia.Photo> = emptyList(),
     replyTarget: ChatMessage? = null,
     externalReplyPreview: ReplyTarget? = null,
@@ -3698,7 +3704,13 @@ private fun MessageBubble(
             }
             Box(
                 modifier = Modifier
-                    .widthIn(max = if (selectionMode) 260.dp else 300.dp)
+                    .widthIn(
+                        max = if (selectionMode) {
+                            (maxBubbleWidth - 32.dp).coerceAtLeast(228.dp)
+                        } else {
+                            maxBubbleWidth
+                        },
+                    )
                     .offset { IntOffset(animatedOffset.roundToInt(), 0) }
                     .then(
                         if (focusLayer != null) {

@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,8 +60,6 @@ import com.kultri.bucetagram.ui.components.EmptyState
 import java.io.File
 import kotlinx.coroutines.delay
 import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
-
-private val pickerPanelHeight = 300.dp
 
 private enum class ChatPickerTab(
     val labelRes: Int,
@@ -80,11 +79,13 @@ internal fun ChatPickerPanel(
     modifier: Modifier = Modifier,
 ) {
     var tab by remember { mutableStateOf(ChatPickerTab.Emoji) }
+    val panelHeight = (LocalWindowInfo.current.containerDpSize.height * 0.38f)
+        .coerceIn(140.dp, 300.dp)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(pickerPanelHeight)
+            .height(panelHeight)
             .background(MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         SingleChoiceSegmentedButtonRow(

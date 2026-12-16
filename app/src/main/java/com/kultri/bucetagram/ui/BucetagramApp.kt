@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -103,6 +104,8 @@ import org.drinkless.tdlib.TdApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+
+private val ExpandedContentMaxWidth = 840.dp
 
 private enum class AppSection(
     val titleRes: Int,
@@ -390,91 +393,99 @@ fun BucetagramApp(
             val liveChat by remember(chat.id) {
                 service.chatSummaryUpdates(chat.id)
             }.collectAsState(initial = chat)
-            ChatScreen(
-                chat = liveChat,
-                service = service,
-                messages = messages[chat.id].orEmpty(),
-                historyState = historyStates[chat.id] ?: MessageHistoryState(),
-                onLoad = { onLoadMessages(chat.id) },
-                onLoadOlder = { onLoadOlderMessages(chat.id) },
-                onSend = { text, reply, quote, topicId, silent ->
-                    onSendMessage(chat.id, text, reply, quote, topicId, silent)
-                },
-                onAttach = { uris, caption, reply, viewOnce, spoiler, topicId, silent ->
-                    onSendMedia(
-                        chat.id,
-                        uris,
-                        caption,
-                        reply,
-                        viewOnce,
-                        spoiler,
-                        topicId,
-                        silent,
-                    )
-                },
-                onEdit = { message, text ->
-                    service.editMessage(message.chatId, message.id, text)
-                },
-                onPinToggle = service::setMessagePinned,
-                onDelete = onDeleteMessage,
-                onRetryMessage = service::retryMessage,
-                blurMenuBackground = blurMenuBackground,
-                replyTextSize = replyTextSize,
-                messageTextScale = messageTextSize.scale,
-                chatDensity = chatDensity,
-                bubbleStyle = bubbleStyle,
-                hidePhoneNumbers = hidePhoneNumbers,
-                currentUserName = currentUser?.displayName.orEmpty(),
-                rememberScrollPosition = rememberChatScrollPosition,
-                externalReply = pendingExternalReply?.takeIf { it.first == chat.id }?.second,
-                onExternalReplyConsumed = { pendingExternalReply = null },
-                externalJumpMessageId = pendingExternalJump?.takeIf { it.first == chat.id }?.second,
-                onExternalJumpConsumed = { pendingExternalJump = null },
-                onOpenExternalMessage = { targetChatId, targetMessageId ->
-                    openExternalMessage(targetChatId, targetMessageId)
-                },
-                onOpenCommentThread = { sourceMessageId, threadChatId, threadMessageId ->
-                    commentOriginChat = chat
-                    commentOriginMessageId = sourceMessageId
-                    commentThreadChatId = threadChatId
-                    openExternalMessage(threadChatId, threadMessageId)
-                },
-                isCommentThread = commentThreadChatId == chat.id,
-                onReplyInAnotherChat = { destination, target ->
-                    pendingExternalReply = destination.id to target
-                    openChatId = destination.id
-                    openedChat = destination
-                },
-                onDeleteChat = {
-                    service.deleteChat(chat)
-                    openChatId = null
-                    openedChat = null
-                },
-                onOpenUserChat = { userId ->
-                    service.openPrivateChat(userId) { opened ->
-                        openedChat = opened
-                        openChatId = opened.id
-                    }
-                },
-                onOpenSecretChat = { secretChat ->
-                    openedChat = secretChat
-                    openChatId = secretChat.id
-                },
-                onBack = {
-                    val origin = commentOriginChat
-                    if (origin != null && commentThreadChatId == chat.id) {
-                        commentOriginChat = null
-                        commentThreadChatId = null
-                        pendingExternalJump = origin.id to commentOriginMessageId
-                        commentOriginMessageId = 0L
-                        openedChat = origin
-                        openChatId = origin.id
-                    } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                ChatScreen(
+                    chat = liveChat,
+                    service = service,
+                    messages = messages[chat.id].orEmpty(),
+                    historyState = historyStates[chat.id] ?: MessageHistoryState(),
+                    onLoad = { onLoadMessages(chat.id) },
+                    onLoadOlder = { onLoadOlderMessages(chat.id) },
+                    onSend = { text, reply, quote, topicId, silent ->
+                        onSendMessage(chat.id, text, reply, quote, topicId, silent)
+                    },
+                    onAttach = { uris, caption, reply, viewOnce, spoiler, topicId, silent ->
+                        onSendMedia(
+                            chat.id,
+                            uris,
+                            caption,
+                            reply,
+                            viewOnce,
+                            spoiler,
+                            topicId,
+                            silent,
+                        )
+                    },
+                    onEdit = { message, text ->
+                        service.editMessage(message.chatId, message.id, text)
+                    },
+                    onPinToggle = service::setMessagePinned,
+                    onDelete = onDeleteMessage,
+                    onRetryMessage = service::retryMessage,
+                    blurMenuBackground = blurMenuBackground,
+                    modifier = Modifier.widthIn(max = ExpandedContentMaxWidth),
+                    replyTextSize = replyTextSize,
+                    messageTextScale = messageTextSize.scale,
+                    chatDensity = chatDensity,
+                    bubbleStyle = bubbleStyle,
+                    hidePhoneNumbers = hidePhoneNumbers,
+                    currentUserName = currentUser?.displayName.orEmpty(),
+                    rememberScrollPosition = rememberChatScrollPosition,
+                    externalReply = pendingExternalReply?.takeIf { it.first == chat.id }?.second,
+                    onExternalReplyConsumed = { pendingExternalReply = null },
+                    externalJumpMessageId = pendingExternalJump?.takeIf { it.first == chat.id }?.second,
+                    onExternalJumpConsumed = { pendingExternalJump = null },
+                    onOpenExternalMessage = { targetChatId, targetMessageId ->
+                        openExternalMessage(targetChatId, targetMessageId)
+                    },
+                    onOpenCommentThread = { sourceMessageId, threadChatId, threadMessageId ->
+                        commentOriginChat = chat
+                        commentOriginMessageId = sourceMessageId
+                        commentThreadChatId = threadChatId
+                        openExternalMessage(threadChatId, threadMessageId)
+                    },
+                    isCommentThread = commentThreadChatId == chat.id,
+                    onReplyInAnotherChat = { destination, target ->
+                        pendingExternalReply = destination.id to target
+                        openChatId = destination.id
+                        openedChat = destination
+                    },
+                    onDeleteChat = {
+                        service.deleteChat(chat)
                         openChatId = null
                         openedChat = null
-                    }
-                },
-            )
+                    },
+                    onOpenUserChat = { userId ->
+                        service.openPrivateChat(userId) { opened ->
+                            openedChat = opened
+                            openChatId = opened.id
+                        }
+                    },
+                    onOpenSecretChat = { secretChat ->
+                        openedChat = secretChat
+                        openChatId = secretChat.id
+                    },
+                    onBack = {
+                        val origin = commentOriginChat
+                        if (origin != null && commentThreadChatId == chat.id) {
+                            commentOriginChat = null
+                            commentThreadChatId = null
+                            pendingExternalJump = origin.id to commentOriginMessageId
+                            commentOriginMessageId = 0L
+                            openedChat = origin
+                            openChatId = origin.id
+                        } else {
+                            openChatId = null
+                            openedChat = null
+                        }
+                    },
+                )
+            }
         } else {
             val mainContent: @Composable () -> Unit = {
                 Scaffold(
@@ -540,7 +551,7 @@ fun BucetagramApp(
                         AnimatedContent(
                             targetState = section,
                             modifier = Modifier
-                                .widthIn(max = 840.dp)
+                                .widthIn(max = ExpandedContentMaxWidth)
                                 .fillMaxSize(),
                             transitionSpec = {
                                 val forward = targetState.ordinal > initialState.ordinal

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.CamcorderProfile
 import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.os.SystemClock
@@ -38,30 +39,19 @@ class VideoNoteRecorder(private val context: Context) {
             }
         }
         val file = File(directory, "video_note_${System.currentTimeMillis()}.mp4")
-        val mediaRecorder = createMediaRecorder(context)
-        return try {
-            mediaRecorder.setVideoSource(MediaRecorder.VideoSource.CAMERA)
-            mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
-            mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            mediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-            mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            mediaRecorder.setVideoEncodingBitRate(VIDEO_BIT_RATE)
-            mediaRecorder.setVideoFrameRate(VIDEO_FRAME_RATE)
-            mediaRecorder.setAudioSamplingRate(AUDIO_SAMPLE_RATE)
-            mediaRecorder.setAudioEncodingBitRate(AUDIO_BIT_RATE)
-            mediaRecorder.setOrientationHint(cameraOrientationHint())
-            mediaRecorder.setOutputFile(file.absolutePath)
-            mediaRecorder.prepare()
-            mediaRecorder.start()
-            recorder = mediaRecorder
-            outputFile = file
-            startedAt = SystemClock.elapsedRealtime()
-            true
-        } catch (exception: Exception) {
-            runCatching { mediaRecorder.release() }
-            file.delete()
-            false
+        val cameraId = defaultCameraId()
+        val orientation = cameraOrientationHint(cameraId)
+        for (config in recordingConfigs(cameraId)) {
+            val mediaRecorder = startRecorder(file, orientation, config)
+            if (mediaRecorder != null) {
+                recorder = mediaRecorder
+                outputFile = file
+                startedAt = SystemClock.elapsedRealtime()
+                return true
+            }
         }
+        file.delete()
+        return false
     }
 
     fun stop(): RecordedVideoNote? {
@@ -98,6 +88,115 @@ class VideoNoteRecorder(private val context: Context) {
         runCatching { activeRecorder.stop() }
         runCatching { activeRecorder.release() }
         file?.delete()
+    }
+
+    private fun startRecorder(
+        file: File,
+        orientation: Int,
+        config: VideoConfig,
+    ): MediaRecorder? {
+        val mediaRecorder = createMediaRecorder(context)
+        val hasAudio = config.audioSampleRate > 0 && config.audioBitRate > 0
+        return try {
+            mediaRecorder.setVideoSource(MediaRecorder.VideoSource.CAMERA)
+            if (hasAudio) {
+                mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            }
+            mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            mediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+            if (hasAudio) {
+                mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            }
+            mediaRecorder.setVideoSize(config.width, config.height)
+            mediaRecorder.setVideoFrameRate(config.frameRate)
+            mediaRecorder.setVideoEncodingBitRate(config.videoBitRate)
+            if (hasAudio) {
+                mediaRecorder.setAudioSamplingRate(config.audioSampleRate)
+                mediaRecorder.setAudioEncodingBitRate(config.audioBitRate)
+            }
+            mediaRecorder.setOrientationHint(orientation)
+            mediaRecorder.setOutputFile(file.absolutePath)
+            mediaRecorder.prepare()
+            mediaRecorder.start()
+            mediaRecorder
+        } catch (exception: Exception) {
+            runCatching { mediaRecorder.release() }
+            file.delete()
+            null
+        }
+    }
+
+    private fun recordingConfigs(cameraId: String?): List<VideoConfig> {
+        val configs = mutableListOf<VideoConfig>()
+        val id = cameraId?.toIntOrNull()
+        if (id != null) {
+            listOf(
+                CamcorderProfile.QUALITY_480P,
+                CamcorderProfile.QUALITY_CIF,
+                CamcorderProfile.QUALITY_LOW,
+            ).forEach { quality ->
+                val profile = runCatching {
+                    if (CamcorderProfile.hasProfile(id, quality)) {
+                        CamcorderProfile.get(id, quality)
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+                if (profile != null && profile.videoFrameWidth > 0 && profile.videoFrameHeight > 0) {
+                    configs += VideoConfig(
+                        width = profile.videoFrameWidth,
+                        height = profile.videoFrameHeight,
+                        frameRate = profile.videoFrameRate.takeIf { it > 0 }
+                            ?: VIDEO_FRAME_RATE,
+                        videoBitRate = profile.videoBitRate
+                            .takeIf { it in 1..VIDEO_BIT_RATE }
+                            ?: VIDEO_BIT_RATE,
+                        audioSampleRate = profile.audioSampleRate.takeIf { it > 0 }
+                            ?: AUDIO_SAMPLE_RATE,
+                        audioBitRate = AUDIO_BIT_RATE,
+                    )
+                }
+            }
+        }
+        configs += VideoConfig(
+            width = 640,
+            height = 480,
+            frameRate = 30,
+            videoBitRate = VIDEO_BIT_RATE,
+            audioSampleRate = AUDIO_SAMPLE_RATE,
+            audioBitRate = AUDIO_BIT_RATE,
+        )
+        configs += VideoConfig(
+            width = 640,
+            height = 480,
+            frameRate = 24,
+            videoBitRate = VIDEO_BIT_RATE,
+            audioSampleRate = 44_100,
+            audioBitRate = AUDIO_BIT_RATE,
+        )
+        configs += VideoConfig(
+            width = 320,
+            height = 240,
+            frameRate = 15,
+            videoBitRate = 600_000,
+            audioSampleRate = 44_100,
+            audioBitRate = AUDIO_BIT_RATE,
+        )
+        configs += VideoConfig(
+            width = 640,
+            height = 480,
+            frameRate = 24,
+            videoBitRate = 800_000,
+            audioSampleRate = 0,
+            audioBitRate = 0,
+        )
+        return configs.distinct()
+    }
+
+    private fun defaultCameraId(): String? {
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            ?: return null
+        return runCatching { manager.cameraIdList.firstOrNull() }.getOrNull()
     }
 
     private fun readRecordedVideo(file: File, fallbackDurationSeconds: Int): RecordedVideoNote? {
@@ -194,16 +293,26 @@ class VideoNoteRecorder(private val context: Context) {
         return file to size
     }
 
-    private fun cameraOrientationHint(): Int {
+    private fun cameraOrientationHint(cameraId: String?): Int {
         return runCatching {
             val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
                 ?: return@runCatching 90
-            val cameraId = manager.cameraIdList.firstOrNull() ?: return@runCatching 90
-            manager.getCameraCharacteristics(cameraId)
+            val id = cameraId ?: manager.cameraIdList.firstOrNull() ?: return@runCatching 90
+            manager.getCameraCharacteristics(id)
                 .get(CameraCharacteristics.SENSOR_ORIENTATION)
+                ?.takeIf { it in setOf(0, 90, 180, 270) }
                 ?: 90
         }.getOrDefault(90)
     }
+
+    private data class VideoConfig(
+        val width: Int,
+        val height: Int,
+        val frameRate: Int,
+        val videoBitRate: Int,
+        val audioSampleRate: Int,
+        val audioBitRate: Int,
+    )
 
     private data class IntSize(val width: Int, val height: Int)
 

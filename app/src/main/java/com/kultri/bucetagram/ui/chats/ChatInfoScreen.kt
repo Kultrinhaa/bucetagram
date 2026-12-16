@@ -40,20 +40,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -75,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -93,6 +97,7 @@ import com.kultri.bucetagram.model.ChatProfileMember
 import com.kultri.bucetagram.model.ChatSearchFilter
 import com.kultri.bucetagram.model.ChatSummary
 import com.kultri.bucetagram.model.ChatTextStyle
+import com.kultri.bucetagram.ui.components.DelayedLoadingIndicator
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import kotlinx.coroutines.delay
 import org.drinkless.tdlib.TdApi
@@ -222,7 +227,10 @@ fun ChatInfoScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    FilledTonalIconButton(onClick = { goBack() }) {
+                    FilledTonalIconButton(
+                        onClick = { goBack() },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back),
                             contentDescription = stringResource(R.string.cd_back),
@@ -271,7 +279,7 @@ fun ChatInfoScreen(
                         .padding(innerPadding),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoadingIndicator(modifier = Modifier.size(40.dp))
+                    DelayedLoadingIndicator(modifier = Modifier.size(40.dp))
                 }
             } else {
                 ProfileContent(
@@ -405,7 +413,7 @@ fun ChatInfoScreen(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        LoadingIndicator(modifier = Modifier.size(24.dp))
+                        DelayedLoadingIndicator(modifier = Modifier.size(24.dp))
                     }
                     inviteLink == null -> Text(
                         text = stringResource(R.string.chat_invite_link_unavailable),
@@ -501,7 +509,7 @@ fun ChatInfoScreen(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        LoadingIndicator(modifier = Modifier.size(24.dp))
+                        DelayedLoadingIndicator(modifier = Modifier.size(24.dp))
                     }
                     candidates.isEmpty() -> Text(
                         text = stringResource(R.string.chat_add_members_empty),
@@ -1159,6 +1167,7 @@ private fun ProfileContent(
                     when {
                         profile.joinRequestPending -> FilledTonalButton(
                             onClick = {},
+                            shapes = ButtonDefaults.shapes(),
                             enabled = false,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -1180,10 +1189,11 @@ private fun ProfileContent(
                         }
                         !profile.membershipKnown || joining -> FilledTonalButton(
                             onClick = {},
+                            shapes = ButtonDefaults.shapes(),
                             enabled = false,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            LoadingIndicator(modifier = Modifier.size(20.dp))
+                            DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = stringResource(
@@ -1199,6 +1209,7 @@ private fun ProfileContent(
                         }
                         else -> Button(
                             onClick = onJoinChat,
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
@@ -1224,6 +1235,7 @@ private fun ProfileContent(
                     if (profile.isChannel || profile.isGroup) {
                         FilledTonalButton(
                             onClick = onToggleMute,
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
@@ -1381,6 +1393,7 @@ private fun ProfileContent(
                                 selected = selectedTab == tab,
                                 onClick = { selectedTabName = tab.name },
                                 label = { Text(text = stringResource(tab.titleRes)) },
+                                shapes = FilterChipDefaults.shapes(),
                             )
                         }
                     }
@@ -1391,7 +1404,7 @@ private fun ProfileContent(
                                 .heightIn(min = 56.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            LoadingIndicator(modifier = Modifier.size(22.dp))
+                            DelayedLoadingIndicator(modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -1399,34 +1412,9 @@ private fun ProfileContent(
             if (selectedTab == ProfileTab.Members) {
                 val searching = memberSearch.isNotBlank()
                 item(key = "members_search") {
-                    OutlinedTextField(
-                        value = memberSearch,
-                        onValueChange = { memberSearch = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
-                        placeholder = {
-                            Text(text = stringResource(R.string.chat_profile_search_members))
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_search),
-                                contentDescription = null,
-                            )
-                        },
-                        trailingIcon = if (memberSearch.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { memberSearch = "" }) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_close),
-                                        contentDescription = stringResource(R.string.action_cancel),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
+                    MembersSearchField(
+                        query = memberSearch,
+                        onQueryChange = { memberSearch = it },
                     )
                 }
                 item(key = "members_header") {
@@ -1435,19 +1423,23 @@ private fun ProfileContent(
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
                             text = stringResource(R.string.chat_profile_members),
                             style = MaterialTheme.typography.titleMediumEmphasized,
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = profile.memberCount.toString(),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(modifier = Modifier.weight(1f))
                         if (profile.canManageMembers) {
-                            FilledTonalIconButton(onClick = onAddMembersClick) {
+                            FilledTonalIconButton(
+                                onClick = onAddMembersClick,
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_person_add),
                                     contentDescription = stringResource(
@@ -1466,7 +1458,12 @@ private fun ProfileContent(
                                 .padding(vertical = 24.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            LoadingIndicator(modifier = Modifier.size(24.dp))
+                            DelayedLoadingIndicator(
+                                modifier = Modifier.size(24.dp),
+                                contentDescription = stringResource(
+                                    R.string.chat_profile_members_loading,
+                                ),
+                            )
                         }
                     }
                     searching && memberSearchResults.isEmpty() -> item(
@@ -1496,7 +1493,12 @@ private fun ProfileContent(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (profile.isLoading) {
-                                        LoadingIndicator(modifier = Modifier.size(24.dp))
+                                        DelayedLoadingIndicator(
+                                            modifier = Modifier.size(24.dp),
+                                            contentDescription = stringResource(
+                                                R.string.chat_profile_members_loading,
+                                            ),
+                                        )
                                     } else {
                                         Text(
                                             text = stringResource(
@@ -1510,21 +1512,23 @@ private fun ProfileContent(
                             }
                         } else {
                             items(members, key = { it.userId }) { member ->
-                                MemberRow(
-                                    member = member,
-                                    hidePhoneNumbers = hidePhoneNumbers,
-                                    onClick = { onMemberClick(member) },
-                                    onAdminClick = if (
-                                        profile.canPromoteMembers &&
-                                        !member.isOwner &&
-                                        (!member.isAdministrator || member.canBeEdited)
-                                    ) {
-                                        { onMemberAdminClick(member) }
-                                    } else {
-                                        null
-                                    },
-                                )
-                                HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
+                                Column(modifier = Modifier.animateItem()) {
+                                    MemberRow(
+                                        member = member,
+                                        hidePhoneNumbers = hidePhoneNumbers,
+                                        onClick = { onMemberClick(member) },
+                                        onAdminClick = if (
+                                            profile.canPromoteMembers &&
+                                            !member.isOwner &&
+                                            (!member.isAdministrator || member.canBeEdited)
+                                        ) {
+                                            { onMemberAdminClick(member) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                    HorizontalDivider(modifier = Modifier.padding(start = 76.dp))
+                                }
                             }
                         }
                     }
@@ -1534,16 +1538,23 @@ private fun ProfileContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .animateItem()
                                 .padding(horizontal = 20.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             FilledTonalButton(
                                 onClick = { service.loadMoreChatMembers(chat.id) },
+                                shapes = ButtonDefaults.shapes(),
                                 enabled = !profile.membersLoading,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 if (profile.membersLoading) {
-                                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                                    DelayedLoadingIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        contentDescription = stringResource(
+                                            R.string.chat_profile_members_loading,
+                                        ),
+                                    )
                                 } else {
                                     Text(text = stringResource(R.string.chat_profile_load_more))
                                 }
@@ -1703,6 +1714,52 @@ private fun ProfileContent(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MembersSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        shape = SearchBarDefaults.inputFieldShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        SearchBarDefaults.InputField(
+            query = query,
+            onQueryChange = onQueryChange,
+            onSearch = { keyboard?.hide() },
+            expanded = false,
+            onExpandedChange = {},
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = {
+                Text(text = stringResource(R.string.chat_profile_search_members))
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                )
+            },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.action_cancel),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
     }
 }
 
@@ -1904,7 +1961,7 @@ private fun SharedFileRow(
         },
         trailingContent = {
             if (loading) {
-                LoadingIndicator(modifier = Modifier.size(20.dp))
+                DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
             } else {
                 Icon(
                     painter = painterResource(
@@ -2056,7 +2113,7 @@ private fun SharedVoiceRow(
         },
         trailingContent = {
             if (loading) {
-                LoadingIndicator(modifier = Modifier.size(20.dp))
+                DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
             } else {
                 IconButton(onClick = { toggle() }) {
                     Icon(
@@ -2232,7 +2289,7 @@ private fun ProfileHeader(profile: ChatProfile, onPhotoClick: (String) -> Unit =
             profile.identifier.isNullOrBlank() && profile.isLoading
         ) {
             Spacer(modifier = Modifier.size(12.dp))
-            LoadingIndicator(modifier = Modifier.size(20.dp))
+            DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
         }
     }
 }

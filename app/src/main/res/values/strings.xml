@@ -796,6 +796,7 @@
     <string name="chat_profile_link_open_failed">Could not open the link</string>
     <string name="chat_profile_media_open_failed">Could not open the media</string>
     <string name="chat_profile_members">Members</string>
+    <string name="chat_profile_members_loading">Loading members</string>
     <string name="chat_profile_members_hidden">Member list is not available</string>
     <string name="chat_profile_search_members">Search members</string>
     <string name="chat_profile_search_empty">No members found</string>

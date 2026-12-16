@@ -893,6 +893,12 @@
     <string name="proxy_status_disabled">Disabled</string>
     <string name="chat_translation_loading">Translating…</string>
     <string name="chat_send_silently">Send silently</string>
+    <string name="audio_playback_channel">Audio playback</string>
+    <string name="audio_playback_channel_description">Controls for voice messages and audio playing in the background.</string>
+    <string name="audio_playback_now_playing">Playing in background</string>
+    <string name="audio_play">Play</string>
+    <string name="audio_pause">Pause</string>
+    <string name="audio_stop">Stop</string>
     <string name="chat_attach_camera">Camera</string>
     <string name="chat_camera_failed">Could not open camera</string>
     <string name="app_lock_title">App lock</string>

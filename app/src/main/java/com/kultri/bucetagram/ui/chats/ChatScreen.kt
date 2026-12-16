@@ -232,6 +232,7 @@ import com.kultri.bucetagram.model.SavedAnimationItem
 import com.kultri.bucetagram.model.StickerPickerItem
 import com.kultri.bucetagram.notifications.AppVisibility
 import com.kultri.bucetagram.notifications.NotificationCenter
+import com.kultri.bucetagram.playback.AudioPlaybackController
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
@@ -3917,6 +3918,7 @@ private fun MessageBubble(
                             contentColor = contentColor,
                         )
                         is ChatMedia.Voice -> VoiceMessage(
+                            playbackKey = "${chat.id}:${message.id}",
                             media = media,
                             contentColor = contentColor,
                         )
@@ -3931,6 +3933,7 @@ private fun MessageBubble(
                             contentColor = contentColor,
                         )
                         is ChatMedia.Audio -> AudioMessage(
+                            playbackKey = "${chat.id}:${message.id}",
                             media = media,
                             contentColor = contentColor,
                         )
@@ -5815,67 +5818,25 @@ private fun StickerMessage(
 
 @Composable
 private fun VoiceMessage(
+    playbackKey: String,
     media: ChatMedia.Voice,
     contentColor: Color,
 ) {
-    var player by remember(media.path) { mutableStateOf<MediaPlayer?>(null) }
-    var playing by remember(media.path) { mutableStateOf(false) }
-    var positionMs by remember(media.path) { mutableIntStateOf(0) }
-    var durationMs by remember(media.path) {
-        mutableIntStateOf((media.duration * 1000).coerceAtLeast(0))
+    val context = LocalContext.current
+    val playback by AudioPlaybackController.state.collectAsState()
+    val isCurrent = playback.key == playbackKey
+    val playing = isCurrent && playback.isPlaying
+    val positionMs = if (isCurrent) playback.positionMs else 0
+    val fallbackDurationMs = (media.duration * 1000).coerceAtLeast(0)
+    val durationMs = if (isCurrent && playback.durationMs > 0) {
+        playback.durationMs
+    } else {
+        fallbackDurationMs
     }
-    var speed by remember(media.path) { mutableFloatStateOf(1f) }
-    val currentPlayer by rememberUpdatedState(player)
-
-    DisposableEffect(media.path) {
-        onDispose {
-            currentPlayer?.release()
-        }
-    }
-
-    LaunchedEffect(playing, player) {
-        val active = player ?: return@LaunchedEffect
-        while (playing && active === player) {
-            positionMs = active.currentPosition
-            if (active.duration > 0) {
-                durationMs = active.duration
-            }
-            delay(250)
-        }
-    }
-
-    fun togglePlayback() {
-        val path = media.path ?: return
-        val active = player
-        if (active == null) {
-            val created = MediaPlayer()
-            try {
-                created.setDataSource(path)
-                created.prepare()
-                created.start()
-                applyPlaybackSpeed(created, speed)
-                created.setOnCompletionListener {
-                    playing = false
-                    positionMs = 0
-                    it.seekTo(0)
-                }
-                player = created
-                playing = true
-                durationMs = created.duration.coerceAtLeast(durationMs)
-            } catch (_: Exception) {
-                created.release()
-                player = null
-                playing = false
-            }
-        } else if (active.isPlaying) {
-            active.pause()
-            playing = false
-        } else {
-            applyPlaybackSpeed(active, speed)
-            active.start()
-            playing = true
-        }
-    }
+    var localSpeed by remember(media.path) { mutableFloatStateOf(1f) }
+    val speed = if (isCurrent) playback.speed else localSpeed
+    var dragPositionMs by remember(playbackKey) { mutableStateOf<Int?>(null) }
+    val shownPositionMs = dragPositionMs ?: positionMs
 
     Column {
         Row(
@@ -5883,7 +5844,19 @@ private fun VoiceMessage(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             IconButton(
-                onClick = { togglePlayback() },
+                onClick = {
+                    val path = media.path
+                    if (path != null) {
+                        AudioPlaybackController.toggle(
+                            context = context,
+                            key = playbackKey,
+                            path = path,
+                            title = context.getString(R.string.preview_voice),
+                            durationMs = fallbackDurationMs,
+                            speed = localSpeed,
+                        )
+                    }
+                },
                 enabled = media.path != null,
             ) {
                 Icon(
@@ -5896,7 +5869,7 @@ private fun VoiceMessage(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${formatDuration((positionMs / 1000).toInt())} / " +
+                    text = "${formatDuration((shownPositionMs / 1000).toInt())} / " +
                         formatDuration((durationMs / 1000).toInt()),
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentColor,
@@ -5909,8 +5882,11 @@ private fun VoiceMessage(
             }
             TextButton(
                 onClick = {
-                    speed = nextPlaybackSpeed(speed)
-                    player?.let { applyPlaybackSpeed(it, speed) }
+                    val next = nextPlaybackSpeed(speed)
+                    localSpeed = next
+                    if (isCurrent) {
+                        AudioPlaybackController.setSpeed(context, next)
+                    }
                 },
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 modifier = Modifier.height(32.dp),
@@ -5923,13 +5899,22 @@ private fun VoiceMessage(
             }
         }
         Slider(
-            value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+            value = shownPositionMs.toFloat()
+                .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
             onValueChange = { value ->
-                positionMs = value.toInt()
-                player?.seekTo(positionMs)
+                if (isCurrent) {
+                    dragPositionMs = value.toInt()
+                }
+            },
+            onValueChangeFinished = {
+                val target = dragPositionMs
+                dragPositionMs = null
+                if (isCurrent && target != null) {
+                    AudioPlaybackController.seek(context, target)
+                }
             },
             valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-            enabled = player != null,
+            enabled = isCurrent && durationMs > 0,
             modifier = Modifier.height(24.dp),
         )
     }
@@ -6194,67 +6179,28 @@ private fun AnimationMessage(
 
 @Composable
 private fun AudioMessage(
+    playbackKey: String,
     media: ChatMedia.Audio,
     contentColor: Color,
 ) {
-    var player by remember(media.path) { mutableStateOf<MediaPlayer?>(null) }
-    var playing by remember(media.path) { mutableStateOf(false) }
-    var positionMs by remember(media.path) { mutableIntStateOf(0) }
-    var durationMs by remember(media.path) {
-        mutableIntStateOf((media.duration * 1000).coerceAtLeast(0))
+    val context = LocalContext.current
+    val playback by AudioPlaybackController.state.collectAsState()
+    val isCurrent = playback.key == playbackKey
+    val playing = isCurrent && playback.isPlaying
+    val positionMs = if (isCurrent) playback.positionMs else 0
+    val fallbackDurationMs = (media.duration * 1000).coerceAtLeast(0)
+    val durationMs = if (isCurrent && playback.durationMs > 0) {
+        playback.durationMs
+    } else {
+        fallbackDurationMs
     }
-    var speed by remember(media.path) { mutableFloatStateOf(1f) }
-    val currentPlayer by rememberUpdatedState(player)
-
-    DisposableEffect(media.path) {
-        onDispose {
-            currentPlayer?.release()
-        }
-    }
-
-    LaunchedEffect(playing, player) {
-        val active = player ?: return@LaunchedEffect
-        while (playing && active === player) {
-            positionMs = active.currentPosition
-            if (active.duration > 0) {
-                durationMs = active.duration
-            }
-            delay(250)
-        }
-    }
-
-    fun togglePlayback() {
-        val path = media.path ?: return
-        val active = player
-        if (active == null) {
-            val created = MediaPlayer()
-            try {
-                created.setDataSource(path)
-                created.prepare()
-                created.start()
-                applyPlaybackSpeed(created, speed)
-                created.setOnCompletionListener {
-                    playing = false
-                    positionMs = 0
-                    it.seekTo(0)
-                }
-                player = created
-                playing = true
-                durationMs = created.duration.coerceAtLeast(durationMs)
-            } catch (_: Exception) {
-                created.release()
-                player = null
-                playing = false
-            }
-        } else if (active.isPlaying) {
-            active.pause()
-            playing = false
-        } else {
-            applyPlaybackSpeed(active, speed)
-            active.start()
-            playing = true
-        }
-    }
+    var localSpeed by remember(media.path) { mutableFloatStateOf(1f) }
+    val speed = if (isCurrent) playback.speed else localSpeed
+    val title = media.title?.takeIf { it.isNotBlank() }
+        ?: media.fileName?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.preview_audio)
+    var dragPositionMs by remember(playbackKey) { mutableStateOf<Int?>(null) }
+    val shownPositionMs = dragPositionMs ?: positionMs
 
     Column(modifier = Modifier.widthIn(max = 260.dp)) {
         Row(
@@ -6262,7 +6208,19 @@ private fun AudioMessage(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             IconButton(
-                onClick = { togglePlayback() },
+                onClick = {
+                    val path = media.path
+                    if (path != null) {
+                        AudioPlaybackController.toggle(
+                            context = context,
+                            key = playbackKey,
+                            path = path,
+                            title = title,
+                            durationMs = fallbackDurationMs,
+                            speed = localSpeed,
+                        )
+                    }
+                },
                 enabled = media.path != null,
             ) {
                 Icon(
@@ -6275,9 +6233,7 @@ private fun AudioMessage(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = media.title
-                        ?: media.fileName
-                        ?: stringResource(R.string.preview_audio),
+                    text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     color = contentColor,
                     maxLines = 1,
@@ -6286,7 +6242,7 @@ private fun AudioMessage(
                 Text(
                     text = listOfNotNull(
                         media.performer?.takeIf { it.isNotBlank() },
-                        "${formatDuration((positionMs / 1000).toInt())} / " +
+                        "${formatDuration((shownPositionMs / 1000).toInt())} / " +
                             formatDuration((durationMs / 1000).toInt()),
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
@@ -6295,8 +6251,11 @@ private fun AudioMessage(
             }
             TextButton(
                 onClick = {
-                    speed = nextPlaybackSpeed(speed)
-                    player?.let { applyPlaybackSpeed(it, speed) }
+                    val next = nextPlaybackSpeed(speed)
+                    localSpeed = next
+                    if (isCurrent) {
+                        AudioPlaybackController.setSpeed(context, next)
+                    }
                 },
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 modifier = Modifier.height(32.dp),
@@ -6309,13 +6268,22 @@ private fun AudioMessage(
             }
         }
         Slider(
-            value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+            value = shownPositionMs.toFloat()
+                .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
             onValueChange = { value ->
-                positionMs = value.toInt()
-                player?.seekTo(positionMs)
+                if (isCurrent) {
+                    dragPositionMs = value.toInt()
+                }
+            },
+            onValueChangeFinished = {
+                val target = dragPositionMs
+                dragPositionMs = null
+                if (isCurrent && target != null) {
+                    AudioPlaybackController.seek(context, target)
+                }
             },
             valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-            enabled = player != null,
+            enabled = isCurrent && durationMs > 0,
             modifier = Modifier.height(24.dp),
         )
     }

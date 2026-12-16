@@ -6644,10 +6644,12 @@ private fun VideoMessage(
     var durationMs by remember(videoPath) { mutableIntStateOf(0) }
     var positionMs by remember(videoPath) { mutableIntStateOf(0) }
     var muted by remember(videoPath) { mutableStateOf(false) }
+    var mediaPlayer by remember(videoPath) { mutableStateOf<MediaPlayer?>(null) }
     var revealed by remember(media.fileId) { mutableStateOf(!media.hasSpoiler) }
 
     DisposableEffect(videoPath) {
         onDispose {
+            mediaPlayer = null
             videoView?.stopPlayback()
             videoView = null
         }
@@ -6695,7 +6697,10 @@ private fun VideoMessage(
                                 tag = videoPath
                                 setVideoPath(videoPath)
                                 setOnPreparedListener { player ->
+                                    mediaPlayer = player
                                     durationMs = player.duration.coerceAtLeast(0)
+                                    val volume = if (muted) 0f else 1f
+                                    runCatching { player.setVolume(volume, volume) }
                                     start()
                                     playing = true
                                 }
@@ -6707,10 +6712,6 @@ private fun VideoMessage(
                             }
                         },
                         update = { view ->
-                            view.setVolume(
-                                if (muted) 0f else 1f,
-                                if (muted) 0f else 1f,
-                            )
                             if (view.tag != videoPath) {
                                 view.tag = videoPath
                                 view.setVideoPath(videoPath)
@@ -6810,7 +6811,12 @@ private fun VideoMessage(
                     )
                     if (playerActive) {
                         IconButton(
-                            onClick = { muted = !muted },
+                            onClick = {
+                                val nextMuted = !muted
+                                muted = nextMuted
+                                val volume = if (nextMuted) 0f else 1f
+                                runCatching { mediaPlayer?.setVolume(volume, volume) }
+                            },
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .padding(2.dp),

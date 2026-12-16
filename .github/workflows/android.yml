@@ -50,6 +50,18 @@ jobs:
       - name: Run unit tests
         run: gradle :app:testReleaseUnitTest --stacktrace
 
+      - name: Upload test and lint reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bucetagram-reports
+          path: |
+            app/build/reports/lint-results-release.txt
+            app/build/reports/tests/testReleaseUnitTest
+            app/build/test-results/testReleaseUnitTest
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Decode signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.BUCETAGRAM_KEYSTORE_BASE64 }}
@@ -80,6 +92,11 @@ jobs:
           apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
           apksigner=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n1)
           "$apksigner" verify --print-certs "$apk"
+
+      - name: Record APK checksum
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

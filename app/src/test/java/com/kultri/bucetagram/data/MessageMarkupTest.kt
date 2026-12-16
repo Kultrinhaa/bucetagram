@@ -59,6 +59,44 @@ class MessageMarkupTest {
     }
 
     @Test
+    fun parsesIndentedQuotesAndNestedFormatting() {
+        val result = MessageMarkup.parse("  > **bold** text")
+        assertEquals("bold text", result.text)
+        assertEquals(2, result.entities.size)
+        assertEntity<TdApi.TextEntityTypeBold>(result.entities[0], offset = 0, length = 4)
+        assertEntity<TdApi.TextEntityTypeBlockQuote>(
+            result.entities[1],
+            offset = 0,
+            length = 9,
+        )
+
+        val emptyQuote = MessageMarkup.parse(">")
+        assertEquals("", emptyQuote.text)
+        assertTrue(emptyQuote.entities.isEmpty())
+    }
+
+    @Test
+    fun parsesAdjacentEntitiesWithoutShiftingOffsets() {
+        val result = MessageMarkup.parse("**a**`b`~~c~~")
+        assertEquals("abc", result.text)
+        assertEquals(3, result.entities.size)
+        assertEntity<TdApi.TextEntityTypeBold>(result.entities[0], offset = 0, length = 1)
+        assertEntity<TdApi.TextEntityTypeCode>(result.entities[1], offset = 1, length = 1)
+        assertEntity<TdApi.TextEntityTypeStrikethrough>(
+            result.entities[2],
+            offset = 2,
+            length = 1,
+        )
+    }
+
+    @Test
+    fun emptyMarkerPairProducesNoEntity() {
+        val result = MessageMarkup.parse("****")
+        assertEquals("", result.text)
+        assertTrue(result.entities.isEmpty())
+    }
+
+    @Test
     fun leavesUnclosedMarkersAsText() {
         val bold = MessageMarkup.parse("**bold")
         assertEquals("**bold", bold.text)

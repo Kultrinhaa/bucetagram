@@ -142,6 +142,11 @@
     <string name="chat_action_share">Share</string>
     <string name="chat_media_saved">Saved</string>
     <string name="chat_media_save_failed">Could not save media</string>
+    <string name="chat_media_saved_partial">Saved %1$d of %2$d files</string>
+    <plurals name="chat_media_saved_count">
+        <item quantity="one">Saved %1$d file</item>
+        <item quantity="other">Saved %1$d files</item>
+    </plurals>
     <string name="chat_share_failed">Could not share media</string>
     <string name="chat_media_spoiler_hint">Tap to reveal</string>
     <string name="chat_media_view_once_hint">Tap to view once</string>
@@ -150,6 +155,8 @@
     <string name="chat_media_fullscreen">Full screen</string>
     <string name="chat_media_next">Next</string>
     <string name="chat_media_previous">Previous</string>
+    <string name="chat_media_back_10">Back 10 seconds</string>
+    <string name="chat_media_forward_10">Forward 10 seconds</string>
     <string name="chat_upload_photo">Uploading photo</string>
     <string name="chat_upload_video">Uploading video</string>
     <string name="chat_upload_video_message">Uploading video message</string>

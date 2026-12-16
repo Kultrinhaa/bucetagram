@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -23,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -104,6 +106,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -160,6 +163,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -245,6 +249,7 @@ import com.kultri.bucetagram.playback.AudioPlaybackController
 import com.kultri.bucetagram.ui.components.EmptyState
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -1405,6 +1410,49 @@ fun ChatScreen(
         }
     }
 
+    fun saveSelectedMedia() {
+        val targets = messages.mapNotNull { message ->
+            if (message.id in selectedMessageIds &&
+                message.sendState == MessageSendState.Sent &&
+                message.canBeForwarded()
+            ) {
+                message.media?.let { message to it }
+            } else {
+                null
+            }
+        }
+        if (targets.isEmpty()) {
+            return
+        }
+        selectedMessageIds = emptySet()
+        var remaining = targets.size
+        var savedCount = 0
+        targets.forEach { (_, media) ->
+            service.downloadFile(media.fileId) { path ->
+                if (!path.isNullOrBlank() && MediaSaver.save(context, path, media)) {
+                    savedCount += 1
+                }
+                remaining -= 1
+                if (remaining == 0) {
+                    val message = when {
+                        savedCount == 0 -> context.getString(R.string.chat_media_save_failed)
+                        savedCount == targets.size -> context.resources.getQuantityString(
+                            R.plurals.chat_media_saved_count,
+                            savedCount,
+                            savedCount,
+                        )
+                        else -> context.getString(
+                            R.string.chat_media_saved_partial,
+                            savedCount,
+                            targets.size,
+                        )
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     fun openForwardPicker(ids: Collection<Long>) {
         if (ids.isEmpty()) {
             return
@@ -1567,6 +1615,12 @@ fun ChatScreen(
                                 it.sendState == MessageSendState.Sent &&
                                 it.canBeForwarded()
                         },
+                        canSave = messages.any {
+                            it.id in selectedMessageIds &&
+                                it.sendState == MessageSendState.Sent &&
+                                it.media != null &&
+                                it.canBeForwarded()
+                        },
                         canCopy = messages.any { it.id in selectedMessageIds },
                         onClose = { selectedMessageIds = emptySet() },
                         onForward = {
@@ -1580,6 +1634,7 @@ fun ChatScreen(
                                     .map { it.id },
                             )
                         },
+                        onSave = ::saveSelectedMedia,
                         onCopy = ::copySelectedMessages,
                         onDelete = ::deleteSelectedMessages,
                         modifier = Modifier,
@@ -3095,9 +3150,11 @@ private fun highlightSearchQuery(
 private fun SelectionTopBar(
     count: Int,
     canForward: Boolean,
+    canSave: Boolean,
     canCopy: Boolean,
     onClose: () -> Unit,
     onForward: () -> Unit,
+    onSave: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -3125,6 +3182,14 @@ private fun SelectionTopBar(
                         painter = painterResource(R.drawable.ic_forward),
                         contentDescription = stringResource(R.string.chat_action_forward),
                     )
+                }
+                if (canSave) {
+                    IconButton(onClick = onSave) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_download),
+                            contentDescription = stringResource(R.string.chat_action_save_media),
+                        )
+                    }
                 }
                 if (canCopy) {
                     IconButton(onClick = onCopy) {
@@ -4475,6 +4540,67 @@ private fun MessageBubble(
                         },
                     )
                 }
+                if (message.sendState == MessageSendState.Sent &&
+                    message.media != null &&
+                    message.canBeForwarded()
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_save_media),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_download),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onSaveMedia(message)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.chat_action_share),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_share),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onMenuExpandedChange(false)
+                            onShareMedia(message)
+                        },
+                    )
+                    if (message.media is ChatMedia.Animation) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.chat_action_save_gif),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_gif_box),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onSaveAnimation(message)
+                            },
+                        )
+                    }
+                }
                 if (message.hasComments) {
                     DropdownMenuItem(
                         text = {
@@ -4663,65 +4789,6 @@ private fun MessageBubble(
                                 onCopyLink(message)
                             },
                         )
-                    }
-                    val mediaSavable = message.media != null && message.canBeForwarded()
-                    if (mediaSavable && message.sendState == MessageSendState.Sent) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.chat_action_save_media),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_download),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                onMenuExpandedChange(false)
-                                onSaveMedia(message)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.chat_action_share),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_share),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                onMenuExpandedChange(false)
-                                onShareMedia(message)
-                            },
-                        )
-                        if (message.media is ChatMedia.Animation) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.chat_action_save_gif),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_gif_box),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    onMenuExpandedChange(false)
-                                    onSaveAnimation(message)
-                                },
-                            )
-                        }
                     }
                     DropdownMenuItem(
                         text = {
@@ -5653,6 +5720,34 @@ private fun PhotoMessage(
     }
 }
 
+private fun saveViewerMedia(context: Context, path: String, media: ChatMedia) {
+    val saved = MediaSaver.save(context, path, media)
+    Toast.makeText(
+        context,
+        if (saved) R.string.chat_media_saved else R.string.chat_media_save_failed,
+        Toast.LENGTH_SHORT,
+    ).show()
+}
+
+private fun shareViewerMedia(context: Context, path: String, media: ChatMedia) {
+    runCatching {
+        val file = File(path)
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.files",
+            file,
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = MediaSaver.mimeType(media, file)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, null))
+    }.onFailure {
+        Toast.makeText(context, R.string.chat_share_failed, Toast.LENGTH_SHORT).show()
+    }
+}
+
 @Composable
 private fun FullScreenImageViewer(
     paths: List<String>,
@@ -5670,7 +5765,53 @@ private fun FullScreenImageViewer(
     val path = paths[index]
     var scale by remember(path) { mutableFloatStateOf(1f) }
     var offset by remember(path) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var zoomJob by remember(path) { mutableStateOf<Job?>(null) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val photo = remember(path) {
+        ChatMedia.Photo(
+            fileId = 0,
+            path = path,
+            width = 0,
+            height = 0,
+        )
+    }
+
+    fun clampOffset(value: Offset, targetScale: Float): Offset {
+        val maxX = containerSize.width * (targetScale - 1f) / 2f
+        val maxY = containerSize.height * (targetScale - 1f) / 2f
+        return Offset(
+            value.x.coerceIn(-maxX, maxX),
+            value.y.coerceIn(-maxY, maxY),
+        )
+    }
+
+    fun animateTransform(targetScale: Float, targetOffset: Offset) {
+        zoomJob?.cancel()
+        val startScale = scale
+        val startOffset = offset
+        zoomJob = scope.launch {
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) { fraction, _ ->
+                scale = startScale + (targetScale - startScale) * fraction
+                offset = Offset(
+                    startOffset.x + (targetOffset.x - startOffset.x) * fraction,
+                    startOffset.y + (targetOffset.y - startOffset.y) * fraction,
+                )
+            }
+        }
+    }
+
+    DisposableEffect(path) {
+        onDispose { zoomJob?.cancel() }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -5689,11 +5830,41 @@ private fun FullScreenImageViewer(
                 contentDescription = stringResource(R.string.preview_photo),
                 modifier = Modifier
                     .fillMaxSize()
+                    .onSizeChanged { containerSize = it }
+                    .pointerInput(path, containerSize) {
+                        detectTapGestures(
+                            onDoubleTap = { tap ->
+                                if (scale > 1.01f) {
+                                    animateTransform(1f, Offset.Zero)
+                                } else {
+                                    val targetScale = 2.5f
+                                    val center = Offset(size.width / 2f, size.height / 2f)
+                                    val targetOffset = clampOffset(
+                                        (tap - center) * (1f - targetScale),
+                                        targetScale,
+                                    )
+                                    animateTransform(targetScale, targetOffset)
+                                }
+                            },
+                        )
+                    }
                     .pointerInput(path) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val newScale = (scale * zoom).coerceIn(1f, 5f)
-                            scale = newScale
-                            offset = if (newScale > 1f) offset + pan else Offset.Zero
+                        detectTransformGestures { centroid, pan, zoom, _ ->
+                            zoomJob?.cancel()
+                            val previousScale = scale
+                            val newScale = (previousScale * zoom).coerceIn(1f, 5f)
+                            if (newScale <= 1.001f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                val zoomFactor = newScale / previousScale
+                                val center = Offset(size.width / 2f, size.height / 2f)
+                                val centroidFromCenter = centroid - center
+                                val zoomedOffset = offset * zoomFactor +
+                                    centroidFromCenter * (1f - zoomFactor)
+                                scale = newScale
+                                offset = clampOffset(zoomedOffset + pan, newScale)
+                            }
                         }
                     }
                     .pointerInput(paths.size, index, scale) {
@@ -5807,24 +5978,7 @@ private fun FullScreenImageViewer(
                 ) {
                     if (allowActions) {
                         IconButton(
-                            onClick = {
-                                val photo = ChatMedia.Photo(
-                                    fileId = 0,
-                                    path = path,
-                                    width = 0,
-                                    height = 0,
-                                )
-                                val saved = MediaSaver.save(context, path, photo)
-                                Toast.makeText(
-                                    context,
-                                    if (saved) {
-                                        R.string.chat_media_saved
-                                    } else {
-                                        R.string.chat_media_save_failed
-                                    },
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
+                            onClick = { saveViewerMedia(context, path, photo) },
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_download),
@@ -5833,36 +5987,7 @@ private fun FullScreenImageViewer(
                             )
                         }
                         IconButton(
-                            onClick = {
-                                runCatching {
-                                    val file = File(path)
-                                    val uri = FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.files",
-                                        file,
-                                    )
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = MediaSaver.mimeType(
-                                            ChatMedia.Photo(
-                                                fileId = 0,
-                                                path = path,
-                                                width = 0,
-                                                height = 0,
-                                            ),
-                                            file,
-                                        )
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, null))
-                                }.onFailure {
-                                    Toast.makeText(
-                                        context,
-                                        R.string.chat_share_failed,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            },
+                            onClick = { shareViewerMedia(context, path, photo) },
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_share),
@@ -5924,11 +6049,68 @@ private fun FullScreenVideoViewer(
     val path = paths[index]
     var videoView by remember(path) { mutableStateOf<VideoView?>(null) }
     var playing by remember(path) { mutableStateOf(true) }
+    var durationMs by remember(path) { mutableIntStateOf(0) }
+    var positionMs by remember(path) { mutableIntStateOf(0) }
+    var scrubPositionMs by remember(path) { mutableStateOf<Int?>(null) }
+    var controlsVisible by remember(path) { mutableStateOf(true) }
+
+    fun seekBy(deltaMs: Int) {
+        val view = videoView ?: return
+        val total = durationMs
+        if (total <= 0) {
+            return
+        }
+        val target = (view.currentPosition + deltaMs).coerceIn(0, total)
+        view.seekTo(target)
+        positionMs = target
+        scrubPositionMs = null
+        controlsVisible = true
+    }
+
+    fun togglePlayback() {
+        val view = videoView ?: return
+        if (durationMs <= 0) {
+            return
+        }
+        runCatching {
+            if (view.isPlaying) {
+                view.pause()
+                playing = false
+            } else {
+                if (durationMs > 0 && view.currentPosition >= durationMs - 200) {
+                    view.seekTo(0)
+                    positionMs = 0
+                }
+                view.start()
+                playing = true
+            }
+            controlsVisible = true
+        }
+    }
 
     DisposableEffect(path) {
         onDispose {
             videoView?.stopPlayback()
             videoView = null
+        }
+    }
+
+    LaunchedEffect(path, playing) {
+        while (playing) {
+            videoView?.let { view ->
+                positionMs = view.currentPosition
+                if (view.duration > 0) {
+                    durationMs = view.duration
+                }
+            }
+            delay(250)
+        }
+    }
+
+    LaunchedEffect(controlsVisible, playing) {
+        if (controlsVisible && playing) {
+            delay(3000)
+            controlsVisible = false
         }
     }
 
@@ -5949,14 +6131,16 @@ private fun FullScreenVideoViewer(
                     VideoView(context).apply {
                         tag = path
                         setVideoPath(path)
-                        val controller = MediaController(context)
-                        controller.setAnchorView(this)
-                        setMediaController(controller)
                         setOnPreparedListener { player ->
+                            durationMs = player.duration.coerceAtLeast(0)
                             player.start()
                             playing = true
                         }
-                        setOnCompletionListener { playing = false }
+                        setOnCompletionListener {
+                            playing = false
+                            positionMs = durationMs
+                            controlsVisible = true
+                        }
                         videoView = this
                     }
                 },
@@ -5972,34 +6156,31 @@ private fun FullScreenVideoViewer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable {
-                        val view = videoView ?: return@clickable
-                        runCatching {
-                            if (view.isPlaying) {
-                                view.pause()
-                                playing = false
-                            } else {
-                                view.start()
-                                playing = true
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!playing) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.45f),
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_play),
-                            contentDescription = stringResource(R.string.preview_video),
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .size(40.dp),
-                            tint = Color.White,
-                        )
-                    }
+                        controlsVisible = !controlsVisible
+                    },
+            )
+            if (controlsVisible) {
+                Surface(
+                    onClick = ::togglePlayback,
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.45f),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                        ),
+                        contentDescription = stringResource(
+                            if (playing) R.string.audio_pause else R.string.audio_play,
+                        ),
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .size(40.dp),
+                        tint = Color.White,
+                    )
                 }
             }
             if (allowNavigation && paths.size > 1) {
@@ -6071,6 +6252,99 @@ private fun FullScreenVideoViewer(
                         contentDescription = stringResource(R.string.cd_close),
                         tint = Color.White,
                     )
+                }
+            }
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.8f),
+                                ),
+                            ),
+                        )
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    val shownPositionMs = scrubPositionMs ?: positionMs
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = formatDuration((shownPositionMs / 1000).coerceAtLeast(0)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                        )
+                        Slider(
+                            value = shownPositionMs.toFloat()
+                                .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                            onValueChange = { value ->
+                                if (durationMs > 0) {
+                                    scrubPositionMs = value.toInt()
+                                    controlsVisible = true
+                                }
+                            },
+                            onValueChangeFinished = {
+                                val target = scrubPositionMs
+                                scrubPositionMs = null
+                                if (target != null) {
+                                    videoView?.seekTo(target)
+                                    positionMs = target
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = Color.White,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.35f),
+                            ),
+                        )
+                        Text(
+                            text = formatDuration((durationMs / 1000).coerceAtLeast(0)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { seekBy(-10_000) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_replay_10),
+                                contentDescription = stringResource(R.string.chat_media_back_10),
+                                tint = Color.White,
+                            )
+                        }
+                        IconButton(onClick = ::togglePlayback) {
+                            Icon(
+                                painter = painterResource(
+                                    if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                                ),
+                                contentDescription = stringResource(
+                                    if (playing) R.string.audio_pause else R.string.audio_play,
+                                ),
+                                tint = Color.White,
+                            )
+                        }
+                        IconButton(onClick = { seekBy(10_000) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_forward_10),
+                                contentDescription = stringResource(R.string.chat_media_forward_10),
+                                tint = Color.White,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -6158,6 +6432,37 @@ private fun VoiceMessage(
     var dragPositionMs by remember(playbackKey) { mutableStateOf<Int?>(null) }
     val shownPositionMs = dragPositionMs ?: positionMs
 
+    fun startAt(targetMs: Int?) {
+        val path = media.path ?: return
+        if (isCurrent) {
+            if (targetMs != null) {
+                AudioPlaybackController.seek(context, targetMs)
+            }
+        } else {
+            AudioPlaybackController.play(
+                context = context,
+                key = playbackKey,
+                path = path,
+                title = voiceTitle,
+                durationMs = fallbackDurationMs,
+                speed = localSpeed,
+            )
+            if (targetMs != null && targetMs > 0) {
+                AudioPlaybackController.seek(context, targetMs)
+            }
+        }
+    }
+
+    fun seekBy(deltaMs: Int) {
+        if (!isCurrent || durationMs <= 0) {
+            return
+        }
+        AudioPlaybackController.seek(
+            context,
+            (positionMs + deltaMs).coerceIn(0, durationMs),
+        )
+    }
+
     Column {
         Box(contentAlignment = Alignment.Center) {
             Column {
@@ -6185,7 +6490,13 @@ private fun VoiceMessage(
                             painter = painterResource(
                                 if (playing) R.drawable.ic_pause else R.drawable.ic_play,
                             ),
-                            contentDescription = null,
+                            contentDescription = stringResource(
+                                if (playing) {
+                                    R.string.chat_profile_pause_voice
+                                } else {
+                                    R.string.chat_profile_play_voice
+                                },
+                            ),
                             tint = contentColor,
                         )
                     }
@@ -6220,25 +6531,50 @@ private fun VoiceMessage(
                         )
                     }
                 }
-                Slider(
-                    value = shownPositionMs.toFloat()
-                        .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
-                    onValueChange = { value ->
-                        if (isCurrent) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    IconButton(
+                        onClick = { seekBy(-10_000) },
+                        enabled = isCurrent && durationMs > 0 && upload == null,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_replay_10),
+                            contentDescription = stringResource(R.string.chat_media_back_10),
+                            tint = contentColor,
+                        )
+                    }
+                    Slider(
+                        value = shownPositionMs.toFloat()
+                            .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                        onValueChange = { value ->
                             dragPositionMs = value.toInt()
-                        }
-                    },
-                    onValueChangeFinished = {
-                        val target = dragPositionMs
-                        dragPositionMs = null
-                        if (isCurrent && target != null) {
-                            AudioPlaybackController.seek(context, target)
-                        }
-                    },
-                    valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                    enabled = isCurrent && durationMs > 0 && upload == null,
-                    modifier = Modifier.height(24.dp),
-                )
+                        },
+                        onValueChangeFinished = {
+                            val target = dragPositionMs
+                            dragPositionMs = null
+                            if (target != null) {
+                                startAt(target)
+                            }
+                        },
+                        valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                        enabled = media.path != null && durationMs > 0 && upload == null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(24.dp),
+                    )
+                    IconButton(
+                        onClick = { seekBy(10_000) },
+                        enabled = isCurrent && durationMs > 0 && upload == null,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_forward_10),
+                            contentDescription = stringResource(R.string.chat_media_forward_10),
+                            tint = contentColor,
+                        )
+                    }
+                }
             }
             upload?.let {
                 MediaUploadProgress(
@@ -6724,6 +7060,37 @@ private fun AudioMessage(
     var dragPositionMs by remember(playbackKey) { mutableStateOf<Int?>(null) }
     val shownPositionMs = dragPositionMs ?: positionMs
 
+    fun startAt(targetMs: Int?) {
+        val path = media.path ?: return
+        if (isCurrent) {
+            if (targetMs != null) {
+                AudioPlaybackController.seek(context, targetMs)
+            }
+        } else {
+            AudioPlaybackController.play(
+                context = context,
+                key = playbackKey,
+                path = path,
+                title = title,
+                durationMs = fallbackDurationMs,
+                speed = localSpeed,
+            )
+            if (targetMs != null && targetMs > 0) {
+                AudioPlaybackController.seek(context, targetMs)
+            }
+        }
+    }
+
+    fun seekBy(deltaMs: Int) {
+        if (!isCurrent || durationMs <= 0) {
+            return
+        }
+        AudioPlaybackController.seek(
+            context,
+            (positionMs + deltaMs).coerceIn(0, durationMs),
+        )
+    }
+
     Box(
         modifier = Modifier.widthIn(max = 260.dp),
         contentAlignment = Alignment.Center,
@@ -6753,7 +7120,9 @@ private fun AudioMessage(
                         painter = painterResource(
                             if (playing) R.drawable.ic_pause else R.drawable.ic_play,
                         ),
-                        contentDescription = null,
+                        contentDescription = stringResource(
+                            if (playing) R.string.audio_pause else R.string.audio_play,
+                        ),
                         tint = contentColor,
                     )
                 }
@@ -6793,25 +7162,50 @@ private fun AudioMessage(
                     )
                 }
             }
-            Slider(
-                value = shownPositionMs.toFloat()
-                    .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
-                onValueChange = { value ->
-                    if (isCurrent) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                IconButton(
+                    onClick = { seekBy(-10_000) },
+                    enabled = isCurrent && durationMs > 0 && upload == null,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_replay_10),
+                        contentDescription = stringResource(R.string.chat_media_back_10),
+                        tint = contentColor,
+                    )
+                }
+                Slider(
+                    value = shownPositionMs.toFloat()
+                        .coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                    onValueChange = { value ->
                         dragPositionMs = value.toInt()
-                    }
-                },
-                onValueChangeFinished = {
-                    val target = dragPositionMs
-                    dragPositionMs = null
-                    if (isCurrent && target != null) {
-                        AudioPlaybackController.seek(context, target)
-                    }
-                },
-                valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                enabled = isCurrent && durationMs > 0 && upload == null,
-                modifier = Modifier.height(24.dp),
-            )
+                    },
+                    onValueChangeFinished = {
+                        val target = dragPositionMs
+                        dragPositionMs = null
+                        if (target != null) {
+                            startAt(target)
+                        }
+                    },
+                    valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                    enabled = media.path != null && durationMs > 0 && upload == null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(24.dp),
+                )
+                IconButton(
+                    onClick = { seekBy(10_000) },
+                    enabled = isCurrent && durationMs > 0 && upload == null,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_forward_10),
+                        contentDescription = stringResource(R.string.chat_media_forward_10),
+                        tint = contentColor,
+                    )
+                }
+            }
         }
         upload?.let {
             MediaUploadProgress(

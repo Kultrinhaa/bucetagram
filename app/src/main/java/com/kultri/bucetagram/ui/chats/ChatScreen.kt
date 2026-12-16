@@ -599,6 +599,7 @@ fun ChatScreen(
     var draftLoaded by remember(chat.id) { mutableStateOf(false) }
     var editingMessage by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
     var draftBeforeEdit by remember(chat.id) { mutableStateOf("") }
+    var replyBeforeEdit by remember(chat.id) { mutableStateOf<ReplyTarget?>(null) }
     var mediaSpoiler by remember(chat.id) { mutableStateOf(false) }
     var mediaViewOnce by remember(chat.id) { mutableStateOf(false) }
     var replyTarget by remember(chat.id) { mutableStateOf<ReplyTarget?>(null) }
@@ -1067,7 +1068,11 @@ fun ChatScreen(
     }
     LaunchedEffect(chat.id) {
         service.loadDraft(chat.id) { serverDraft ->
-            if (draft.isBlank() && serverDraft.isNotBlank()) {
+            if (editingMessage != null) {
+                if (draftBeforeEdit.isBlank() && serverDraft.isNotBlank()) {
+                    draftBeforeEdit = serverDraft
+                }
+            } else if (draft.isBlank() && serverDraft.isNotBlank()) {
                 draft = serverDraft
             }
             draftLoaded = true
@@ -1130,27 +1135,46 @@ fun ChatScreen(
         )
     }
 
+    fun restoreEditStash() {
+        editingMessage = null
+        draft = draftBeforeEdit
+        replyTarget = replyBeforeEdit
+        draftBeforeEdit = ""
+        replyBeforeEdit = null
+    }
+
     val saveEditedMessage: (String) -> Unit = { newText ->
         val message = editingMessage
         if (message != null) {
             val media = message.media
-            if (media != null || newText.isNotBlank()) {
+            val trimmedText = newText.trim()
+            val originalText = (media?.captionText ?: message.text).trim()
+            val captionEditable = media == null ||
+                media is ChatMedia.Photo ||
+                media is ChatMedia.Video ||
+                media is ChatMedia.Animation ||
+                media is ChatMedia.Audio ||
+                media is ChatMedia.Document ||
+                media is ChatMedia.Voice
+            if (!captionEditable || trimmedText == originalText) {
+                restoreEditStash()
+            } else if (media == null && trimmedText.isEmpty()) {
+                // A text message cannot become empty: stay in the edit, like Telegram.
+            } else {
                 if (media != null) {
-                    service.editMessageCaption(message, newText)
+                    service.editMessageCaption(message, trimmedText)
                 } else {
-                    onEdit(message, newText)
+                    onEdit(message, trimmedText)
                 }
+                restoreEditStash()
             }
         }
-        editingMessage = null
-        draft = ""
-        draftBeforeEdit = ""
-        clearReply()
     }
 
     fun startEditing(message: ChatMessage) {
         if (editingMessage == null) {
             draftBeforeEdit = draft
+            replyBeforeEdit = replyTarget
         }
         editingMessage = message
         draft = message.media?.captionText ?: message.text
@@ -1158,9 +1182,7 @@ fun ChatScreen(
     }
 
     fun cancelEditing() {
-        editingMessage = null
-        draft = draftBeforeEdit
-        draftBeforeEdit = ""
+        restoreEditStash()
     }
 
     BackHandler {
@@ -4856,7 +4878,15 @@ private fun MessageBubble(
                     if (
                         message.outgoing &&
                         message.sendState == MessageSendState.Sent &&
-                        (message.media != null || message.text.isNotBlank())
+                        (
+                            (message.media == null && message.text.isNotBlank()) ||
+                                message.media is ChatMedia.Photo ||
+                                message.media is ChatMedia.Video ||
+                                message.media is ChatMedia.Animation ||
+                                message.media is ChatMedia.Audio ||
+                                message.media is ChatMedia.Document ||
+                                message.media is ChatMedia.Voice
+                            )
                     ) {
                         DropdownMenuItem(
                             text = {
@@ -9695,43 +9725,6 @@ private fun InfoRow(labelRes: Int, value: String) {
             style = MaterialTheme.typography.bodyMedium,
         )
     }
-}
-
-@Composable
-private fun EditMessageDialog(
-    message: ChatMessage,
-    initialText: String,
-    allowEmpty: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var text by remember(message.id) { mutableStateOf(initialText) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_action_edit)) },
-        text = {
-            ExpressiveTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                maxLines = 6,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(text) },
-                enabled = allowEmpty || text.trim().isNotEmpty(),
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
 }
 
 @Composable

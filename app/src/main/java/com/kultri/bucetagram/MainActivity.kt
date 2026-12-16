@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
             var accentPalette by remember { mutableStateOf(preferences.accentPalette) }
             var hidePhoneNumbers by remember { mutableStateOf(preferences.hidePhoneNumbers) }
             var hideNameInDrawer by remember { mutableStateOf(preferences.hideNameInDrawer) }
+            var deleteForEveryoneByDefault by remember {
+                mutableStateOf(preferences.deleteForEveryoneByDefault)
+            }
             var rememberChatScrollPosition by remember {
                 mutableStateOf(preferences.rememberChatScrollPosition)
             }
@@ -139,6 +142,11 @@ class MainActivity : ComponentActivity() {
                         onHideNameInDrawerChange = { enabled ->
                             preferences.hideNameInDrawer = enabled
                             hideNameInDrawer = enabled
+                        },
+                        deleteForEveryoneByDefault = deleteForEveryoneByDefault,
+                        onDeleteForEveryoneByDefaultChange = { enabled ->
+                            preferences.deleteForEveryoneByDefault = enabled
+                            deleteForEveryoneByDefault = enabled
                         },
                         rememberChatScrollPosition = rememberChatScrollPosition,
                         onRememberChatScrollPositionChange = { enabled ->

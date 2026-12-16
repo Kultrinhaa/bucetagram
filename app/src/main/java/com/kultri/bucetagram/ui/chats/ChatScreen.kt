@@ -2087,27 +2087,37 @@ fun ChatScreen(
     val pendingDeleteIds = deleteSelection ?: deleteTarget?.let { longArrayOf(it.id) }
     if (pendingDeleteIds != null) {
         val targets = messages.filter { it.id in pendingDeleteIds.toSet() }
-        DeleteMessagesDialog(
-            count = pendingDeleteIds.size,
-            canDeleteForEveryone = targets.isNotEmpty() &&
-                targets.all { it.outgoing && it.sendState == MessageSendState.Sent },
-            onDismiss = {
-                deleteTarget = null
-                deleteSelection = null
-            },
-            onDeleteForMe = {
-                service.deleteMessages(chat.id, pendingDeleteIds, false)
-                deleteTarget = null
-                deleteSelection = null
-                selectedMessageIds = emptySet()
-            },
-            onDeleteForEveryone = {
+        val canDeleteForEveryone = targets.isNotEmpty() &&
+            targets.all { it.outgoing && it.sendState == MessageSendState.Sent }
+        if (canDeleteForEveryone && preferences.deleteForEveryoneByDefault) {
+            LaunchedEffect(pendingDeleteIds.contentHashCode()) {
                 service.deleteMessages(chat.id, pendingDeleteIds, true)
                 deleteTarget = null
                 deleteSelection = null
                 selectedMessageIds = emptySet()
-            },
-        )
+            }
+        } else {
+            DeleteMessagesDialog(
+                count = pendingDeleteIds.size,
+                canDeleteForEveryone = canDeleteForEveryone,
+                onDismiss = {
+                    deleteTarget = null
+                    deleteSelection = null
+                },
+                onDeleteForMe = {
+                    service.deleteMessages(chat.id, pendingDeleteIds, false)
+                    deleteTarget = null
+                    deleteSelection = null
+                    selectedMessageIds = emptySet()
+                },
+                onDeleteForEveryone = {
+                    service.deleteMessages(chat.id, pendingDeleteIds, true)
+                    deleteTarget = null
+                    deleteSelection = null
+                    selectedMessageIds = emptySet()
+                },
+            )
+        }
     }
 
     reactionPickerMessage?.let { target ->

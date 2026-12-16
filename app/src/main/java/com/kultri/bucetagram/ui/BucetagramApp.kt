@@ -155,6 +155,8 @@ fun BucetagramApp(
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     hideNameInDrawer: Boolean = false,
     onHideNameInDrawerChange: (Boolean) -> Unit = {},
+    deleteForEveryoneByDefault: Boolean = false,
+    onDeleteForEveryoneByDefaultChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
     onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
     hiddenFolderIds: Set<Int> = emptySet(),
@@ -749,6 +751,9 @@ fun BucetagramApp(
                                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
                                 hideNameInDrawer = hideNameInDrawer,
                                 onHideNameInDrawerChange = onHideNameInDrawerChange,
+                                deleteForEveryoneByDefault = deleteForEveryoneByDefault,
+                                onDeleteForEveryoneByDefaultChange =
+                                    onDeleteForEveryoneByDefaultChange,
                                 rememberChatScrollPosition = rememberChatScrollPosition,
                                 onRememberChatScrollPositionChange =
                                     onRememberChatScrollPositionChange,

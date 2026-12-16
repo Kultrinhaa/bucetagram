@@ -204,6 +204,8 @@ fun SettingsScreen(
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
     hideNameInDrawer: Boolean = false,
     onHideNameInDrawerChange: (Boolean) -> Unit = {},
+    deleteForEveryoneByDefault: Boolean = false,
+    onDeleteForEveryoneByDefaultChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
     onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
     hiddenFolderIds: Set<Int> = emptySet(),
@@ -347,6 +349,8 @@ fun SettingsScreen(
                 service = service,
                 rememberScrollPosition = rememberChatScrollPosition,
                 onRememberScrollPositionChange = onRememberChatScrollPositionChange,
+                deleteForEveryoneByDefault = deleteForEveryoneByDefault,
+                onDeleteForEveryoneByDefaultChange = onDeleteForEveryoneByDefaultChange,
                 hiddenFolderIds = hiddenFolderIds,
                 onHiddenFolderIdsChange = onHiddenFolderIdsChange,
                 initialFolderId = initialFolderId,
@@ -1250,6 +1254,8 @@ private fun ChatsSettingsScreen(
     service: TdlibService,
     rememberScrollPosition: Boolean,
     onRememberScrollPositionChange: (Boolean) -> Unit,
+    deleteForEveryoneByDefault: Boolean = false,
+    onDeleteForEveryoneByDefaultChange: (Boolean) -> Unit = {},
     hiddenFolderIds: Set<Int> = emptySet(),
     onHiddenFolderIdsChange: (Set<Int>) -> Unit = {},
     initialFolderId: Int? = null,
@@ -1387,6 +1393,33 @@ private fun ChatsSettingsScreen(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable {
                         onRememberScrollPositionChange(!rememberScrollPosition)
+                    },
+                )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            }
+            item {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chats_delete_everyone_default))
+                    },
+                    supportingContent = {
+                        Text(
+                            text = stringResource(
+                                R.string.chats_delete_everyone_default_description,
+                            ),
+                        )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = deleteForEveryoneByDefault,
+                            onCheckedChange = onDeleteForEveryoneByDefaultChange,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        onDeleteForEveryoneByDefaultChange(!deleteForEveryoneByDefault)
                     },
                 )
             }

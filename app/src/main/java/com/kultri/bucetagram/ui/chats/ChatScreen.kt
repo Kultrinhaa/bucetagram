@@ -1410,6 +1410,8 @@ fun ChatScreen(
         }
     }
 
+    var savedMediaResult by remember(chat.id) { mutableStateOf<Pair<Int, Int>?>(null) }
+
     fun saveSelectedMedia() {
         val targets = messages.mapNotNull { message ->
             if (message.id in selectedMessageIds &&
@@ -1434,22 +1436,25 @@ fun ChatScreen(
                 }
                 remaining -= 1
                 if (remaining == 0) {
-                    val message = when {
-                        savedCount == 0 -> context.getString(R.string.chat_media_save_failed)
-                        savedCount == targets.size -> context.resources.getQuantityString(
-                            R.plurals.chat_media_saved_count,
-                            savedCount,
-                            savedCount,
-                        )
-                        else -> context.getString(
-                            R.string.chat_media_saved_partial,
-                            savedCount,
-                            targets.size,
-                        )
-                    }
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    savedMediaResult = savedCount to targets.size
                 }
             }
+        }
+    }
+
+    savedMediaResult?.let { (saved, total) ->
+        val message = when {
+            saved == 0 -> stringResource(R.string.chat_media_save_failed)
+            saved == total -> pluralStringResource(
+                R.plurals.chat_media_saved_count,
+                saved,
+                saved,
+            )
+            else -> stringResource(R.string.chat_media_saved_partial, saved, total)
+        }
+        LaunchedEffect(saved, total) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            savedMediaResult = null
         }
     }
 

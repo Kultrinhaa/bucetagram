@@ -31,6 +31,12 @@ class VideoNoteRecorder(private val context: Context) {
             return false
         }
         val directory = File(context.cacheDir, "video_notes").apply { mkdirs() }
+        val cutoff = System.currentTimeMillis() - CACHE_MAX_AGE_MS
+        directory.listFiles()?.forEach { old ->
+            if (old.lastModified() < cutoff) {
+                old.delete()
+            }
+        }
         val file = File(directory, "video_note_${System.currentTimeMillis()}.mp4")
         val mediaRecorder = createMediaRecorder(context)
         return try {
@@ -209,5 +215,6 @@ class VideoNoteRecorder(private val context: Context) {
         const val DEFAULT_LENGTH = 480
         const val THUMBNAIL_SIDE = 320
         const val THUMBNAIL_QUALITY = 85
+        const val CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
     }
 }

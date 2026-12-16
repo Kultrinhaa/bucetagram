@@ -742,7 +742,7 @@ fun ChatScreen(
         }
     }
 
-    fun launchCamera() {
+    fun launchCameraIntent() {
         runCatching {
             val dir = File(context.cacheDir, "camera").apply {
                 mkdirs()
@@ -774,8 +774,34 @@ fun ChatScreen(
             ).show()
         }
     }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchCameraIntent()
+        } else {
+            Toast.makeText(
+                context,
+                cameraFailedMessage,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun requestCamera() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            launchCameraIntent()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
     fun startVoiceRecording() {
-        if (voiceRecorder != null) {
+        if (voiceRecorder != null || videoNoteRecorder != null) {
             return
         }
         val recorder = VoiceNoteRecorder(context)
@@ -1688,7 +1714,7 @@ fun ChatScreen(
                                         attachLauncher.launch(arrayOf("image/*", "video/*"))
                                     }
                                 },
-                                onOpenCamera = { launchCamera() },
+                                onOpenCamera = { requestCamera() },
                                 onShareContact = { showContactPicker = true },
                                 onCreatePoll = { showPollDialog = true },
                                 onShareLocation = { requestLocation() },

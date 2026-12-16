@@ -6357,8 +6357,8 @@ class TdlibService private constructor(context: Context) {
                     val media = message.media
                     if (media != null && media !is ChatMedia.Sticker &&
                         (media.path != null ||
-                            ((media is ChatMedia.Video || media is ChatMedia.VideoNote) &&
-                                media.thumbnailPath != null) ||
+                            (media is ChatMedia.Video && media.thumbnailPath != null) ||
+                            (media is ChatMedia.VideoNote && media.thumbnailPath != null) ||
                             (media is ChatMedia.Animation && media.thumbnailPath != null))
                     ) {
                         message.copy(media = media.withoutPaths())

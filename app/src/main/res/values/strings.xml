@@ -157,6 +157,8 @@
     <string name="chat_media_previous">Previous</string>
     <string name="chat_media_back_10">Back 10 seconds</string>
     <string name="chat_media_forward_10">Forward 10 seconds</string>
+    <string name="chat_media_mute">Mute video</string>
+    <string name="chat_media_unmute">Unmute video</string>
     <string name="chat_upload_photo">Uploading photo</string>
     <string name="chat_upload_video">Uploading video</string>
     <string name="chat_upload_video_message">Uploading video message</string>

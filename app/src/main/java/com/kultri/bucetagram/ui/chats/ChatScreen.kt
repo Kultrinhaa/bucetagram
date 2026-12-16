@@ -14,7 +14,6 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.FrameLayout
-import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -6112,8 +6111,8 @@ private fun FullScreenVideoViewer(
         }
     }
 
-    LaunchedEffect(controlsVisible, playing) {
-        if (controlsVisible && playing) {
+    LaunchedEffect(controlsVisible, playing, scrubPositionMs) {
+        if (controlsVisible && playing && scrubPositionMs == null) {
             delay(3000)
             controlsVisible = false
         }
@@ -6307,6 +6306,7 @@ private fun FullScreenVideoViewer(
                                 }
                             },
                             valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                            enabled = durationMs > 0,
                             modifier = Modifier.weight(1f),
                             colors = SliderDefaults.colors(
                                 thumbColor = Color.White,
@@ -6641,12 +6641,27 @@ private fun VideoMessage(
     var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
     var playerActive by remember(videoPath) { mutableStateOf(false) }
     var playing by remember(videoPath) { mutableStateOf(false) }
+    var durationMs by remember(videoPath) { mutableIntStateOf(0) }
+    var positionMs by remember(videoPath) { mutableIntStateOf(0) }
+    var muted by remember(videoPath) { mutableStateOf(false) }
     var revealed by remember(media.fileId) { mutableStateOf(!media.hasSpoiler) }
 
     DisposableEffect(videoPath) {
         onDispose {
             videoView?.stopPlayback()
             videoView = null
+        }
+    }
+
+    LaunchedEffect(videoPath, playerActive, playing) {
+        while (playerActive && playing) {
+            videoView?.let { view ->
+                positionMs = view.currentPosition
+                if (view.duration > 0) {
+                    durationMs = view.duration
+                }
+            }
+            delay(250)
         }
     }
 
@@ -6679,18 +6694,23 @@ private fun VideoMessage(
                             VideoView(context).apply {
                                 tag = videoPath
                                 setVideoPath(videoPath)
-                                val controller = MediaController(context)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
-                                setOnPreparedListener {
+                                setOnPreparedListener { player ->
+                                    durationMs = player.duration.coerceAtLeast(0)
                                     start()
                                     playing = true
                                 }
-                                setOnCompletionListener { playing = false }
+                                setOnCompletionListener {
+                                    playing = false
+                                    positionMs = durationMs
+                                }
                                 videoView = this
                             }
                         },
                         update = { view ->
+                            view.setVolume(
+                                if (muted) 0f else 1f,
+                                if (muted) 0f else 1f,
+                            )
                             if (view.tag != videoPath) {
                                 view.tag = videoPath
                                 view.setVideoPath(videoPath)
@@ -6773,6 +6793,84 @@ private fun VideoMessage(
                                 tint = Color.White,
                             )
                         }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.55f),
+                                    ),
+                                ),
+                            ),
+                    )
+                    if (playerActive) {
+                        IconButton(
+                            onClick = { muted = !muted },
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(2.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        if (muted) {
+                                            R.drawable.ic_volume_off
+                                        } else {
+                                            R.drawable.ic_volume_up
+                                        },
+                                    ),
+                                    contentDescription = stringResource(
+                                        if (muted) {
+                                            R.string.chat_media_unmute
+                                        } else {
+                                            R.string.chat_media_mute
+                                        },
+                                    ),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = formatDuration(
+                            if (durationMs > 0) durationMs / 1000 else media.duration,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(Color.White.copy(alpha = 0.3f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(
+                                    if (durationMs > 0) {
+                                        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                                    } else {
+                                        0f
+                                    },
+                                )
+                                .fillMaxHeight()
+                                .background(Color.White),
+                        )
                     }
                 }
             }

@@ -7771,7 +7771,10 @@ private fun RecordingBar(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.width(8.dp))
-        FilledIconButton(onClick = onSend) {
+        FilledIconButton(
+            onClick = onSend,
+            enabled = durationSeconds > 0,
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ic_send),
                 contentDescription = stringResource(R.string.cd_send),

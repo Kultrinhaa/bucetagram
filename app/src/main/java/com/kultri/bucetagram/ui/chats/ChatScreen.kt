@@ -6306,6 +6306,7 @@ private fun FullScreenVideoViewer(
                                     positionMs = target
                                 }
                             },
+                            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
                             modifier = Modifier.weight(1f),
                             colors = SliderDefaults.colors(
                                 thumbColor = Color.White,

@@ -521,6 +521,8 @@
     <string name="privacy_two_step_unknown">Unknown</string>
     <string name="privacy_hide_phone_numbers">Hide phone numbers</string>
     <string name="privacy_hide_phone_numbers_description">Hide phone numbers in profiles, contacts, and search results.</string>
+    <string name="privacy_hide_name_in_drawer">Hide name in drawer</string>
+    <string name="privacy_hide_name_in_drawer_description">Show the app name instead of your account name in the navigation drawer.</string>
     <string name="privacy_description">Choose who can see your information, review your active sessions, and manage two-step verification.</string>
     <string name="privacy_settings_title">Who can see my information</string>
     <string name="privacy_saved">Privacy setting updated</string>

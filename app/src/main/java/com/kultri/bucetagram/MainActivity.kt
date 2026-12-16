@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
             var bubbleStyle by remember { mutableStateOf(preferences.bubbleStyle) }
             var accentPalette by remember { mutableStateOf(preferences.accentPalette) }
             var hidePhoneNumbers by remember { mutableStateOf(preferences.hidePhoneNumbers) }
+            var hideNameInDrawer by remember { mutableStateOf(preferences.hideNameInDrawer) }
             var rememberChatScrollPosition by remember {
                 mutableStateOf(preferences.rememberChatScrollPosition)
             }
@@ -133,6 +134,11 @@ class MainActivity : ComponentActivity() {
                         onHidePhoneNumbersChange = { enabled ->
                             preferences.hidePhoneNumbers = enabled
                             hidePhoneNumbers = enabled
+                        },
+                        hideNameInDrawer = hideNameInDrawer,
+                        onHideNameInDrawerChange = { enabled ->
+                            preferences.hideNameInDrawer = enabled
+                            hideNameInDrawer = enabled
                         },
                         rememberChatScrollPosition = rememberChatScrollPosition,
                         onRememberChatScrollPositionChange = { enabled ->

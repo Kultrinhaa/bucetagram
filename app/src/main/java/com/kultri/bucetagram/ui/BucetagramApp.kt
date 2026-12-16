@@ -153,6 +153,8 @@ fun BucetagramApp(
     onAccentPaletteChange: (AccentPalette) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
+    hideNameInDrawer: Boolean = false,
+    onHideNameInDrawerChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
     onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
     hiddenFolderIds: Set<Int> = emptySet(),
@@ -439,7 +441,10 @@ fun BucetagramApp(
                         drawerShape = RoundedCornerShape(topEnd = 38.dp, bottomEnd = 38.dp),
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DrawerHeader(profile = currentUser)
+                        DrawerHeader(
+                            profile = currentUser,
+                            hideName = hideNameInDrawer,
+                        )
                         HorizontalDivider()
                         Spacer(modifier = Modifier.height(10.dp))
                         AppSection.entries.forEach { item ->
@@ -742,6 +747,8 @@ fun BucetagramApp(
                                 onAccentPaletteChange = onAccentPaletteChange,
                                 hidePhoneNumbers = hidePhoneNumbers,
                                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
+                                hideNameInDrawer = hideNameInDrawer,
+                                onHideNameInDrawerChange = onHideNameInDrawerChange,
                                 rememberChatScrollPosition = rememberChatScrollPosition,
                                 onRememberChatScrollPositionChange =
                                     onRememberChatScrollPositionChange,
@@ -957,7 +964,10 @@ private fun BucetagramTopBar(
 }
 
 @Composable
-private fun DrawerHeader(profile: UserProfile?) {
+private fun DrawerHeader(
+    profile: UserProfile?,
+    hideName: Boolean = false,
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1001,21 +1011,27 @@ private fun DrawerHeader(profile: UserProfile?) {
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = profile?.displayName?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.app_name),
+                    text = if (hideName) {
+                        stringResource(R.string.app_name)
+                    } else {
+                        profile?.displayName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.app_name)
+                    },
                     style = MaterialTheme.typography.titleLargeEmphasized,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val username = profile?.username?.takeIf { it.isNotBlank() }
-                Text(
-                    text = username?.let { "@$it" }.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!hideName) {
+                    val username = profile?.username?.takeIf { it.isNotBlank() }
+                    Text(
+                        text = username?.let { "@$it" }.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

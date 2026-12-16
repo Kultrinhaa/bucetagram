@@ -202,6 +202,8 @@ fun SettingsScreen(
     onAccentPaletteChange: (AccentPalette) -> Unit = {},
     hidePhoneNumbers: Boolean = false,
     onHidePhoneNumbersChange: (Boolean) -> Unit = {},
+    hideNameInDrawer: Boolean = false,
+    onHideNameInDrawerChange: (Boolean) -> Unit = {},
     rememberChatScrollPosition: Boolean = true,
     onRememberChatScrollPositionChange: (Boolean) -> Unit = {},
     hiddenFolderIds: Set<Int> = emptySet(),
@@ -365,6 +367,8 @@ fun SettingsScreen(
                 sessionsCount = sessions.size,
                 hidePhoneNumbers = hidePhoneNumbers,
                 onHidePhoneNumbersChange = onHidePhoneNumbersChange,
+                hideNameInDrawer = hideNameInDrawer,
+                onHideNameInDrawerChange = onHideNameInDrawerChange,
                 onBack = { openRoute(SettingsRoute.Root) },
                 onOpenSessions = { openRoute(SettingsRoute.Devices) },
                 busy = busy,
@@ -2184,6 +2188,8 @@ private fun PrivacyScreen(
     sessionsCount: Int,
     hidePhoneNumbers: Boolean,
     onHidePhoneNumbersChange: (Boolean) -> Unit,
+    hideNameInDrawer: Boolean,
+    onHideNameInDrawerChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenSessions: () -> Unit,
     busy: Boolean = false,
@@ -2256,6 +2262,27 @@ private fun PrivacyScreen(
                         Switch(
                             checked = hidePhoneNumbers,
                             onCheckedChange = onHidePhoneNumbersChange,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+            }
+            item {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.privacy_hide_name_in_drawer))
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(R.string.privacy_hide_name_in_drawer_description))
+                    },
+                    leadingContent = {
+                        SettingsIconBadge(iconRes = R.drawable.ic_person)
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = hideNameInDrawer,
+                            onCheckedChange = onHideNameInDrawerChange,
                         )
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),

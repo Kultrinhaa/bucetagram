@@ -54,6 +54,12 @@ class AppPreferences(context: Context) {
             preferences.edit().putBoolean(KEY_HIDE_PHONE_NUMBERS, value).apply()
         }
 
+    var hideNameInDrawer: Boolean
+        get() = preferences.getBoolean(KEY_HIDE_NAME_IN_DRAWER, false)
+        set(value) {
+            preferences.edit().putBoolean(KEY_HIDE_NAME_IN_DRAWER, value).apply()
+        }
+
     var loggedIn: Boolean
         get() = preferences.getBoolean(KEY_LOGGED_IN, false)
         set(value) {
@@ -244,6 +250,7 @@ class AppPreferences(context: Context) {
         const val KEY_NOTIFICATION_PREVIEWS = "notification_previews"
         const val KEY_BLUR_MENU_BACKGROUND = "blur_menu_background"
         const val KEY_HIDE_PHONE_NUMBERS = "hide_phone_numbers"
+        const val KEY_HIDE_NAME_IN_DRAWER = "hide_name_in_drawer"
         const val KEY_LOGGED_IN = "logged_in"
         const val KEY_BACKGROUND_SYNC_ENABLED = "background_sync_enabled"
         const val KEY_REMEMBER_CHAT_SCROLL_POSITION = "remember_chat_scroll_position"

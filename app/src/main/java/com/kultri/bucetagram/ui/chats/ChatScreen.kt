@@ -410,6 +410,7 @@ fun ChatScreen(
     onReplyInAnotherChat: (ChatSummary, ReplyTarget) -> Unit = { _, _ -> },
     onDeleteChat: () -> Unit = {},
     onOpenUserChat: (Long) -> Unit = {},
+    onOpenSecretChat: (ChatSummary) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val replyTextScale = replyTextSize.scale
@@ -2171,6 +2172,10 @@ fun ChatScreen(
                 showProfile = false
                 onOpenUserChat(userId)
             },
+            onOpenSecretChat = { secretChat ->
+                showProfile = false
+                onOpenSecretChat(secretChat)
+            },
             onShareContact = { userId ->
                 service.sendContact(
                     chatId = chat.id,
@@ -2356,6 +2361,8 @@ private fun ChatTopBar(
                             typingText != null -> typingText
                             chat.isSavedMessages ->
                                 stringResource(R.string.saved_messages_subtitle)
+                            chat.isSecret ->
+                                stringResource(R.string.chat_secret_subtitle)
                             chat.isGroup -> if (chat.memberCount > 0) {
                                 stringResource(R.string.chat_members_count, chat.memberCount)
                             } else {

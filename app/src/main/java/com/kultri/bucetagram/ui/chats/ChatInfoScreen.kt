@@ -54,6 +54,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
@@ -119,6 +120,7 @@ fun ChatInfoScreen(
     onDeleteChat: (() -> Unit)? = null,
     onShareContact: ((Long) -> Unit)? = null,
     onOpenUserChat: (Long) -> Unit = {},
+    onOpenSecretChat: (ChatSummary) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val profiles by service.chatProfiles.collectAsState()
@@ -135,6 +137,7 @@ fun ChatInfoScreen(
     var showDeleteDialog by remember(chat.id) { mutableStateOf(false) }
     var showEditInfo by remember(chat.id) { mutableStateOf(false) }
     var showPermissions by remember(chat.id) { mutableStateOf(false) }
+    var showAutoDelete by remember(chat.id) { mutableStateOf(false) }
     var joiningChat by remember(chat.id) { mutableStateOf(false) }
     var memberRightsTarget by remember(chat.id) {
         mutableStateOf<ChatProfileMember?>(null)
@@ -304,6 +307,29 @@ fun ChatInfoScreen(
                     onMessageClick = viewedUserId?.let { userId ->
                         { onOpenUserChat(userId) }
                     },
+                    onStartSecretChat = viewedUserId?.takeIf { !currentProfile.isDeleted }?.let { userId ->
+                        {
+                            service.createSecretChat(
+                                userId = userId,
+                                onSuccess = { secretChat -> onOpenSecretChat(secretChat) },
+                                onError = { message ->
+                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                        }
+                    },
+                    onAutoDeleteClick = if (
+                        profileKey == chat.id &&
+                        !currentProfile.isGroup &&
+                        !currentProfile.isChannel &&
+                        !currentProfile.isDeleted &&
+                        !currentProfile.isSavedMessages
+                    ) {
+                        { showAutoDelete = true }
+                    } else {
+                        null
+                    },
+                    autoDeleteSeconds = chat.messageAutoDeleteTime,
                     onShareContactClick = viewedUserId?.let { userId ->
                         { onShareContact?.invoke(userId) }
                     },
@@ -337,6 +363,61 @@ fun ChatInfoScreen(
                 )
             }
         }
+    }
+
+    if (showAutoDelete) {
+        val options = listOf(
+            0 to R.string.chat_auto_delete_off,
+            3600 to R.string.chat_auto_delete_hour,
+            86400 to R.string.chat_auto_delete_day,
+            604800 to R.string.chat_auto_delete_week,
+            2592000 to R.string.chat_auto_delete_month,
+        )
+        AlertDialog(
+            onDismissRequest = { showAutoDelete = false },
+            title = { Text(text = stringResource(R.string.chat_auto_delete_title)) },
+            text = {
+                Column {
+                    options.forEach { (seconds, labelRes) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showAutoDelete = false
+                                    service.setChatMessageAutoDeleteTime(
+                                        chatId = chat.id,
+                                        seconds = seconds,
+                                        onError = { message ->
+                                            Toast.makeText(
+                                                context,
+                                                message,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        },
+                                    )
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = chat.messageAutoDeleteTime == seconds,
+                                onClick = null,
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAutoDelete = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (showBlockDialog) {
@@ -1008,6 +1089,16 @@ private fun PermissionToggleRow(
 }
 
 @Composable
+private fun autoDeleteLabel(seconds: Int): String = when (seconds) {
+    0 -> stringResource(R.string.chat_auto_delete_off)
+    3600 -> stringResource(R.string.chat_auto_delete_hour)
+    86400 -> stringResource(R.string.chat_auto_delete_day)
+    604800 -> stringResource(R.string.chat_auto_delete_week)
+    2592000 -> stringResource(R.string.chat_auto_delete_month)
+    else -> stringResource(R.string.chat_auto_delete_custom, seconds)
+}
+
+@Composable
 private fun ProfileContent(
     profile: ChatProfile,
     chat: ChatSummary,
@@ -1024,6 +1115,9 @@ private fun ProfileContent(
     canLeave: Boolean = false,
     onLeaveClick: () -> Unit = {},
     onMessageClick: (() -> Unit)? = null,
+    onStartSecretChat: (() -> Unit)? = null,
+    onAutoDeleteClick: (() -> Unit)? = null,
+    autoDeleteSeconds: Int = 0,
     onAddMembersClick: () -> Unit = {},
     onEditInfoClick: () -> Unit = {},
     onPermissionsClick: () -> Unit = {},
@@ -1644,6 +1738,51 @@ private fun ProfileContent(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                     modifier = Modifier.clickable(onClick = messageAction),
+                )
+            }
+        }
+        val secretAction = onStartSecretChat
+        if (secretAction != null && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "start_secret_chat") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_secret_chat))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lock),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = secretAction),
+                )
+            }
+        }
+        val autoDeleteAction = onAutoDeleteClick
+        if (autoDeleteAction != null) {
+            item(key = "auto_delete") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_auto_delete_title))
+                    },
+                    supportingContent = {
+                        Text(text = autoDeleteLabel(autoDeleteSeconds))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_schedule),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = autoDeleteAction),
                 )
             }
         }

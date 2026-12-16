@@ -402,6 +402,10 @@ fun BucetagramApp(
                         openChatId = opened.id
                     }
                 },
+                onOpenSecretChat = { secretChat ->
+                    openedChat = secretChat
+                    openChatId = secretChat.id
+                },
                 onBack = {
                     val origin = commentOriginChat
                     if (origin != null && commentThreadChatId == chat.id) {

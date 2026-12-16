@@ -1263,6 +1263,38 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun createSecretChat(
+        userId: Long,
+        onSuccess: (ChatSummary) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        send(
+            TdApi.CreateNewSecretChat(userId),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) { chat ->
+            updateChat(chat)
+            mainHandler.post { onSuccess(toChatSummary(chat)) }
+        }
+    }
+
+    fun setChatMessageAutoDeleteTime(
+        chatId: Long,
+        seconds: Int,
+        onError: (String) -> Unit = {},
+        onResult: () -> Unit = {},
+    ) {
+        send(
+            TdApi.SetChatMessageAutoDeleteTime(chatId, seconds),
+            onError = { error -> mainHandler.post { onError(mapError(error)) } },
+        ) {
+            chatCache[chatId]?.let { chat ->
+                chat.messageAutoDeleteTime = seconds
+                upsertChat(toChatSummary(chat))
+            }
+            mainHandler.post(onResult)
+        }
+    }
+
     fun openChatById(
         chatId: Long,
         onResult: (ChatSummary) -> Unit,

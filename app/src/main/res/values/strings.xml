@@ -849,4 +849,14 @@
     <string name="login_qr_use_phone">Use phone number</string>
     <string name="cd_qr_code">QR login code</string>
     <string name="deep_link_unsupported">This link is not supported yet.</string>
+    <string name="chat_secret_subtitle">Secret chat</string>
+    <string name="chat_profile_secret_chat">Start secret chat</string>
+    <string name="chat_auto_delete_title">Auto-delete messages</string>
+    <string name="chat_auto_delete_off">Off</string>
+    <string name="chat_auto_delete_hour">1 hour</string>
+    <string name="chat_auto_delete_day">1 day</string>
+    <string name="chat_auto_delete_week">1 week</string>
+    <string name="chat_auto_delete_month">1 month</string>
+    <string name="chat_auto_delete_custom">%1$d seconds</string>
+    <string name="chat_action_auto_delete">Auto-delete</string>
 </resources>

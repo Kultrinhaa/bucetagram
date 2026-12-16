@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.kultri.bucetagram.data.AppPreferences
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.HeaderPosition
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private var appLocked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         appLocked = AppPreferences(this).appLockEnabled

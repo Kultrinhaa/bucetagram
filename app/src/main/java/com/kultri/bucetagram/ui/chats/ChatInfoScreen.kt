@@ -125,6 +125,10 @@ fun ChatInfoScreen(
 ) {
     val profiles by service.chatProfiles.collectAsState()
     val context = LocalContext.current
+    val exportShareTitle = stringResource(R.string.chat_export_share_title)
+    val exportSubject = stringResource(R.string.chat_export_subject, chat.title)
+    val blockSuccessMessage = stringResource(R.string.chat_block_success)
+    val unblockSuccessMessage = stringResource(R.string.chat_unblock_success)
     var viewedUserId by remember(chat.id) { mutableStateOf(initialViewedUserId) }
     var showBlockDialog by remember(chat.id) { mutableStateOf(false) }
     var blockedOverride by remember(chat.id) { mutableStateOf<Boolean?>(null) }
@@ -239,18 +243,12 @@ fun ChatInfoScreen(
                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(
-                            Intent.EXTRA_SUBJECT,
-                            context.getString(R.string.chat_export_subject, chat.title),
-                        )
+                        putExtra(Intent.EXTRA_SUBJECT, exportSubject)
                         clipData = ClipData.newRawUri("", uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     context.startActivity(
-                        Intent.createChooser(
-                            sendIntent,
-                            context.getString(R.string.chat_export_share_title),
-                        ),
+                        Intent.createChooser(sendIntent, exportShareTitle),
                     )
                 }.onFailure {
                     Toast.makeText(
@@ -503,13 +501,7 @@ fun ChatInfoScreen(
                             onSuccess = {
                                 Toast.makeText(
                                     context,
-                                    context.getString(
-                                        if (nextBlocked) {
-                                            R.string.chat_block_success
-                                        } else {
-                                            R.string.chat_unblock_success
-                                        },
-                                    ),
+                                    if (nextBlocked) blockSuccessMessage else unblockSuccessMessage,
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             },

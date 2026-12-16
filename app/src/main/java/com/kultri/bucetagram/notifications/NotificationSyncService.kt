@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.notifications
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -37,6 +38,7 @@ class NotificationSyncService : Service() {
     private var statusJob: Job? = null
     private lateinit var service: TdlibService
 
+    @SuppressLint("MissingPermission")
     override fun onCreate() {
         super.onCreate()
         ensureServiceChannel()

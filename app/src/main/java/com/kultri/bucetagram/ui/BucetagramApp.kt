@@ -180,6 +180,7 @@ fun BucetagramApp(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val folderShareTitle = stringResource(R.string.chats_folder_share_title)
     val typingStates by service.typingStates.collectAsState()
     var sectionName by rememberSaveable { mutableStateOf(AppSection.Chats.name) }
     val section = AppSection.valueOf(sectionName)
@@ -603,12 +604,7 @@ fun BucetagramApp(
                                             putExtra(Intent.EXTRA_TEXT, link)
                                         }
                                         context.startActivity(
-                                            Intent.createChooser(
-                                                send,
-                                                context.getString(
-                                                    R.string.chats_folder_share_title,
-                                                ),
-                                            ),
+                                            Intent.createChooser(send, folderShareTitle),
                                         )
                                     }
                                 },

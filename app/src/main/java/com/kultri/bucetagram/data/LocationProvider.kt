@@ -1,6 +1,7 @@
 package com.kultri.bucetagram.data
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -30,6 +31,7 @@ object LocationProvider {
             ) == PackageManager.PERMISSION_GRANTED
     }
 
+    @SuppressLint("MissingPermission")
     fun requestCurrentLocation(
         context: Context,
         onResult: (CurrentLocation) -> Unit,

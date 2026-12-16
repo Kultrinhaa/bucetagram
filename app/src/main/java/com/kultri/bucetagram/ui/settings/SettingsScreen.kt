@@ -2948,13 +2948,14 @@ private fun CopyFormatScreen(
             timestamp = timestamp,
         )
     }
+    val previewChatTitle = stringResource(R.string.copy_format_preview)
     val preview = MessageCopyFormatter.format(
         context = context,
         messages = sampleMessages,
         format = format,
         customTemplate = template,
         currentUserName = currentUserName,
-        chatTitle = context.getString(R.string.copy_format_preview),
+        chatTitle = previewChatTitle,
     )
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(

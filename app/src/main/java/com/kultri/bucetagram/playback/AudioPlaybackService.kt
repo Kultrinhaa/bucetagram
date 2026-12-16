@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.playback
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -419,6 +420,7 @@ class AudioPlaybackService : Service() {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun updateNotification() {
         if (!foregroundStarted) {
             return

@@ -523,6 +523,13 @@ fun ChatScreen(
         mutableStateOf(preferences.chatSendSilently(chat.id))
     }
     val youLabel = stringResource(R.string.chats_you)
+    val cameraFailedMessage = stringResource(R.string.chat_camera_failed)
+    val voiceRecordFailedMessage = stringResource(R.string.chat_voice_record_failed)
+    val voicePermissionDeniedMessage = stringResource(R.string.chat_voice_permission_denied)
+    val locationPermissionDeniedMessage = stringResource(R.string.chat_location_permission_denied)
+    val unblockSuccessMessage = stringResource(R.string.chat_unblock_success)
+    val forwardFailedMessage = stringResource(R.string.chat_forward_failed)
+    val forwardedMessage = stringResource(R.string.chat_forwarded)
     fun senderLabel(message: ChatMessage): String =
         if (message.outgoing) youLabel else message.senderName ?: chat.title
     val typingStates by service.typingStates.collectAsState()
@@ -710,7 +717,7 @@ fun ChatScreen(
             } else {
                 Toast.makeText(
                     context,
-                    context.getString(R.string.chat_camera_failed),
+                    cameraFailedMessage,
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -744,7 +751,7 @@ fun ChatScreen(
             cameraCapturePath = null
             Toast.makeText(
                 context,
-                context.getString(R.string.chat_camera_failed),
+                cameraFailedMessage,
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -757,7 +764,7 @@ fun ChatScreen(
         if (!recorder.start()) {
             Toast.makeText(
                 context,
-                context.getString(R.string.chat_voice_record_failed),
+                voiceRecordFailedMessage,
                 Toast.LENGTH_SHORT,
             ).show()
             return
@@ -774,7 +781,7 @@ fun ChatScreen(
         } else {
             Toast.makeText(
                 context,
-                context.getString(R.string.chat_voice_permission_denied),
+                voicePermissionDeniedMessage,
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -804,7 +811,7 @@ fun ChatScreen(
         if (note == null) {
             Toast.makeText(
                 context,
-                context.getString(R.string.chat_voice_record_failed),
+                voiceRecordFailedMessage,
                 Toast.LENGTH_SHORT,
             ).show()
             return
@@ -854,7 +861,7 @@ fun ChatScreen(
         } else {
             Toast.makeText(
                 context,
-                context.getString(R.string.chat_location_permission_denied),
+                locationPermissionDeniedMessage,
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -1515,7 +1522,7 @@ fun ChatScreen(
                                         onSuccess = {
                                             Toast.makeText(
                                                 context,
-                                                context.getString(R.string.chat_unblock_success),
+                                                unblockSuccessMessage,
                                                 Toast.LENGTH_SHORT,
                                             ).show()
                                         },
@@ -1908,7 +1915,7 @@ fun ChatScreen(
                             onError = {
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.chat_forward_failed),
+                                    forwardFailedMessage,
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             },
@@ -1916,7 +1923,7 @@ fun ChatScreen(
                     }
                     Toast.makeText(
                         context,
-                        context.getString(R.string.chat_forwarded),
+                        forwardedMessage,
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
@@ -5823,6 +5830,7 @@ private fun VoiceMessage(
     contentColor: Color,
 ) {
     val context = LocalContext.current
+    val voiceTitle = stringResource(R.string.preview_voice)
     val playback by AudioPlaybackController.state.collectAsState()
     val isCurrent = playback.key == playbackKey
     val playing = isCurrent && playback.isPlaying
@@ -5851,7 +5859,7 @@ private fun VoiceMessage(
                             context = context,
                             key = playbackKey,
                             path = path,
-                            title = context.getString(R.string.preview_voice),
+                            title = voiceTitle,
                             durationMs = fallbackDurationMs,
                             speed = localSpeed,
                         )
@@ -5875,7 +5883,7 @@ private fun VoiceMessage(
                     color = contentColor,
                 )
                 Text(
-                    text = stringResource(R.string.preview_voice),
+                    text = voiceTitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor.copy(alpha = 0.7f),
                 )

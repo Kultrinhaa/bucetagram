@@ -1,5 +1,6 @@
 package com.kultri.bucetagram.notifications
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
@@ -122,6 +123,7 @@ object NotificationCenter {
     }
 
     @Synchronized
+    @SuppressLint("MissingPermission")
     fun showMessage(
         context: Context,
         chatId: Long,
@@ -216,6 +218,7 @@ object NotificationCenter {
         }
     }
 
+    @SuppressLint("MissingPermission")
     fun showSendError(context: Context, chatId: Long, message: String) {
         ensureChannels(context)
         val notificationManager = NotificationManagerCompat.from(context)
@@ -256,6 +259,7 @@ object NotificationCenter {
         runCatching { notificationManager.cancel(SUMMARY_NOTIFICATION_ID) }
     }
 
+    @SuppressLint("MissingPermission")
     private fun postSummary(
         context: Context,
         notificationManager: NotificationManagerCompat,

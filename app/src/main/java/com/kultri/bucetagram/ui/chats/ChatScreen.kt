@@ -3812,7 +3812,15 @@ private fun MessageBubble(
                             )
                         }
                     } else {
-                        Modifier
+                        Modifier.pointerInput(message.id) {
+                            detectTapGestures(
+                                onTap = { onMenuExpandedChange(true) },
+                                onLongPress = {
+                                    haptic()
+                                    onMenuExpandedChange(true)
+                                },
+                            )
+                        }
                     },
                 )
                 .padding(

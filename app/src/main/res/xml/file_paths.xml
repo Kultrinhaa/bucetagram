@@ -4,4 +4,6 @@
     <files-path name="tdlib_files" path="tdlib/files/" />
     <!-- Crash logs are shared explicitly from the data & storage screen. -->
     <files-path name="logs" path="logs/" />
+    <!-- Temporary captures from the in-chat camera action. -->
+    <cache-path name="camera" path="camera/" />
 </paths>

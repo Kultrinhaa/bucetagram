@@ -895,6 +895,8 @@
     <string name="proxy_status_disabled">Disabled</string>
     <string name="chat_translation_loading">Translating…</string>
     <string name="chat_send_silently">Send silently</string>
+    <string name="chat_attach_camera">Camera</string>
+    <string name="chat_camera_failed">Could not open camera</string>
     <string name="app_lock_title">App lock</string>
     <string name="app_lock_description">Require a PIN to open Bucetagram.</string>
     <string name="app_lock_locked_message">Enter your PIN to continue</string>

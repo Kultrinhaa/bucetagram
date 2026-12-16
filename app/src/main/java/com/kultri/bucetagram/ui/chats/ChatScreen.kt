@@ -1,13 +1,16 @@
 package com.kultri.bucetagram.ui.chats
 
 import android.Manifest
+import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.provider.MediaStore
 import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
@@ -674,6 +677,75 @@ fun ChatScreen(
             clearReply()
             mediaViewOnce = false
             mediaSpoiler = false
+        }
+    }
+    var cameraCapturePath by rememberSaveable(chat.id) { mutableStateOf<String?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val path = cameraCapturePath
+        cameraCapturePath = null
+        if (result.resultCode == Activity.RESULT_OK && !path.isNullOrBlank()) {
+            val file = File(path)
+            if (file.exists() && file.length() > 0L) {
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.files",
+                    file,
+                )
+                onAttach(
+                    listOf(uri),
+                    draft.trim().takeIf { it.isNotBlank() },
+                    replyTarget,
+                    mediaViewOnce,
+                    mediaSpoiler,
+                    selectedTopicId,
+                    sendSilently,
+                )
+                draft = ""
+                clearReply()
+                mediaViewOnce = false
+                mediaSpoiler = false
+            } else {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.chat_camera_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    fun launchCamera() {
+        runCatching {
+            val dir = File(context.cacheDir, "camera").apply {
+                mkdirs()
+                listFiles()?.forEach { old ->
+                    if (System.currentTimeMillis() - old.lastModified() > 24 * 60 * 60 * 1000L) {
+                        old.delete()
+                    }
+                }
+            }
+            val file = File(dir, "photo_${System.currentTimeMillis()}.jpg").apply {
+                createNewFile()
+            }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                .addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+                .setClipData(ClipData.newRawUri("", uri))
+            cameraCapturePath = file.absolutePath
+            cameraLauncher.launch(intent)
+        }.onFailure {
+            cameraCapturePath = null
+            Toast.makeText(
+                context,
+                context.getString(R.string.chat_camera_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
     fun startVoiceRecording() {
@@ -1485,6 +1557,7 @@ fun ChatScreen(
                                         attachLauncher.launch(arrayOf("image/*", "video/*"))
                                     }
                                 },
+                                onOpenCamera = { launchCamera() },
                                 onShareContact = { showContactPicker = true },
                                 onCreatePoll = { showPollDialog = true },
                                 onShareLocation = { requestLocation() },
@@ -6783,6 +6856,7 @@ private fun MessageComposer(
     onCancelEdit: () -> Unit = {},
     onAttachFile: () -> Unit,
     onAttachGallery: () -> Unit,
+    onOpenCamera: () -> Unit,
     onShareContact: () -> Unit,
     onCreatePoll: () -> Unit,
     onShareLocation: () -> Unit,
@@ -7055,6 +7129,19 @@ private fun MessageComposer(
                                 onClick = {
                                     attachMenuExpanded = false
                                     onAttachGallery()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_attach_camera)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_photo_camera),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    attachMenuExpanded = false
+                                    onOpenCamera()
                                 },
                             )
                             DropdownMenuItem(

@@ -7658,17 +7658,6 @@ private fun MessageComposer(
                             onClick = { onEditSave(fieldValue.text) },
                         )
                     } else if (draft.isBlank()) {
-                        FilledTonalIconButton(
-                            onClick = onStartVideoNoteRecording,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_videocam),
-                                contentDescription = stringResource(
-                                    R.string.chat_attach_video_note,
-                                ),
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
                         ComposerPrimaryAction(
                             iconRes = R.drawable.ic_mic,
                             contentDescription = stringResource(R.string.chat_attach_voice),

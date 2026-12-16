@@ -722,7 +722,7 @@ private fun ChatRow(
     val rowColor = when {
         selected -> MaterialTheme.colorScheme.primaryContainer
         highlighted -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> Color.Transparent
+        else -> MaterialTheme.colorScheme.surface
     }
     val draftText = chat.draft.takeIf { it.isNotBlank() }
     val previewText = typingText ?: draftText?.let {
@@ -750,11 +750,14 @@ private fun ChatRow(
 
     SwipeToDismissBox(
         state = swipeState,
-        modifier = modifier,
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         enableDismissFromStartToEnd = !selectionMode,
         enableDismissFromEndToStart = !selectionMode,
         gesturesEnabled = !selectionMode,
         backgroundContent = {
+            if (swipeState.dismissDirection == SwipeToDismissBoxValue.Settled) {
+                return@SwipeToDismissBox
+            }
             val startToEnd = swipeState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             val background = if (startToEnd) {
                 if (chat.isArchived) MaterialTheme.colorScheme.tertiaryContainer
@@ -808,7 +811,6 @@ private fun ChatRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp)
                 .expressivePressScale(interactionSource)
                 .clip(MaterialTheme.shapes.large)
                 .background(rowColor)

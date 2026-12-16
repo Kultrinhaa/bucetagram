@@ -3763,8 +3763,12 @@ class TdlibService private constructor(context: Context) {
                 toMessageReactions(update.reactions),
             )
             is TdApi.UpdateDeleteMessages -> {
-                update.messageIds.forEach { messageId ->
-                    removeMessage(update.chatId, messageId)
+                // Cache-only deletions come from TDLib unloading old messages after a
+                // while; the messages still exist and must stay visible in the chat.
+                if (!update.fromCache) {
+                    update.messageIds.forEach { messageId ->
+                        removeMessage(update.chatId, messageId)
+                    }
                 }
             }
             is TdApi.UpdateMessageSendSucceeded -> {

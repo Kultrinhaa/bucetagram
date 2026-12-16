@@ -146,10 +146,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -615,6 +618,8 @@ fun ChatScreen(
     var photoViewerCaptions by remember(chat.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var videoViewerPaths by remember(chat.id) { mutableStateOf<List<String>>(emptyList()) }
     var videoViewerIndex by remember(chat.id) { mutableIntStateOf(0) }
+    var videoNoteViewerPath by remember(chat.id) { mutableStateOf<String?>(null) }
+    var animationViewerPath by remember(chat.id) { mutableStateOf<String?>(null) }
     var viewOncePhotoPath by remember(chat.id) { mutableStateOf<String?>(null) }
     var viewOnceVideoPath by remember(chat.id) { mutableStateOf<String?>(null) }
     var replyInAnotherChatSource by remember(chat.id) { mutableStateOf<ChatMessage?>(null) }
@@ -1278,6 +1283,14 @@ fun ChatScreen(
         }.distinct()
         videoViewerPaths = paths.ifEmpty { listOf(path) }
         videoViewerIndex = videoViewerPaths.indexOf(path).coerceAtLeast(0)
+    }
+
+    fun openVideoNoteViewer(path: String) {
+        videoNoteViewerPath = path
+    }
+
+    fun openAnimationViewer(path: String) {
+        animationViewerPath = path
     }
 
     fun openViewOnceMedia(message: ChatMessage, media: ChatMedia) {
@@ -1998,6 +2011,8 @@ fun ChatScreen(
                                 },
                                 onOpenPhoto = ::openPhotoViewer,
                                 onOpenVideo = ::openVideoViewer,
+                                onOpenVideoNote = ::openVideoNoteViewer,
+                                onOpenAnimation = ::openAnimationViewer,
                                 onOpenViewOnce = ::openViewOnceMedia,
                                 onOpenSender = { userId ->
                                     profileInitialUserId = userId
@@ -2554,6 +2569,28 @@ fun ChatScreen(
             paths = videoViewerPaths,
             initialIndex = videoViewerIndex,
             onDismiss = { videoViewerPaths = emptyList() },
+        )
+    }
+
+    videoNoteViewerPath?.let { path ->
+        FullScreenVideoViewer(
+            paths = listOf(path),
+            initialIndex = 0,
+            allowNavigation = false,
+            circular = true,
+            onDismiss = { videoNoteViewerPath = null },
+        )
+    }
+
+    animationViewerPath?.let { path ->
+        FullScreenVideoViewer(
+            paths = listOf(path),
+            initialIndex = 0,
+            allowNavigation = false,
+            loop = true,
+            startMuted = true,
+            showMute = false,
+            onDismiss = { animationViewerPath = null },
         )
     }
 
@@ -3755,6 +3792,8 @@ private fun MessageBubble(
     onBotButton: (ChatMessage, BotButton) -> Unit,
     onOpenPhoto: (String) -> Unit,
     onOpenVideo: (String) -> Unit,
+    onOpenVideoNote: (String) -> Unit,
+    onOpenAnimation: (String) -> Unit,
     onOpenViewOnce: (ChatMessage, ChatMedia) -> Unit,
     onOpenSender: (Long) -> Unit,
     menuExpanded: Boolean,
@@ -4230,12 +4269,14 @@ private fun MessageBubble(
                             contentColor = contentColor,
                             onCancelUpload = { onCancelUpload(message) },
                             onOpenViewOnce = { onOpenViewOnce(message, media) },
+                            onOpenVideoNote = onOpenVideoNote,
                         )
                         is ChatMedia.Animation -> AnimationMessage(
                             media = media,
                             upload = message.upload,
                             contentColor = contentColor,
                             onCancelUpload = { onCancelUpload(message) },
+                            onOpenAnimation = onOpenAnimation,
                         )
                         is ChatMedia.Audio -> AudioMessage(
                             playbackKey = "${chat.id}:${message.id}",
@@ -6042,6 +6083,10 @@ private fun FullScreenVideoViewer(
     paths: List<String>,
     initialIndex: Int,
     allowNavigation: Boolean = true,
+    circular: Boolean = false,
+    loop: Boolean = false,
+    startMuted: Boolean = false,
+    showMute: Boolean = true,
     onDismiss: () -> Unit,
 ) {
     if (paths.isEmpty()) {
@@ -6057,6 +6102,14 @@ private fun FullScreenVideoViewer(
     var positionMs by remember(path) { mutableIntStateOf(0) }
     var scrubPositionMs by remember(path) { mutableStateOf<Int?>(null) }
     var controlsVisible by remember(path) { mutableStateOf(true) }
+    var mediaPlayer by remember(path) { mutableStateOf<MediaPlayer?>(null) }
+    var muted by remember(path) { mutableStateOf(startMuted) }
+
+    fun setMuted(value: Boolean) {
+        muted = value
+        val volume = if (value) 0f else 1f
+        runCatching { mediaPlayer?.setVolume(volume, volume) }
+    }
 
     fun seekBy(deltaMs: Int) {
         val view = videoView ?: return
@@ -6094,6 +6147,7 @@ private fun FullScreenVideoViewer(
 
     DisposableEffect(path) {
         onDispose {
+            mediaPlayer = null
             videoView?.stopPlayback()
             videoView = null
         }
@@ -6130,33 +6184,56 @@ private fun FullScreenVideoViewer(
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
-            AndroidView(
-                factory = { context ->
-                    VideoView(context).apply {
-                        tag = path
-                        setVideoPath(path)
-                        setOnPreparedListener { player ->
-                            durationMs = player.duration.coerceAtLeast(0)
-                            player.start()
-                            playing = true
-                        }
-                        setOnCompletionListener {
-                            playing = false
-                            positionMs = durationMs
-                            controlsVisible = true
-                        }
-                        videoView = this
-                    }
+            Box(
+                modifier = if (circular) {
+                    Modifier
+                        .fillMaxWidth(0.82f)
+                        .aspectRatio(1f)
+                        .clip(CircleShape)
+                } else {
+                    Modifier.fillMaxSize()
                 },
-                update = { view ->
-                    if (view.tag != path) {
-                        view.tag = path
-                        view.setVideoPath(path)
-                        view.start()
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+            ) {
+                AndroidView(
+                    factory = { context ->
+                        VideoView(context).apply {
+                            tag = path
+                            setVideoPath(path)
+                            setOnPreparedListener { player ->
+                                mediaPlayer = player
+                                durationMs = player.duration.coerceAtLeast(0)
+                                val volume = if (muted) 0f else 1f
+                                runCatching { player.setVolume(volume, volume) }
+                                player.start()
+                                playing = true
+                            }
+                            setOnCompletionListener { player ->
+                                if (loop) {
+                                    runCatching {
+                                        player.seekTo(0)
+                                        player.start()
+                                    }
+                                    positionMs = 0
+                                    playing = true
+                                } else {
+                                    playing = false
+                                    positionMs = durationMs
+                                    controlsVisible = true
+                                }
+                            }
+                            videoView = this
+                        }
+                    },
+                    update = { view ->
+                        if (view.tag != path) {
+                            view.tag = path
+                            view.setVideoPath(path)
+                            view.start()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -6325,6 +6402,27 @@ private fun FullScreenVideoViewer(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (showMute) {
+                            IconButton(onClick = { setMuted(!muted) }) {
+                                Icon(
+                                    painter = painterResource(
+                                        if (muted) {
+                                            R.drawable.ic_volume_off
+                                        } else {
+                                            R.drawable.ic_volume_up
+                                        },
+                                    ),
+                                    contentDescription = stringResource(
+                                        if (muted) {
+                                            R.string.chat_media_unmute
+                                        } else {
+                                            R.string.chat_media_mute
+                                        },
+                                    ),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
                         IconButton(onClick = { seekBy(-10_000) }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_replay_10),
@@ -6904,6 +7002,7 @@ private fun VideoNoteMessage(
     upload: MessageUpload?,
     onCancelUpload: () -> Unit,
     onOpenViewOnce: () -> Unit,
+    onOpenVideoNote: (String) -> Unit,
 ) {
     val uploadDescription = stringResource(R.string.chat_upload_video_message)
     if (media.isSecret) {
@@ -6927,119 +7026,234 @@ private fun VideoNoteMessage(
     var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
     var playerActive by remember(videoPath) { mutableStateOf(false) }
     var playing by remember(videoPath) { mutableStateOf(false) }
+    var durationMs by remember(videoPath) { mutableIntStateOf(0) }
+    var positionMs by remember(videoPath) { mutableIntStateOf(0) }
+    var muted by remember(videoPath) { mutableStateOf(false) }
+    var mediaPlayer by remember(videoPath) { mutableStateOf<MediaPlayer?>(null) }
     DisposableEffect(videoPath) {
         onDispose {
+            mediaPlayer = null
             videoView?.stopPlayback()
             videoView = null
         }
     }
+    LaunchedEffect(videoPath, playerActive, playing) {
+        while (playerActive && playing) {
+            videoView?.let { view ->
+                positionMs = view.currentPosition
+                if (view.duration > 0) {
+                    durationMs = view.duration
+                }
+            }
+            delay(250)
+        }
+    }
     val description = stringResource(R.string.preview_video_message)
+    val totalDurationMs = if (durationMs > 0) durationMs else media.duration * 1000
+    val progress = if (totalDurationMs > 0) {
+        (positionMs.toFloat() / totalDurationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
     Box(
-        modifier = Modifier
-            .size(200.dp)
-            .clip(CircleShape)
-            .background(Color.Black),
+        modifier = Modifier.size(204.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (videoPath != null && playerActive) {
-            AndroidView(
-                factory = { context ->
-                    FrameLayout(context).apply {
-                        val view = VideoView(context).apply {
-                            tag = videoPath
-                            setVideoPath(videoPath)
-                            setOnPreparedListener {
-                                start()
-                                playing = true
+        Box(
+            modifier = Modifier
+                .size(200.dp)
+                .clip(CircleShape)
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (videoPath != null && playerActive) {
+                AndroidView(
+                    factory = { context ->
+                        FrameLayout(context).apply {
+                            val view = VideoView(context).apply {
+                                tag = videoPath
+                                setVideoPath(videoPath)
+                                setOnPreparedListener { player ->
+                                    mediaPlayer = player
+                                    durationMs = player.duration.coerceAtLeast(0)
+                                    val volume = if (muted) 0f else 1f
+                                    runCatching { player.setVolume(volume, volume) }
+                                    start()
+                                    playing = true
+                                }
+                                setOnCompletionListener { player ->
+                                    playing = false
+                                    positionMs = 0
+                                    runCatching { player.seekTo(0) }
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    playing = false
+                                    true
+                                }
                             }
-                            setOnCompletionListener {
-                                playing = false
-                                seekTo(0)
-                            }
-                            setOnErrorListener { _, _, _ ->
-                                playing = false
-                                true
-                            }
-                        }
-                        addView(
-                            view,
-                            FrameLayout.LayoutParams(
-                                FrameLayout.LayoutParams.MATCH_PARENT,
-                                FrameLayout.LayoutParams.MATCH_PARENT,
-                                Gravity.CENTER,
-                            ),
-                        )
-                        videoView = view
-                    }
-                },
-                update = { container ->
-                    val view = container.getChildAt(0) as? VideoView ?: return@AndroidView
-                    if (view.tag != videoPath) {
-                        view.tag = videoPath
-                        view.setVideoPath(videoPath)
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            val thumbnailPath = media.thumbnailPath
-            if (thumbnailPath != null) {
-                AsyncImage(
-                    model = File(thumbnailPath),
-                    contentDescription = description,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                MediaLoading(contentColor)
-            }
-        }
-        if (videoPath != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(onClickLabel = description) {
-                        if (!playerActive) {
-                            playerActive = true
-                            return@clickable
-                        }
-                        val view = videoView ?: return@clickable
-                        runCatching {
-                            if (view.isPlaying) {
-                                view.pause()
-                                playing = false
-                            } else {
-                                view.start()
-                                playing = true
-                            }
+                            addView(
+                                view,
+                                FrameLayout.LayoutParams(
+                                    FrameLayout.LayoutParams.MATCH_PARENT,
+                                    FrameLayout.LayoutParams.MATCH_PARENT,
+                                    Gravity.CENTER,
+                                ),
+                            )
+                            videoView = view
                         }
                     },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!playing && upload == null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.45f),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_play),
-                            contentDescription = description,
-                            modifier = Modifier
-                                .padding(12.dp)
-                                .size(32.dp),
-                            tint = Color.White,
-                        )
+                    update = { container ->
+                        val view = container.getChildAt(0) as? VideoView ?: return@AndroidView
+                        if (view.tag != videoPath) {
+                            view.tag = videoPath
+                            view.setVideoPath(videoPath)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                val thumbnailPath = media.thumbnailPath
+                if (thumbnailPath != null) {
+                    AsyncImage(
+                        model = File(thumbnailPath),
+                        contentDescription = description,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    MediaLoading(contentColor)
+                }
+            }
+            if (videoPath != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(onClickLabel = description) {
+                            if (!playerActive) {
+                                playerActive = true
+                                return@clickable
+                            }
+                            val view = videoView ?: return@clickable
+                            runCatching {
+                                if (view.isPlaying) {
+                                    view.pause()
+                                    playing = false
+                                } else {
+                                    view.start()
+                                    playing = true
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!playing && upload == null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.45f),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_play),
+                                contentDescription = description,
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .size(32.dp),
+                                tint = Color.White,
+                            )
+                        }
                     }
                 }
             }
+            upload?.let {
+                MediaUploadProgress(
+                    upload = it,
+                    contentDescription = uploadDescription,
+                    onCancel = onCancelUpload,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
         }
-        upload?.let {
-            MediaUploadProgress(
-                upload = it,
-                contentDescription = uploadDescription,
-                onCancel = onCancelUpload,
-                modifier = Modifier.align(Alignment.Center),
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val stroke = 2.5.dp.toPx()
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            val topLeft = Offset(inset, inset)
+            drawArc(
+                color = Color.White.copy(alpha = 0.25f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke),
             )
+            if (progress > 0f) {
+                drawArc(
+                    color = Color.White,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        if (playerActive) {
+            IconButton(
+                onClick = {
+                    val nextMuted = !muted
+                    muted = nextMuted
+                    val volume = if (nextMuted) 0f else 1f
+                    runCatching { mediaPlayer?.setVolume(volume, volume) }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(2.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up,
+                        ),
+                        contentDescription = stringResource(
+                            if (muted) R.string.chat_media_unmute else R.string.chat_media_mute,
+                        ),
+                        modifier = Modifier.size(18.dp),
+                        tint = Color.White,
+                    )
+                }
+            }
+        }
+        if (videoPath != null && upload == null) {
+            IconButton(
+                onClick = {
+                    runCatching { videoView?.pause() }
+                    playing = false
+                    onOpenVideoNote(videoPath)
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(2.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_fullscreen),
+                        contentDescription = stringResource(R.string.chat_media_fullscreen),
+                        modifier = Modifier.size(18.dp),
+                        tint = Color.White,
+                    )
+                }
+            }
         }
     }
 }
@@ -7050,6 +7264,7 @@ private fun AnimationMessage(
     contentColor: Color,
     upload: MessageUpload?,
     onCancelUpload: () -> Unit,
+    onOpenAnimation: (String) -> Unit,
 ) {
     val uploadDescription = stringResource(R.string.chat_upload_animation)
     val videoPath = media.path
@@ -7086,23 +7301,50 @@ private fun AnimationMessage(
                 }
             }
             videoPath != null && upload == null -> {
-                AndroidView(
-                    factory = { context ->
-                        VideoView(context).apply {
-                            setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
-                            setVideoPath(videoPath)
-                            setOnPreparedListener { player ->
-                                player.isLooping = true
-                                player.setVolume(0f, 0f)
-                                start()
-                            }
-                            videoView = this
-                        }
-                    },
+                Box(
                     modifier = Modifier
                         .size(220.dp)
                         .clip(RoundedCornerShape(12.dp)),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AndroidView(
+                        factory = { context ->
+                            VideoView(context).apply {
+                                setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
+                                setVideoPath(videoPath)
+                                setOnPreparedListener { player ->
+                                    player.isLooping = true
+                                    player.setVolume(0f, 0f)
+                                    start()
+                                }
+                                videoView = this
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                onClickLabel = stringResource(R.string.preview_gif),
+                            ) {
+                                onOpenAnimation(videoPath)
+                            },
+                    )
+                    Text(
+                        text = stringResource(R.string.preview_gif),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .background(
+                                color = Color.Black.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(4.dp),
+                            )
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
             }
             media.thumbnailPath != null -> {
                 AsyncImage(

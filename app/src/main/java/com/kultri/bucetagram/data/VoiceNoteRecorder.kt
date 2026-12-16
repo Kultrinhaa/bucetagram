@@ -84,12 +84,14 @@ class VoiceNoteRecorder(private val context: Context) {
         file?.delete()
     }
 
-    @Suppress("DEPRECATION")
-    private fun createRecorder(): MediaRecorder {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            MediaRecorder(context)
-        } else {
-            MediaRecorder()
-        }
+    private fun createRecorder(): MediaRecorder = createMediaRecorder(context)
+}
+
+@Suppress("DEPRECATION")
+internal fun createMediaRecorder(context: Context): MediaRecorder {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        MediaRecorder(context)
+    } else {
+        MediaRecorder()
     }
 }

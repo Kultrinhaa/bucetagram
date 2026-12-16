@@ -2242,6 +2242,60 @@ class TdlibService private constructor(context: Context) {
         }
     }
 
+    fun sendVideoNote(
+        chatId: Long,
+        file: File,
+        durationSeconds: Int,
+        length: Int,
+        reply: ReplyTarget?,
+        thumbnailFile: File? = null,
+        thumbnailWidth: Int = 0,
+        thumbnailHeight: Int = 0,
+        topicId: Int? = null,
+        silent: Boolean = false,
+        onError: (String) -> Unit = {},
+    ) {
+        cancelTyping(chatId)
+        scope.launch {
+            val replyTo = inputReplyTo(reply)
+            val thumbnail = thumbnailFile
+                ?.takeIf {
+                    it.isFile && thumbnailWidth > 0 && thumbnailHeight > 0
+                }
+                ?.let {
+                    TdApi.InputThumbnail(
+                        TdApi.InputFileLocal(it.absolutePath),
+                        thumbnailWidth,
+                        thumbnailHeight,
+                    )
+                }
+            val content = TdApi.InputMessageVideoNote(
+                TdApi.InputVideoNote(
+                    TdApi.InputFileLocal(file.absolutePath),
+                    thumbnail,
+                    durationSeconds,
+                    length.coerceAtLeast(1),
+                ),
+                null,
+            )
+            send(
+                TdApi.SendMessage(
+                    chatId,
+                    inputTopic(topicId),
+                    replyTo,
+                    messageSendOptions(silent),
+                    null,
+                    content,
+                ),
+                onError = { error -> mainHandler.post { onError(mapError(error)) } },
+            ) { message ->
+                if (loadedMessageChats.contains(chatId)) {
+                    upsertMessage(message)
+                }
+            }
+        }
+    }
+
     fun sendSticker(
         chatId: Long,
         sticker: StickerPickerItem,
@@ -5123,7 +5177,7 @@ class TdlibService private constructor(context: Context) {
             is TdApi.MessageSticker -> ChatMediaKind.Sticker
             is TdApi.MessageVoiceNote -> ChatMediaKind.Voice
             is TdApi.MessageVideo -> ChatMediaKind.Video
-            is TdApi.MessageVideoNote -> ChatMediaKind.Video
+            is TdApi.MessageVideoNote -> ChatMediaKind.VideoNote
             is TdApi.MessageAnimation -> ChatMediaKind.Animation
             is TdApi.MessageExpiredPhoto -> ChatMediaKind.Photo
             is TdApi.MessageExpiredVideo -> ChatMediaKind.Video
@@ -6259,6 +6313,7 @@ class TdlibService private constructor(context: Context) {
     private fun ChatMedia.hasFile(fileId: Int): Boolean = when (this) {
         is ChatMedia.Sticker -> this.fileId == fileId || thumbnailFileId == fileId
         is ChatMedia.Video -> this.fileId == fileId || thumbnailFileId == fileId
+        is ChatMedia.VideoNote -> this.fileId == fileId || thumbnailFileId == fileId
         is ChatMedia.Animation -> this.fileId == fileId || thumbnailFileId == fileId
         else -> this.fileId == fileId
     }
@@ -6266,6 +6321,7 @@ class TdlibService private constructor(context: Context) {
     private fun ChatMedia.filePath(fileId: Int): String? = when (this) {
         is ChatMedia.Sticker -> if (this.fileId == fileId) path else thumbnailPath
         is ChatMedia.Video -> if (this.fileId == fileId) path else thumbnailPath
+        is ChatMedia.VideoNote -> if (this.fileId == fileId) path else thumbnailPath
         is ChatMedia.Animation -> if (this.fileId == fileId) path else thumbnailPath
         else -> path
     }
@@ -6278,6 +6334,10 @@ class TdlibService private constructor(context: Context) {
         )
         is ChatMedia.Voice -> if (this.fileId == fileId) copy(path = path) else this
         is ChatMedia.Video -> copy(
+            path = if (this.fileId == fileId) path else this.path,
+            thumbnailPath = if (thumbnailFileId == fileId) path else thumbnailPath,
+        )
+        is ChatMedia.VideoNote -> copy(
             path = if (this.fileId == fileId) path else this.path,
             thumbnailPath = if (thumbnailFileId == fileId) path else thumbnailPath,
         )
@@ -6296,7 +6356,9 @@ class TdlibService private constructor(context: Context) {
                 messages.map { message ->
                     val media = message.media
                     if (media != null && media !is ChatMedia.Sticker &&
-                        (media.path != null || (media is ChatMedia.Video && media.thumbnailPath != null) ||
+                        (media.path != null ||
+                            ((media is ChatMedia.Video || media is ChatMedia.VideoNote) &&
+                                media.thumbnailPath != null) ||
                             (media is ChatMedia.Animation && media.thumbnailPath != null))
                     ) {
                         message.copy(media = media.withoutPaths())
@@ -6313,6 +6375,7 @@ class TdlibService private constructor(context: Context) {
         is ChatMedia.Sticker -> this
         is ChatMedia.Voice -> copy(path = null)
         is ChatMedia.Video -> copy(path = null, thumbnailPath = null)
+        is ChatMedia.VideoNote -> copy(path = null, thumbnailPath = null)
         is ChatMedia.Animation -> copy(path = null, thumbnailPath = null)
         is ChatMedia.Audio -> copy(path = null)
         is ChatMedia.Document -> copy(path = null)
@@ -6455,6 +6518,19 @@ class TdlibService private constructor(context: Context) {
                     captionEntities = content.caption?.entities
                         ?.mapNotNull(::toChatTextEntity)
                         .orEmpty(),
+                )
+            }
+            is TdApi.MessageVideoNote -> {
+                val note = content.videoNote
+                val thumbnail = note.thumbnail?.file
+                ChatMedia.VideoNote(
+                    fileId = note.video?.id ?: 0,
+                    path = requestFile(note.video),
+                    duration = note.duration,
+                    length = note.length,
+                    thumbnailFileId = thumbnail?.id,
+                    thumbnailPath = requestFile(thumbnail, priority = 12),
+                    isSecret = content.isSecret,
                 )
             }
             is TdApi.MessageVideo -> {

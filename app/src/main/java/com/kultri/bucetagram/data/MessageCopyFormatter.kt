@@ -133,6 +133,7 @@ object MessageCopyFormatter {
         is ChatMedia.Sticker -> null
         is ChatMedia.Voice -> media.caption
         is ChatMedia.Video -> media.caption
+        is ChatMedia.VideoNote -> null
         is ChatMedia.Animation -> media.caption
         is ChatMedia.Audio -> media.caption
         is ChatMedia.Document -> media.caption
@@ -169,6 +170,7 @@ object MessageCopyFormatter {
             ChatMediaKind.Sticker -> "🎨"
             ChatMediaKind.Voice -> "🎤"
             ChatMediaKind.Video -> "🎬"
+            ChatMediaKind.VideoNote -> "🎥"
             ChatMediaKind.Animation -> "🎞"
             ChatMediaKind.Audio -> "🎵"
             ChatMediaKind.Document -> "📄"
@@ -178,6 +180,7 @@ object MessageCopyFormatter {
             ChatMediaKind.Sticker -> R.string.preview_sticker
             ChatMediaKind.Voice -> R.string.preview_voice
             ChatMediaKind.Video -> R.string.preview_video
+            ChatMediaKind.VideoNote -> R.string.preview_video_message
             ChatMediaKind.Animation -> R.string.preview_gif
             ChatMediaKind.Audio -> R.string.preview_audio
             ChatMediaKind.Document -> R.string.preview_file

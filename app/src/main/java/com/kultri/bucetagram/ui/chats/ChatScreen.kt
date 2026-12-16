@@ -11,6 +11,8 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.provider.MediaStore
+import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
@@ -210,6 +212,7 @@ import com.kultri.bucetagram.data.LocationProvider
 import com.kultri.bucetagram.data.MediaSaver
 import com.kultri.bucetagram.data.MessageCopyFormatter
 import com.kultri.bucetagram.data.TdlibService
+import com.kultri.bucetagram.data.VideoNoteRecorder
 import com.kultri.bucetagram.data.VoiceNoteRecorder
 import com.kultri.bucetagram.model.BotButton
 import com.kultri.bucetagram.model.BotButtonKind
@@ -533,6 +536,8 @@ fun ChatScreen(
     val cameraFailedMessage = stringResource(R.string.chat_camera_failed)
     val voiceRecordFailedMessage = stringResource(R.string.chat_voice_record_failed)
     val voicePermissionDeniedMessage = stringResource(R.string.chat_voice_permission_denied)
+    val videoNoteRecordFailedMessage = stringResource(R.string.chat_video_record_failed)
+    val videoNotePermissionDeniedMessage = stringResource(R.string.chat_video_permission_denied)
     val locationPermissionDeniedMessage = stringResource(R.string.chat_location_permission_denied)
     val unblockSuccessMessage = stringResource(R.string.chat_unblock_success)
     val forwardFailedMessage = stringResource(R.string.chat_forward_failed)
@@ -556,6 +561,7 @@ fun ChatScreen(
     var scheduledMessages by remember(chat.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var scheduledLoading by remember(chat.id) { mutableStateOf(false) }
     var voiceRecorder by remember(chat.id) { mutableStateOf<VoiceNoteRecorder?>(null) }
+    var videoNoteRecorder by remember(chat.id) { mutableStateOf<VideoNoteRecorder?>(null) }
     var recordingSeconds by remember(chat.id) { mutableIntStateOf(0) }
     val backSwipeModifier = Modifier.backSwipeToBack(
         onBack = {
@@ -577,6 +583,7 @@ fun ChatScreen(
         AppVisibility.activeChatId = chat.id
         onDispose {
             voiceRecorder?.cancel()
+            videoNoteRecorder?.cancel()
             service.cancelTyping(chat.id)
             if (AppVisibility.activeChatId == chat.id) {
                 AppVisibility.activeChatId = null
@@ -840,6 +847,102 @@ fun ChatScreen(
         clearReply()
     }
 
+    fun startVideoNoteRecording() {
+        if (videoNoteRecorder != null || voiceRecorder != null) {
+            return
+        }
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            Toast.makeText(
+                context,
+                videoNoteRecordFailedMessage,
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        val recorder = VideoNoteRecorder(context)
+        if (!recorder.start()) {
+            Toast.makeText(
+                context,
+                videoNoteRecordFailedMessage,
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        videoNoteRecorder = recorder
+        recordingSeconds = 0
+    }
+
+    fun hasCameraPermission(): Boolean = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.CAMERA,
+    ) == PackageManager.PERMISSION_GRANTED
+
+    fun hasMicrophonePermission(): Boolean = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.RECORD_AUDIO,
+    ) == PackageManager.PERMISSION_GRANTED
+
+    val videoNotePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        if (hasCameraPermission() && hasMicrophonePermission()) {
+            startVideoNoteRecording()
+        } else {
+            Toast.makeText(
+                context,
+                videoNotePermissionDeniedMessage,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun requestVideoNoteRecording() {
+        if (hasCameraPermission() && hasMicrophonePermission()) {
+            startVideoNoteRecording()
+        } else {
+            videoNotePermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.CAMERA,
+                    Manifest.permission.RECORD_AUDIO,
+                ),
+            )
+        }
+    }
+
+    fun cancelVideoNoteRecording() {
+        videoNoteRecorder?.cancel()
+        videoNoteRecorder = null
+    }
+
+    fun sendVideoNoteRecording() {
+        val recorder = videoNoteRecorder ?: return
+        videoNoteRecorder = null
+        val note = recorder.stop()
+        if (note == null) {
+            Toast.makeText(
+                context,
+                videoNoteRecordFailedMessage,
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        service.sendVideoNote(
+            chatId = chat.id,
+            file = note.file,
+            durationSeconds = note.durationSeconds,
+            length = note.length,
+            thumbnailFile = note.thumbnailFile,
+            thumbnailWidth = note.thumbnailWidth,
+            thumbnailHeight = note.thumbnailHeight,
+            reply = replyTarget,
+            topicId = selectedTopicId,
+            silent = sendSilently,
+        ) { error ->
+            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+        }
+        clearReply()
+    }
+
     fun sendCurrentLocation() {
         LocationProvider.requestCurrentLocation(
             context = context,
@@ -891,14 +994,20 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(voiceRecorder) {
-        if (voiceRecorder == null) {
+    val recordingActive = voiceRecorder != null || videoNoteRecorder != null
+    LaunchedEffect(recordingActive) {
+        if (!recordingActive) {
             recordingSeconds = 0
             return@LaunchedEffect
         }
         while (true) {
             delay(1_000)
             recordingSeconds += 1
+        }
+    }
+    LaunchedEffect(videoNoteRecorder, recordingSeconds) {
+        if (videoNoteRecorder != null && recordingSeconds >= MAX_VIDEO_NOTE_SECONDS) {
+            sendVideoNoteRecording()
         }
     }
     var menuMessageId by remember(chat.id) { mutableStateOf<Long?>(null) }
@@ -1147,9 +1256,10 @@ fun ChatScreen(
         val fileId = when (media) {
             is ChatMedia.Photo -> media.fileId
             is ChatMedia.Video -> media.fileId
+            is ChatMedia.VideoNote -> media.fileId
             else -> return
         }
-        val isVideo = media is ChatMedia.Video
+        val isVideo = media is ChatMedia.Video || media is ChatMedia.VideoNote
         service.downloadFile(fileId) { path ->
             if (path == null) {
                 Toast.makeText(context, R.string.chat_media_view_once_failed, Toast.LENGTH_SHORT)
@@ -1587,11 +1697,25 @@ fun ChatScreen(
                                 canSendViewOnce = !chat.isGroup,
                                 onToggleSpoiler = { mediaSpoiler = !mediaSpoiler },
                                 onToggleViewOnce = { mediaViewOnce = !mediaViewOnce },
-                                isRecording = voiceRecorder != null,
+                                isRecording = voiceRecorder != null || videoNoteRecorder != null,
+                                isVideoNoteRecording = videoNoteRecorder != null,
                                 recordingDurationSeconds = recordingSeconds,
                                 onStartRecording = { requestVoiceRecording() },
-                                onCancelRecording = { cancelVoiceRecording() },
-                                onSendRecording = { sendVoiceRecording() },
+                                onStartVideoNoteRecording = { requestVideoNoteRecording() },
+                                onCancelRecording = {
+                                    if (videoNoteRecorder != null) {
+                                        cancelVideoNoteRecording()
+                                    } else {
+                                        cancelVoiceRecording()
+                                    }
+                                },
+                                onSendRecording = {
+                                    if (videoNoteRecorder != null) {
+                                        sendVideoNoteRecording()
+                                    } else {
+                                        sendVoiceRecording()
+                                    }
+                                },
                                 onSendSticker = { sticker ->
                                     service.sendSticker(
                                         chat.id,
@@ -2827,6 +2951,7 @@ private fun ChatSearchResultRow(
         is ChatMedia.Photo -> stringResource(R.string.chat_search_media_photo)
         is ChatMedia.Video, is ChatMedia.Animation ->
             stringResource(R.string.chat_search_media_video)
+        is ChatMedia.VideoNote -> stringResource(R.string.preview_video_message)
         is ChatMedia.Voice -> stringResource(R.string.chat_search_media_voice)
         is ChatMedia.Audio -> stringResource(R.string.chat_search_media_audio)
         is ChatMedia.Document -> stringResource(R.string.chat_search_media_file)
@@ -3964,6 +4089,11 @@ private fun MessageBubble(
                             media = media,
                             contentColor = contentColor,
                             onOpenVideo = onOpenVideo,
+                            onOpenViewOnce = { onOpenViewOnce(message, media) },
+                        )
+                        is ChatMedia.VideoNote -> VideoNoteMessage(
+                            media = media,
+                            contentColor = contentColor,
                             onOpenViewOnce = { onOpenViewOnce(message, media) },
                         )
                         is ChatMedia.Animation -> AnimationMessage(
@@ -6169,6 +6299,133 @@ private fun VideoMessage(
 }
 
 @Composable
+private fun VideoNoteMessage(
+    media: ChatMedia.VideoNote,
+    contentColor: Color,
+    onOpenViewOnce: () -> Unit,
+) {
+    if (media.isSecret) {
+        ViewOncePlaceholder(
+            isVideo = true,
+            contentColor = contentColor,
+            onOpen = onOpenViewOnce,
+        )
+        return
+    }
+    val videoPath = media.path
+    var videoView by remember(videoPath) { mutableStateOf<VideoView?>(null) }
+    var playerActive by remember(videoPath) { mutableStateOf(false) }
+    var playing by remember(videoPath) { mutableStateOf(false) }
+    DisposableEffect(videoPath) {
+        onDispose {
+            videoView?.stopPlayback()
+            videoView = null
+        }
+    }
+    val description = stringResource(R.string.preview_video_message)
+    Box(
+        modifier = Modifier
+            .size(200.dp)
+            .clip(CircleShape)
+            .background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (videoPath != null && playerActive) {
+            AndroidView(
+                factory = { context ->
+                    FrameLayout(context).apply {
+                        val view = VideoView(context).apply {
+                            tag = videoPath
+                            setVideoPath(videoPath)
+                            setOnPreparedListener {
+                                start()
+                                playing = true
+                            }
+                            setOnCompletionListener {
+                                playing = false
+                                seekTo(0)
+                            }
+                            setOnErrorListener { _, _, _ ->
+                                playing = false
+                                true
+                            }
+                        }
+                        addView(
+                            view,
+                            FrameLayout.LayoutParams(
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                Gravity.CENTER,
+                            ),
+                        )
+                        videoView = view
+                    }
+                },
+                update = { container ->
+                    val view = container.getChildAt(0) as? VideoView ?: return@AndroidView
+                    if (view.tag != videoPath) {
+                        view.tag = videoPath
+                        view.setVideoPath(videoPath)
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val thumbnailPath = media.thumbnailPath
+            if (thumbnailPath != null) {
+                AsyncImage(
+                    model = File(thumbnailPath),
+                    contentDescription = description,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                MediaLoading(contentColor)
+            }
+        }
+        if (videoPath != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(onClickLabel = description) {
+                        if (!playerActive) {
+                            playerActive = true
+                            return@clickable
+                        }
+                        val view = videoView ?: return@clickable
+                        runCatching {
+                            if (view.isPlaying) {
+                                view.pause()
+                                playing = false
+                            } else {
+                                view.start()
+                                playing = true
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!playing) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.45f),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_play),
+                            contentDescription = description,
+                            modifier = Modifier
+                                .padding(12.dp)
+                                .size(32.dp),
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AnimationMessage(
     media: ChatMedia.Animation,
     contentColor: Color,
@@ -6484,6 +6741,7 @@ private fun ChatMessage.canBeForwarded(): Boolean = when (val current = media) {
     null -> true
     is ChatMedia.Photo -> !current.isSecret
     is ChatMedia.Video -> !current.isSecret
+    is ChatMedia.VideoNote -> !current.isSecret
     is ChatMedia.Expired -> false
     else -> true
 }
@@ -6910,8 +7168,10 @@ private fun MessageComposer(
     onToggleSpoiler: () -> Unit,
     onToggleViewOnce: () -> Unit,
     isRecording: Boolean,
+    isVideoNoteRecording: Boolean,
     recordingDurationSeconds: Int,
     onStartRecording: () -> Unit,
+    onStartVideoNoteRecording: () -> Unit,
     onCancelRecording: () -> Unit,
     onSendRecording: () -> Unit,
     onSendSticker: (StickerPickerItem) -> Unit,
@@ -7137,6 +7397,7 @@ private fun MessageComposer(
             if (isRecording) {
                 RecordingBar(
                     durationSeconds = recordingDurationSeconds,
+                    isVideoNote = isVideoNoteRecording,
                     onCancel = onCancelRecording,
                     onSend = onSendRecording,
                 )
@@ -7290,6 +7551,19 @@ private fun MessageComposer(
                                     onStartRecording()
                                 },
                             )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_attach_video_note)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_videocam),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    attachMenuExpanded = false
+                                    onStartVideoNoteRecording()
+                                },
+                            )
                         }
                         }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -7358,6 +7632,17 @@ private fun MessageComposer(
                             onClick = { onEditSave(fieldValue.text) },
                         )
                     } else if (draft.isBlank()) {
+                        FilledTonalIconButton(
+                            onClick = onStartVideoNoteRecording,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_videocam),
+                                contentDescription = stringResource(
+                                    R.string.chat_attach_video_note,
+                                ),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
                         ComposerPrimaryAction(
                             iconRes = R.drawable.ic_mic,
                             contentDescription = stringResource(R.string.chat_attach_voice),
@@ -7435,6 +7720,7 @@ private fun ComposerPrimaryAction(
 @Composable
 private fun RecordingBar(
     durationSeconds: Int,
+    isVideoNote: Boolean,
     onCancel: () -> Unit,
     onSend: () -> Unit,
 ) {
@@ -7463,7 +7749,9 @@ private fun RecordingBar(
         )
         Spacer(modifier = Modifier.weight(1f))
         Text(
-            text = stringResource(R.string.chat_recording),
+            text = stringResource(
+                if (isVideoNote) R.string.chat_recording_video else R.string.chat_recording,
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -7488,6 +7776,8 @@ private fun ChatTextEntity.toTdApi(): TdApi.TextEntity? {
     }
     return TdApi.TextEntity(offset, length, type)
 }
+
+private const val MAX_VIDEO_NOTE_SECONDS = 60
 
 private const val LINK_COLOR = 0xFF4C9AFF
 private const val CODE_BACKGROUND = 0x22888888

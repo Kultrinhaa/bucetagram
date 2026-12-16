@@ -2012,13 +2012,18 @@ private fun SharedMediaTile(
 ) {
     val photo = message.media as? ChatMedia.Photo
     val video = message.media as? ChatMedia.Video
-    if (photo == null && video == null) {
+    val videoNote = message.media as? ChatMedia.VideoNote
+    if (photo == null && video == null && videoNote == null) {
         return
     }
-    if (photo?.isSecret == true || video?.isSecret == true) {
+    if (photo?.isSecret == true || video?.isSecret == true || videoNote?.isSecret == true) {
         return
     }
-    val previewPath = photo?.path ?: video?.thumbnailPath ?: video?.path
+    val previewPath = photo?.path
+        ?: video?.thumbnailPath
+        ?: video?.path
+        ?: videoNote?.thumbnailPath
+        ?: videoNote?.path
 
     fun open() {
         if (photo != null) {
@@ -2043,8 +2048,21 @@ private fun SharedMediaTile(
                     }
                 }
             }
+        } else if (videoNote != null) {
+            val path = videoNote.path
+            if (path != null) {
+                onOpenVideo(path)
+            } else {
+                service.downloadFile(videoNote.fileId) { downloaded ->
+                    if (downloaded != null) {
+                        onOpenVideo(downloaded)
+                    }
+                }
+            }
         }
     }
+    val isVideo = video != null || videoNote != null
+    val duration = video?.duration ?: videoNote?.duration ?: 0
 
     Surface(
         modifier = modifier
@@ -2058,7 +2076,7 @@ private fun SharedMediaTile(
                 AsyncImage(
                     model = File(previewPath),
                     contentDescription = stringResource(
-                        if (video != null) R.string.preview_video else R.string.preview_photo,
+                        if (isVideo) R.string.preview_video else R.string.preview_photo,
                     ),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -2066,13 +2084,13 @@ private fun SharedMediaTile(
             } else {
                 Icon(
                     painter = painterResource(
-                        if (video != null) R.drawable.ic_videocam else R.drawable.ic_image,
+                        if (isVideo) R.drawable.ic_videocam else R.drawable.ic_image,
                     ),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (video != null) {
+            if (isVideo) {
                 Surface(
                     modifier = Modifier.size(34.dp),
                     shape = CircleShape,
@@ -2085,9 +2103,9 @@ private fun SharedMediaTile(
                         modifier = Modifier.padding(8.dp),
                     )
                 }
-                if (video.duration > 0) {
+                if (duration > 0) {
                     Text(
-                        text = formatDuration(video.duration),
+                        text = formatDuration(duration),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         modifier = Modifier

@@ -5,6 +5,7 @@ enum class ChatMediaKind {
     Sticker,
     Voice,
     Video,
+    VideoNote,
     Animation,
     Audio,
     Document,
@@ -15,6 +16,7 @@ val ChatMedia.captionText: String?
         is ChatMedia.Photo -> caption
         is ChatMedia.Voice -> caption
         is ChatMedia.Video -> caption
+        is ChatMedia.VideoNote -> null
         is ChatMedia.Animation -> caption
         is ChatMedia.Audio -> caption
         is ChatMedia.Document -> caption
@@ -28,6 +30,7 @@ val ChatMedia.kind: ChatMediaKind
         is ChatMedia.Sticker -> ChatMediaKind.Sticker
         is ChatMedia.Voice -> ChatMediaKind.Voice
         is ChatMedia.Video -> ChatMediaKind.Video
+        is ChatMedia.VideoNote -> ChatMediaKind.VideoNote
         is ChatMedia.Animation -> ChatMediaKind.Animation
         is ChatMedia.Audio -> ChatMediaKind.Audio
         is ChatMedia.Document -> ChatMediaKind.Document
@@ -80,6 +83,16 @@ sealed interface ChatMedia {
         val caption: String? = null,
         override val captionEntities: List<ChatTextEntity> = emptyList(),
         val hasSpoiler: Boolean = false,
+        val isSecret: Boolean = false,
+    ) : ChatMedia
+
+    data class VideoNote(
+        override val fileId: Int,
+        override val path: String?,
+        val duration: Int,
+        val length: Int,
+        val thumbnailFileId: Int? = null,
+        val thumbnailPath: String? = null,
         val isSecret: Boolean = false,
     ) : ChatMedia
 

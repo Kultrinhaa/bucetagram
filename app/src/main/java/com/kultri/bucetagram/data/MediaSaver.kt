@@ -44,7 +44,7 @@ object MediaSaver {
             .getMimeTypeFromExtension(extension.lowercase())
             ?: when (media.kind) {
                 ChatMediaKind.Photo -> "image/jpeg"
-                ChatMediaKind.Video, ChatMediaKind.Animation -> "video/mp4"
+                ChatMediaKind.Video, ChatMediaKind.VideoNote, ChatMediaKind.Animation -> "video/mp4"
                 ChatMediaKind.Audio, ChatMediaKind.Voice -> "audio/mpeg"
                 else -> "application/octet-stream"
             }
@@ -64,7 +64,7 @@ object MediaSaver {
         val extension = source.extension.ifBlank {
             when (media.kind) {
                 ChatMediaKind.Photo -> "jpg"
-                ChatMediaKind.Video, ChatMediaKind.Animation -> "mp4"
+                ChatMediaKind.Video, ChatMediaKind.VideoNote, ChatMediaKind.Animation -> "mp4"
                 ChatMediaKind.Audio, ChatMediaKind.Voice -> "m4a"
                 else -> "bin"
             }
@@ -137,7 +137,7 @@ object MediaSaver {
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun collectionFor(kind: ChatMediaKind): android.net.Uri = when (kind) {
         ChatMediaKind.Photo -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        ChatMediaKind.Video, ChatMediaKind.Animation ->
+        ChatMediaKind.Video, ChatMediaKind.VideoNote, ChatMediaKind.Animation ->
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         ChatMediaKind.Audio, ChatMediaKind.Voice ->
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -147,7 +147,7 @@ object MediaSaver {
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun relativePath(kind: ChatMediaKind): String = when (kind) {
         ChatMediaKind.Photo -> "${Environment.DIRECTORY_PICTURES}/Bucetagram"
-        ChatMediaKind.Video, ChatMediaKind.Animation ->
+        ChatMediaKind.Video, ChatMediaKind.VideoNote, ChatMediaKind.Animation ->
             "${Environment.DIRECTORY_MOVIES}/Bucetagram"
         ChatMediaKind.Audio, ChatMediaKind.Voice ->
             "${Environment.DIRECTORY_MUSIC}/Bucetagram"
@@ -156,7 +156,8 @@ object MediaSaver {
 
     private fun legacyDirectory(kind: ChatMediaKind): String = when (kind) {
         ChatMediaKind.Photo -> Environment.DIRECTORY_PICTURES
-        ChatMediaKind.Video, ChatMediaKind.Animation -> Environment.DIRECTORY_MOVIES
+        ChatMediaKind.Video, ChatMediaKind.VideoNote, ChatMediaKind.Animation ->
+            Environment.DIRECTORY_MOVIES
         ChatMediaKind.Audio, ChatMediaKind.Voice -> Environment.DIRECTORY_MUSIC
         else -> Environment.DIRECTORY_DOWNLOADS
     }

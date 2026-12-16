@@ -158,6 +158,7 @@
     <string name="chat_attach_poll">Poll</string>
     <string name="chat_attach_location">Location</string>
     <string name="chat_attach_voice">Voice note</string>
+    <string name="chat_attach_video_note">Video note</string>
     <string name="chat_picker_tab_emoji">Emoji</string>
     <string name="chat_picker_tab_stickers">Stickers</string>
     <string name="chat_picker_tab_gifs">GIFs</string>
@@ -182,7 +183,10 @@
     <string name="chat_location_permission_denied">Location permission is required to share your location</string>
     <string name="chat_voice_record_failed">Couldn\'t record the voice note</string>
     <string name="chat_voice_permission_denied">Microphone permission is required to record a voice note</string>
+    <string name="chat_video_record_failed">Couldn\'t record the video message</string>
+    <string name="chat_video_permission_denied">Camera and microphone permissions are required to record a video message</string>
     <string name="chat_recording">Recording…</string>
+    <string name="chat_recording_video">Recording video…</string>
     <string name="chat_contact_title">Share contact</string>
     <string name="chat_contact_empty">No contacts with a phone number</string>
     <string name="chat_poll_title">Create poll</string>

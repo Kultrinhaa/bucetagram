@@ -9,7 +9,6 @@ class ChatHistoryTest {
         val existing = listOf(
             message(1),
             message(2, text = "older page"),
-            message(3, text = "deleted"),
             message(4, text = "old"),
             message(5, text = "deleted"),
         )

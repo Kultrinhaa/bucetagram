@@ -86,7 +86,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -10042,76 +10041,82 @@ private fun ShareContactDialog(
             .filter { !it.phoneNumber.isNullOrBlank() }
             .sortedBy { it.displayName.lowercase() }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_contact_title)) },
-        text = {
-            when {
-                shareableContacts.isEmpty() && isLoading -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        DelayedLoadingIndicator()
-                    }
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_contact_title),
+            iconRes = R.drawable.ic_person,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        when {
+            shareableContacts.isEmpty() && isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DelayedLoadingIndicator()
                 }
-                shareableContacts.isEmpty() -> {
-                    Text(text = stringResource(R.string.chat_contact_empty))
-                }
-                else -> {
-                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                        items(shareableContacts, key = { it.userId }) { contact ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable { onSelect(contact) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+            }
+            shareableContacts.isEmpty() -> {
+                Text(
+                    text = stringResource(R.string.chat_contact_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    items(shareableContacts, key = { it.userId }) { contact ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { onSelect(contact) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(40.dp),
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
                             ) {
-                                Surface(
-                                    modifier = Modifier.size(40.dp),
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = contact.initial,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
+                                Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = contact.displayName,
-                                        style = MaterialTheme.typography.titleSmallEmphasized,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = contact.phoneNumber.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        text = contact.initial,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     )
                                 }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = contact.displayName,
+                                    style = MaterialTheme.typography.titleSmallEmphasized,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = contact.phoneNumber.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -10124,88 +10129,90 @@ private fun CreatePollDialog(
     var allowMultiple by remember { mutableStateOf(false) }
     val canCreate = question.trim().isNotEmpty() &&
         options.count { it.trim().isNotEmpty() } >= 2
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_poll_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExpressiveTextField(
-                    value = question,
-                    onValueChange = { question = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(text = stringResource(R.string.chat_poll_question_hint)) },
-                    singleLine = true,
-                )
-                options.forEachIndexed { index, option ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveTextField(
-                            value = option,
-                            onValueChange = { newValue ->
-                                options = options.toMutableList().also { it[index] = newValue }
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_poll_title),
+            iconRes = R.drawable.ic_poll,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExpressiveTextField(
+                value = question,
+                onValueChange = { question = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.chat_poll_question_hint)) },
+                singleLine = true,
+            )
+            options.forEachIndexed { index, option ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExpressiveTextField(
+                        value = option,
+                        onValueChange = { newValue ->
+                            options = options.toMutableList().also { it[index] = newValue }
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = {
+                            Text(
+                                text = stringResource(
+                                    R.string.chat_poll_option_hint,
+                                    index + 1,
+                                ),
+                            )
+                        },
+                        singleLine = true,
+                    )
+                    if (options.size > 2) {
+                        IconButton(
+                            onClick = {
+                                options = options.filterIndexed { optionIndex, _ ->
+                                    optionIndex != index
+                                }
                             },
-                            modifier = Modifier.weight(1f),
-                            label = {
-                                Text(
-                                    text = stringResource(
-                                        R.string.chat_poll_option_hint,
-                                        index + 1,
-                                    ),
-                                )
-                            },
-                            singleLine = true,
-                        )
-                        if (options.size > 2) {
-                            IconButton(
-                                onClick = {
-                                    options = options.filterIndexed { optionIndex, _ ->
-                                        optionIndex != index
-                                    }
-                                },
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = stringResource(R.string.cd_close),
-                                )
-                            }
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.cd_close),
+                            )
                         }
                     }
                 }
-                if (options.size < 10) {
-                    TextButton(onClick = { options = options + "" }) {
-                        Text(text = stringResource(R.string.chat_poll_add_option))
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.chat_poll_multiple),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Switch(
-                        checked = allowMultiple,
-                        onCheckedChange = { allowMultiple = it },
-                    )
+            }
+            if (options.size < 10) {
+                TextButton(onClick = { options = options + "" }) {
+                    Text(text = stringResource(R.string.chat_poll_add_option))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onCreate(
-                        question.trim(),
-                        options.map { it.trim() }.filter { it.isNotEmpty() },
-                        allowMultiple,
-                    )
-                },
-                enabled = canCreate,
-            ) {
-                Text(text = stringResource(R.string.chat_poll_create))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.chat_poll_multiple),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Switch(
+                    checked = allowMultiple,
+                    onCheckedChange = { allowMultiple = it },
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.chat_poll_create,
+            confirmEnabled = canCreate,
+            onConfirm = {
+                onCreate(
+                    question.trim(),
+                    options.map { it.trim() }.filter { it.isNotEmpty() },
+                    allowMultiple,
+                )
+            },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }

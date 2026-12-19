@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -93,7 +92,10 @@ import com.kultri.bucetagram.ui.chats.ArchivedChatsScreen
 import com.kultri.bucetagram.ui.chats.ChatScreen
 import com.kultri.bucetagram.ui.chats.ChatsScreen
 import com.kultri.bucetagram.ui.chats.NewChatFlow
+import com.kultri.bucetagram.ui.chats.AppSheet
 import com.kultri.bucetagram.ui.chats.ShareTargetDialog
+import com.kultri.bucetagram.ui.chats.SheetActions
+import com.kultri.bucetagram.ui.chats.SheetHeader
 import com.kultri.bucetagram.ui.contacts.ContactsScreen
 import com.kultri.bucetagram.ui.help.HelpScreen
 import com.kultri.bucetagram.ui.search.GlobalSearchScreen
@@ -830,75 +832,66 @@ fun BucetagramApp(
     )
 
     deepLinkInvite?.let { (link, preview) ->
-        AlertDialog(
-            onDismissRequest = { deepLinkInvite = null },
-            title = {
-                Text(
-                    text = preview.title.ifBlank {
-                        stringResource(R.string.join_link_title)
-                    },
-                )
-            },
-            text = {
-                Column {
-                    preview.description?.let { description ->
-                        Text(
-                            text = description,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+        AppSheet(onDismissRequest = { deepLinkInvite = null }) {
+            SheetHeader(
+                title = preview.title.ifBlank {
+                    stringResource(R.string.join_link_title)
+                },
+                subtitle = pluralStringResource(
+                    R.plurals.join_link_members,
+                    preview.memberCount,
+                    preview.memberCount,
+                ),
+                iconRes = R.drawable.ic_group,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            ) {
+                preview.description?.let { description ->
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (preview.requiresApproval) {
+                    if (preview.description != null) {
                         Spacer(modifier = Modifier.height(8.dp))
                     }
                     Text(
-                        text = pluralStringResource(
-                            R.plurals.join_link_members,
-                            preview.memberCount,
-                            preview.memberCount,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = stringResource(R.string.join_link_approval),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (preview.requiresApproval) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.join_link_approval),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deepLinkInvite = null
-                        service.joinChatByInviteLink(
-                            inviteLink = link,
-                            onSuccess = { chat ->
-                                sectionName = AppSection.Chats.name
-                                openedChat = chat
-                                openChatId = chat.id
-                            },
-                            onRequestSent = {
-                                Toast.makeText(
-                                    context,
-                                    R.string.join_link_request_sent,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                            onError = { message ->
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                            },
-                        )
-                    },
-                ) {
-                    Text(text = stringResource(R.string.join_link_join))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deepLinkInvite = null }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+            }
+            SheetActions(
+                confirmLabelRes = R.string.join_link_join,
+                onConfirm = {
+                    deepLinkInvite = null
+                    service.joinChatByInviteLink(
+                        inviteLink = link,
+                        onSuccess = { chat ->
+                            sectionName = AppSection.Chats.name
+                            openedChat = chat
+                            openChatId = chat.id
+                        },
+                        onRequestSent = {
+                            Toast.makeText(
+                                context,
+                                R.string.join_link_request_sent,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onError = { message ->
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                },
+                cancelLabelRes = R.string.action_cancel,
+                onCancel = { deepLinkInvite = null },
+            )
+        }
     }
 
     sharePayload?.takeIf { !it.isEmpty }?.let { payload ->

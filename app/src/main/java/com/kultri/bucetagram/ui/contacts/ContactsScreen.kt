@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +49,10 @@ import com.kultri.bucetagram.R
 import com.kultri.bucetagram.data.TdlibService
 import com.kultri.bucetagram.model.GlobalContactResult
 import com.kultri.bucetagram.ui.components.EmptyState
+import com.kultri.bucetagram.ui.chats.AppSheet
+import com.kultri.bucetagram.ui.chats.SheetActionItem
+import com.kultri.bucetagram.ui.chats.SheetActions
+import com.kultri.bucetagram.ui.chats.SheetHeader
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.components.rememberLongPressHaptic
 import java.io.File
@@ -219,49 +223,53 @@ fun ContactsScreen(
     }
 
     deletingContact?.let { contact ->
-        AlertDialog(
-            onDismissRequest = { deletingContact = null },
-            title = { Text(text = stringResource(R.string.contacts_delete_confirm_title)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.contacts_delete_confirm_text,
-                        contact.displayName,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deletingContact = null
-                        service.deleteContact(
-                            userId = contact.userId,
-                            onSuccess = {
-                                Toast.makeText(
-                                    context,
-                                    R.string.contacts_delete_success,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                            onError = { message ->
-                                Toast.makeText(
-                                    context,
-                                    message,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                        )
-                    },
-                ) {
-                    Text(text = stringResource(R.string.contacts_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingContact = null }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+        AppSheet(onDismissRequest = { deletingContact = null }) {
+            SheetHeader(
+                title = stringResource(R.string.contacts_delete_confirm_title),
+                subtitle = contact.displayName,
+                iconRes = R.drawable.ic_delete,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                text = stringResource(
+                    R.string.contacts_delete_confirm_text,
+                    contact.displayName,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+            SheetActionItem(
+                label = stringResource(R.string.contacts_delete),
+                iconRes = R.drawable.ic_delete,
+                destructive = true,
+                onClick = {
+                    deletingContact = null
+                    service.deleteContact(
+                        userId = contact.userId,
+                        onSuccess = {
+                            Toast.makeText(
+                                context,
+                                R.string.contacts_delete_success,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onError = { message ->
+                            Toast.makeText(
+                                context,
+                                message,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                    )
+                },
+            )
+            SheetActionItem(
+                label = stringResource(R.string.action_cancel),
+                iconRes = R.drawable.ic_close,
+                onClick = { deletingContact = null },
+            )
+        }
     }
 }
 
@@ -351,51 +359,49 @@ private fun AddContactDialog(
     var phone by rememberSaveable { mutableStateOf("") }
     val canSave = firstName.isNotBlank() && phone.isNotBlank()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.contacts_add_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExpressiveTextField(
-                    value = firstName,
-                    onValueChange = { firstName = it },
-                    label = { Text(text = stringResource(R.string.contacts_first_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                ExpressiveTextField(
-                    value = lastName,
-                    onValueChange = { lastName = it },
-                    label = { Text(text = stringResource(R.string.contacts_last_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                ExpressiveTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text(text = stringResource(R.string.contacts_phone)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = canSave,
-                onClick = {
-                    if (canSave) {
-                        onAdd(firstName.trim(), lastName.trim(), phone.trim())
-                    }
-                },
-            ) {
-                Text(text = stringResource(R.string.contacts_add_action))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.contacts_add_title),
+            iconRes = R.drawable.ic_person_add,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExpressiveTextField(
+                value = firstName,
+                onValueChange = { firstName = it },
+                label = { Text(text = stringResource(R.string.contacts_first_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ExpressiveTextField(
+                value = lastName,
+                onValueChange = { lastName = it },
+                label = { Text(text = stringResource(R.string.contacts_last_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ExpressiveTextField(
+                value = phone,
+                onValueChange = { phone = it },
+                label = { Text(text = stringResource(R.string.contacts_phone)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.contacts_add_action,
+            confirmEnabled = canSave,
+            onConfirm = {
+                if (canSave) {
+                    onAdd(firstName.trim(), lastName.trim(), phone.trim())
+                }
+            },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }

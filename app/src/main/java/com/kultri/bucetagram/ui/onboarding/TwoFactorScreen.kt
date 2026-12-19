@@ -3,9 +3,10 @@ package com.kultri.bucetagram.ui.onboarding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +23,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kultri.bucetagram.R
+import com.kultri.bucetagram.ui.chats.AppSheet
+import com.kultri.bucetagram.ui.chats.SheetActions
+import com.kultri.bucetagram.ui.chats.SheetHeader
 import com.kultri.bucetagram.ui.components.ExpressiveTextField
 
 @Composable
@@ -91,15 +95,22 @@ fun TwoFactorScreen(
     }
 
     if (showRecovery) {
-        AlertDialog(
-            onDismissRequest = { showRecovery = false },
-            title = { Text(text = stringResource(R.string.login_2fa_forgot)) },
-            text = { Text(text = stringResource(R.string.login_2fa_recover_email)) },
-            confirmButton = {
-                TextButton(onClick = { showRecovery = false }) {
-                    Text(text = stringResource(R.string.action_close))
-                }
-            },
-        )
+        AppSheet(onDismissRequest = { showRecovery = false }) {
+            SheetHeader(
+                title = stringResource(R.string.login_2fa_forgot),
+                iconRes = R.drawable.ic_lock,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                text = stringResource(R.string.login_2fa_recover_email),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+            SheetActions(
+                confirmLabelRes = R.string.action_close,
+                onConfirm = { showRecovery = false },
+            )
+        }
     }
 }

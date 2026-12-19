@@ -1522,7 +1522,193 @@ private fun ProfileContent(
                 )
             }
         }
+        if (
+            messageAction != null &&
+            !profile.isGroup &&
+            !profile.isChannel &&
+            !profile.isDeleted
+        ) {
+            item(key = "message") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_send_message))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_send),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = messageAction),
+                )
+            }
+        }
+        val secretAction = onStartSecretChat
+        if (secretAction != null && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "start_secret_chat") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_secret_chat))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lock),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = secretAction),
+                )
+            }
+        }
+        val autoDeleteAction = onAutoDeleteClick
+        if (autoDeleteAction != null) {
+            item(key = "auto_delete") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_auto_delete_title))
+                    },
+                    supportingContent = {
+                        Text(text = autoDeleteLabel(autoDeleteSeconds))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_schedule),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = autoDeleteAction),
+                )
+            }
+        }
+        val exportAction = onExportClick
+        if (
+            canExport &&
+            exportAction != null &&
+            profile.key == chat.id &&
+            !profile.isDeleted
+        ) {
+            item(key = "export_chat") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(
+                                if (exporting) {
+                                    R.string.chat_export_exporting
+                                } else {
+                                    R.string.chat_export_title
+                                },
+                            ),
+                        )
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(R.string.chat_export_supporting))
+                    },
+                    leadingContent = {
+                        if (exporting) {
+                            DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_download),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(
+                        enabled = !exporting,
+                        onClick = exportAction,
+                    ),
+                )
+            }
+        }
+        val shareAction = onShareContactClick
+        if (shareAction != null && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "share_contact") {
+                ListItem(
+                    headlineContent = {
+                        Text(text = stringResource(R.string.chat_profile_share_contact))
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_share),
+                            contentDescription = null,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = shareAction),
+                )
+            }
+        }
+        if (canBlock && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "block") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(
+                                if (isBlocked) R.string.chat_unblock else R.string.chat_block,
+                            ),
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_block),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = onBlockClick),
+                )
+            }
+        }
+        if (canDelete && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
+            item(key = "delete_chat") {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(R.string.chat_list_delete),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_delete),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.clickable(onClick = onDeleteClick),
+                )
+            }
+        }
         if (showSharedMedia) {
+            item(key = "profile_tabs_divider") {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
             item(key = "profile_tabs") {
                 Column {
                     LazyRow(
@@ -1763,187 +1949,7 @@ private fun ProfileContent(
                 }
             }
         }
-        if (
-            messageAction != null &&
-            !profile.isGroup &&
-            !profile.isChannel &&
-            !profile.isDeleted
-        ) {
-            item(key = "message") {
-                ListItem(
-                    headlineContent = {
-                        Text(text = stringResource(R.string.chat_profile_send_message))
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_send),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = messageAction),
-                )
-            }
-        }
-        val secretAction = onStartSecretChat
-        if (secretAction != null && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
-            item(key = "start_secret_chat") {
-                ListItem(
-                    headlineContent = {
-                        Text(text = stringResource(R.string.chat_profile_secret_chat))
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lock),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = secretAction),
-                )
-            }
-        }
-        val autoDeleteAction = onAutoDeleteClick
-        if (autoDeleteAction != null) {
-            item(key = "auto_delete") {
-                ListItem(
-                    headlineContent = {
-                        Text(text = stringResource(R.string.chat_auto_delete_title))
-                    },
-                    supportingContent = {
-                        Text(text = autoDeleteLabel(autoDeleteSeconds))
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_schedule),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = autoDeleteAction),
-                )
-            }
-        }
-        val exportAction = onExportClick
-        if (
-            canExport &&
-            exportAction != null &&
-            profile.key == chat.id &&
-            !profile.isDeleted
-        ) {
-            item(key = "export_chat") {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = stringResource(
-                                if (exporting) {
-                                    R.string.chat_export_exporting
-                                } else {
-                                    R.string.chat_export_title
-                                },
-                            ),
-                        )
-                    },
-                    supportingContent = {
-                        Text(text = stringResource(R.string.chat_export_supporting))
-                    },
-                    leadingContent = {
-                        if (exporting) {
-                            DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
-                        } else {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_download),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(
-                        enabled = !exporting,
-                        onClick = exportAction,
-                    ),
-                )
-            }
-        }
-        val shareAction = onShareContactClick
-        if (shareAction != null && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
-            item(key = "share_contact") {
-                ListItem(
-                    headlineContent = {
-                        Text(text = stringResource(R.string.chat_profile_share_contact))
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_share),
-                            contentDescription = null,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = shareAction),
-                )
-            }
-        }
-        if (canBlock && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
-            item(key = "block") {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = stringResource(
-                                if (isBlocked) R.string.chat_unblock else R.string.chat_block,
-                            ),
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_block),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = onBlockClick),
-                )
-            }
-        }
-        if (canDelete && !profile.isGroup && !profile.isChannel && !profile.isDeleted) {
-            item(key = "delete_chat") {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = stringResource(R.string.chat_list_delete),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_delete),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    modifier = Modifier.clickable(onClick = onDeleteClick),
-                )
-            }
-        }
+
     }
 }
 

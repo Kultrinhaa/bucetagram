@@ -38,7 +38,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -421,114 +420,114 @@ fun ChatInfoScreen(
             604800 to R.string.chat_auto_delete_week,
             2592000 to R.string.chat_auto_delete_month,
         )
-        AlertDialog(
-            onDismissRequest = { showAutoDelete = false },
-            title = { Text(text = stringResource(R.string.chat_auto_delete_title)) },
-            text = {
-                Column {
-                    options.forEach { (seconds, labelRes) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showAutoDelete = false
-                                    service.setChatMessageAutoDeleteTime(
-                                        chatId = chat.id,
-                                        seconds = seconds,
-                                        onError = { message ->
-                                            Toast.makeText(
-                                                context,
-                                                message,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        },
-                                    )
-                                }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = chat.messageAutoDeleteTime == seconds,
-                                onClick = null,
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(labelRes),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
+        AppSheet(onDismissRequest = { showAutoDelete = false }) {
+            SheetHeader(
+                title = stringResource(R.string.chat_auto_delete_title),
+                iconRes = R.drawable.ic_schedule,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                options.forEach { (seconds, labelRes) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showAutoDelete = false
+                                service.setChatMessageAutoDeleteTime(
+                                    chatId = chat.id,
+                                    seconds = seconds,
+                                    onError = { message ->
+                                        Toast.makeText(
+                                            context,
+                                            message,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                )
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = chat.messageAutoDeleteTime == seconds,
+                            onClick = null,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAutoDelete = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+            }
+        }
     }
 
     if (showBlockDialog) {
-        AlertDialog(
-            onDismissRequest = { showBlockDialog = false },
-            title = {
-                Text(
-                    text = stringResource(
-                        if (isBlocked) R.string.chat_unblock else R.string.chat_block_confirm_title,
-                    ),
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(
-                        if (isBlocked) R.string.chat_unblock_confirm_text
-                        else R.string.chat_block_confirm_text,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showBlockDialog = false
-                        val nextBlocked = !isBlocked
-                        blockedOverride = nextBlocked
-                        service.setChatBlocked(
-                            chatId = chat.id,
-                            blocked = nextBlocked,
-                            onError = { message ->
-                                blockedOverride = null
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                            },
-                            onSuccess = {
-                                Toast.makeText(
-                                    context,
-                                    if (nextBlocked) blockSuccessMessage else unblockSuccessMessage,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                        )
-                    },
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (isBlocked) R.string.chat_unblock else R.string.chat_block_confirm_action,
-                        ),
+        AppSheet(onDismissRequest = { showBlockDialog = false }) {
+            SheetHeader(
+                title = stringResource(
+                    if (isBlocked) R.string.chat_unblock else R.string.chat_block_confirm_title,
+                ),
+                iconRes = R.drawable.ic_block,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                text = stringResource(
+                    if (isBlocked) R.string.chat_unblock_confirm_text
+                    else R.string.chat_block_confirm_text,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+            SheetActionItem(
+                label = stringResource(
+                    if (isBlocked) R.string.chat_unblock else R.string.chat_block_confirm_action,
+                ),
+                iconRes = R.drawable.ic_block,
+                destructive = !isBlocked,
+                onClick = {
+                    showBlockDialog = false
+                    val nextBlocked = !isBlocked
+                    blockedOverride = nextBlocked
+                    service.setChatBlocked(
+                        chatId = chat.id,
+                        blocked = nextBlocked,
+                        onError = { message ->
+                            blockedOverride = null
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        },
+                        onSuccess = {
+                            Toast.makeText(
+                                context,
+                                if (nextBlocked) blockSuccessMessage else unblockSuccessMessage,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
                     )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBlockDialog = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+                },
+            )
+            SheetActionItem(
+                label = stringResource(R.string.action_cancel),
+                iconRes = R.drawable.ic_close,
+                onClick = { showBlockDialog = false },
+            )
+        }
     }
 
     if (showInviteDialog) {
-        AlertDialog(
-            onDismissRequest = { showInviteDialog = false },
-            title = { Text(text = stringResource(R.string.chat_invite_link_title)) },
-            text = {
+        AppSheet(onDismissRequest = { showInviteDialog = false }) {
+            SheetHeader(
+                title = stringResource(R.string.chat_invite_link_title),
+                iconRes = R.drawable.ic_link,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Box(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            ) {
                 when {
                     inviteLoading -> Box(
                         modifier = Modifier
@@ -540,195 +539,201 @@ fun ChatInfoScreen(
                     }
                     inviteLink == null -> Text(
                         text = stringResource(R.string.chat_invite_link_unavailable),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     else -> Text(
                         text = inviteLink.orEmpty(),
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
-            },
-            confirmButton = {
-                val link = inviteLink
-                if (link != null) {
-                    TextButton(
-                        onClick = {
-                            val clipboard = context.getSystemService(
-                                Context.CLIPBOARD_SERVICE,
-                            ) as? ClipboardManager
-                            clipboard?.setPrimaryClip(
-                                ClipData.newPlainText(link, link),
-                            )
-                            Toast.makeText(
-                                context,
-                                R.string.chat_invite_link_copied,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            showInviteDialog = false
-                        },
-                    ) {
-                        Text(text = stringResource(R.string.chat_action_copy))
-                    }
-                }
-            },
-            dismissButton = {
-                if (inviteLink != null) {
-                    TextButton(
-                        onClick = {
-                            val link = inviteLink.orEmpty()
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, link)
-                            }
-                            context.startActivity(Intent.createChooser(intent, null))
-                        },
-                    ) {
-                        Text(text = stringResource(R.string.chat_action_share))
-                    }
-                }
-            },
-        )
+            }
+            val link = inviteLink
+            if (link != null) {
+                SheetActionItem(
+                    label = stringResource(R.string.chat_action_copy),
+                    iconRes = R.drawable.ic_content_copy,
+                    onClick = {
+                        val clipboard = context.getSystemService(
+                            Context.CLIPBOARD_SERVICE,
+                        ) as? ClipboardManager
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText(link, link),
+                        )
+                        Toast.makeText(
+                            context,
+                            R.string.chat_invite_link_copied,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        showInviteDialog = false
+                    },
+                )
+                SheetActionItem(
+                    label = stringResource(R.string.chat_action_share),
+                    iconRes = R.drawable.ic_share,
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, link)
+                        }
+                        context.startActivity(Intent.createChooser(intent, null))
+                    },
+                )
+            }
+        }
     }
 
     if (showLeaveDialog) {
-        AlertDialog(
-            onDismissRequest = { showLeaveDialog = false },
-            title = { Text(text = stringResource(R.string.chat_leave_confirm_title)) },
-            text = { Text(text = stringResource(R.string.chat_leave_confirm_text)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLeaveDialog = false
-                        onLeaveChat?.invoke()
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_leave_action),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLeaveDialog = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+        AppSheet(onDismissRequest = { showLeaveDialog = false }) {
+            SheetHeader(
+                title = stringResource(R.string.chat_leave_confirm_title),
+                iconRes = R.drawable.ic_logout,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                text = stringResource(R.string.chat_leave_confirm_text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+            SheetActionItem(
+                label = stringResource(R.string.chat_leave_action),
+                iconRes = R.drawable.ic_logout,
+                destructive = true,
+                onClick = {
+                    showLeaveDialog = false
+                    onLeaveChat?.invoke()
+                },
+            )
+            SheetActionItem(
+                label = stringResource(R.string.action_cancel),
+                iconRes = R.drawable.ic_close,
+                onClick = { showLeaveDialog = false },
+            )
+        }
     }
 
     if (showAddMembers) {
         val existingIds = profiles[chat.id]?.members.orEmpty().map { it.userId }.toSet()
         val candidates = contactsState.contacts.filter { it.userId !in existingIds }
-        AlertDialog(
+        AppSheet(
             onDismissRequest = {
                 showAddMembers = false
                 selectedNewMembers = emptySet()
             },
-            title = { Text(text = stringResource(R.string.chat_add_members_title)) },
-            text = {
-                when {
-                    contactsState.isLoading && candidates.isEmpty() -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        DelayedLoadingIndicator(modifier = Modifier.size(24.dp))
-                    }
-                    candidates.isEmpty() -> Text(
-                        text = stringResource(R.string.chat_add_members_empty),
-                    )
-                    else -> LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                        items(candidates, key = { it.userId }) { contact ->
-                            val checked = contact.userId in selectedNewMembers
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedNewMembers = if (checked) {
-                                            selectedNewMembers - contact.userId
-                                        } else {
-                                            selectedNewMembers + contact.userId
-                                        }
+        ) {
+            SheetHeader(
+                title = stringResource(R.string.chat_add_members_title),
+                iconRes = R.drawable.ic_person_add,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            when {
+                contactsState.isLoading && candidates.isEmpty() -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DelayedLoadingIndicator(modifier = Modifier.size(24.dp))
+                }
+                candidates.isEmpty() -> Text(
+                    text = stringResource(R.string.chat_add_members_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+                else -> LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    items(candidates, key = { it.userId }) { contact ->
+                        val checked = contact.userId in selectedNewMembers
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedNewMembers = if (checked) {
+                                        selectedNewMembers - contact.userId
+                                    } else {
+                                        selectedNewMembers + contact.userId
                                     }
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = null,
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = contact.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = null,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = contact.displayName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = selectedNewMembers.isNotEmpty(),
-                    onClick = {
-                        val ids = selectedNewMembers.toList()
-                        showAddMembers = false
-                        selectedNewMembers = emptySet()
-                        service.addChatMembers(
-                            chatId = chat.id,
-                            userIds = ids,
-                            onError = { message ->
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                            },
-                        )
-                        Toast.makeText(
-                            context,
-                            R.string.chat_add_members_success,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_add))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showAddMembers = false
-                        selectedNewMembers = emptySet()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+            }
+            SheetActions(
+                confirmLabelRes = R.string.action_add,
+                confirmEnabled = selectedNewMembers.isNotEmpty(),
+                onConfirm = {
+                    val ids = selectedNewMembers.toList()
+                    showAddMembers = false
+                    selectedNewMembers = emptySet()
+                    service.addChatMembers(
+                        chatId = chat.id,
+                        userIds = ids,
+                        onError = { message ->
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                    Toast.makeText(
+                        context,
+                        R.string.chat_add_members_success,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                cancelLabelRes = R.string.action_cancel,
+                onCancel = {
+                    showAddMembers = false
+                    selectedNewMembers = emptySet()
+                },
+            )
+        }
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text(text = stringResource(R.string.chat_blocked_delete_title)) },
-            text = { Text(text = stringResource(R.string.chat_blocked_delete_text)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                        onDeleteChat?.invoke()
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_blocked_delete_action),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+        AppSheet(onDismissRequest = { showDeleteDialog = false }) {
+            SheetHeader(
+                title = stringResource(R.string.chat_blocked_delete_title),
+                iconRes = R.drawable.ic_delete,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                text = stringResource(R.string.chat_blocked_delete_text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+            SheetActionItem(
+                label = stringResource(R.string.chat_blocked_delete_action),
+                iconRes = R.drawable.ic_delete,
+                destructive = true,
+                onClick = {
+                    showDeleteDialog = false
+                    onDeleteChat?.invoke()
+                },
+            )
+            SheetActionItem(
+                label = stringResource(R.string.action_cancel),
+                iconRes = R.drawable.ic_close,
+                onClick = { showDeleteDialog = false },
+            )
+        }
     }
 
     val currentProfile = profiles[chat.id]
@@ -819,62 +824,57 @@ private fun EditChatInfoDialog(
     var description by remember(profile.key) {
         mutableStateOf(profile.description.orEmpty())
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(
-                    if (profile.isChannel) {
-                        R.string.chat_manage_edit_channel
-                    } else {
-                        R.string.chat_manage_edit_group
-                    },
-                ),
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(
+                if (profile.isChannel) {
+                    R.string.chat_manage_edit_channel
+                } else {
+                    R.string.chat_manage_edit_group
+                },
+            ),
+            subtitle = profile.title,
+            iconRes = R.drawable.ic_edit,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExpressiveTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text(text = stringResource(R.string.chat_manage_title)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExpressiveTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(text = stringResource(R.string.chat_manage_title)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+            ExpressiveTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = {
+                    Text(text = stringResource(R.string.chat_manage_description))
+                },
+                minLines = 3,
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(onClick = onChangePhoto) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_photo_camera),
+                    contentDescription = null,
                 )
-                ExpressiveTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = {
-                        Text(text = stringResource(R.string.chat_manage_description))
-                    },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(onClick = onChangePhoto) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_photo_camera),
-                        contentDescription = null,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = stringResource(R.string.chat_manage_change_photo))
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = stringResource(R.string.chat_manage_change_photo))
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = title.isNotBlank(),
-                onClick = { onSave(title.trim(), description.trim()) },
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.action_save,
+            confirmEnabled = title.isNotBlank(),
+            onConfirm = { onSave(title.trim(), description.trim()) },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -885,97 +885,99 @@ private fun ChatPermissionsDialog(
     onSave: (ChatPermissionsState) -> Unit,
 ) {
     var state by remember(permissions) { mutableStateOf(permissions) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.chat_manage_permissions)) },
-        text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.chat_manage_permissions),
+            iconRes = R.drawable.ic_lock,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_permission_send_messages),
+                    checked = state.canSendBasicMessages,
+                    onCheckedChange = {
+                        state = state.copy(canSendBasicMessages = it)
+                    },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_permission_send_media),
+                    checked = state.canSendMedia,
+                    onCheckedChange = { state = state.copy(canSendMedia = it) },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_permission_send_polls),
+                    checked = state.canSendPolls,
+                    onCheckedChange = { state = state.copy(canSendPolls = it) },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_permission_link_previews),
+                    checked = state.canAddLinkPreviews,
+                    onCheckedChange = {
+                        state = state.copy(canAddLinkPreviews = it)
+                    },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_permission_react),
+                    checked = state.canReactToMessages,
+                    onCheckedChange = {
+                        state = state.copy(canReactToMessages = it)
+                    },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_permission_change_info),
+                    checked = state.canChangeInfo,
+                    onCheckedChange = { state = state.copy(canChangeInfo = it) },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_permission_invite),
+                    checked = state.canInviteUsers,
+                    onCheckedChange = { state = state.copy(canInviteUsers = it) },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_permission_pin),
+                    checked = state.canPinMessages,
+                    onCheckedChange = { state = state.copy(canPinMessages = it) },
+                )
+            }
+            if (isForum) {
                 item {
                     PermissionToggleRow(
-                        label = stringResource(R.string.chat_permission_send_messages),
-                        checked = state.canSendBasicMessages,
+                        label = stringResource(R.string.chat_permission_topics),
+                        checked = state.canCreateTopics,
                         onCheckedChange = {
-                            state = state.copy(canSendBasicMessages = it)
+                            state = state.copy(canCreateTopics = it)
                         },
                     )
                 }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_permission_send_media),
-                        checked = state.canSendMedia,
-                        onCheckedChange = { state = state.copy(canSendMedia = it) },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_permission_send_polls),
-                        checked = state.canSendPolls,
-                        onCheckedChange = { state = state.copy(canSendPolls = it) },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_permission_link_previews),
-                        checked = state.canAddLinkPreviews,
-                        onCheckedChange = {
-                            state = state.copy(canAddLinkPreviews = it)
-                        },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_permission_react),
-                        checked = state.canReactToMessages,
-                        onCheckedChange = {
-                            state = state.copy(canReactToMessages = it)
-                        },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_permission_change_info),
-                        checked = state.canChangeInfo,
-                        onCheckedChange = { state = state.copy(canChangeInfo = it) },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_permission_invite),
-                        checked = state.canInviteUsers,
-                        onCheckedChange = { state = state.copy(canInviteUsers = it) },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_permission_pin),
-                        checked = state.canPinMessages,
-                        onCheckedChange = { state = state.copy(canPinMessages = it) },
-                    )
-                }
-                if (isForum) {
-                    item {
-                        PermissionToggleRow(
-                            label = stringResource(R.string.chat_permission_topics),
-                            checked = state.canCreateTopics,
-                            onCheckedChange = {
-                                state = state.copy(canCreateTopics = it)
-                            },
-                        )
-                    }
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(state) }) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.action_save,
+            onConfirm = { onSave(state) },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -994,118 +996,118 @@ private fun MemberRightsDialog(
     var postMessages by remember(member.userId) { mutableStateOf(isChannel) }
     var promoteMembers by remember(member.userId) { mutableStateOf(false) }
     var anonymous by remember(member.userId) { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = member.displayName) },
-        text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+    val canDismissAdmin = member.isAdministrator && member.canBeEdited
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = member.displayName,
+            iconRes = R.drawable.ic_person,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_right_change_info),
+                    checked = changeInfo,
+                    onCheckedChange = { changeInfo = it },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_right_delete_messages),
+                    checked = deleteMessages,
+                    onCheckedChange = { deleteMessages = it },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_right_invite_users),
+                    checked = inviteUsers,
+                    onCheckedChange = { inviteUsers = it },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_right_pin_messages),
+                    checked = pinMessages,
+                    onCheckedChange = { pinMessages = it },
+                )
+            }
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_right_promote_members),
+                    checked = promoteMembers,
+                    onCheckedChange = { promoteMembers = it },
+                )
+            }
+            if (isForum) {
                 item {
                     PermissionToggleRow(
-                        label = stringResource(R.string.chat_right_change_info),
-                        checked = changeInfo,
-                        onCheckedChange = { changeInfo = it },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_right_delete_messages),
-                        checked = deleteMessages,
-                        onCheckedChange = { deleteMessages = it },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_right_invite_users),
-                        checked = inviteUsers,
-                        onCheckedChange = { inviteUsers = it },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_right_pin_messages),
-                        checked = pinMessages,
-                        onCheckedChange = { pinMessages = it },
-                    )
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_right_promote_members),
-                        checked = promoteMembers,
-                        onCheckedChange = { promoteMembers = it },
-                    )
-                }
-                if (isForum) {
-                    item {
-                        PermissionToggleRow(
-                            label = stringResource(R.string.chat_right_manage_topics),
-                            checked = manageTopics,
-                            onCheckedChange = { manageTopics = it },
-                        )
-                    }
-                }
-                if (isChannel) {
-                    item {
-                        PermissionToggleRow(
-                            label = stringResource(R.string.chat_right_post_messages),
-                            checked = postMessages,
-                            onCheckedChange = { postMessages = it },
-                        )
-                    }
-                }
-                item {
-                    PermissionToggleRow(
-                        label = stringResource(R.string.chat_right_anonymous),
-                        checked = anonymous,
-                        onCheckedChange = { anonymous = it },
+                        label = stringResource(R.string.chat_right_manage_topics),
+                        checked = manageTopics,
+                        onCheckedChange = { manageTopics = it },
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onSave(
-                        TdApi.ChatAdministratorRights(
-                            true,
-                            changeInfo,
-                            isChannel && postMessages,
-                            false,
-                            deleteMessages,
-                            inviteUsers,
-                            false,
-                            pinMessages,
-                            manageTopics,
-                            promoteMembers,
-                            false,
-                            false,
-                            false,
-                            false,
-                            false,
-                            false,
-                            false,
-                            anonymous,
-                        ),
-                    )
-                },
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            if (member.isAdministrator && member.canBeEdited) {
-                TextButton(onClick = { onSave(null) }) {
-                    Text(
-                        text = stringResource(R.string.chat_right_dismiss_admin),
-                        color = MaterialTheme.colorScheme.error,
+            if (isChannel) {
+                item {
+                    PermissionToggleRow(
+                        label = stringResource(R.string.chat_right_post_messages),
+                        checked = postMessages,
+                        onCheckedChange = { postMessages = it },
                     )
                 }
-            } else {
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
             }
-        },
-    )
+            item {
+                PermissionToggleRow(
+                    label = stringResource(R.string.chat_right_anonymous),
+                    checked = anonymous,
+                    onCheckedChange = { anonymous = it },
+                )
+            }
+        }
+        if (canDismissAdmin) {
+            SheetActionItem(
+                label = stringResource(R.string.chat_right_dismiss_admin),
+                iconRes = R.drawable.ic_delete,
+                destructive = true,
+                onClick = { onSave(null) },
+            )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.action_save,
+            onConfirm = {
+                onSave(
+                    TdApi.ChatAdministratorRights(
+                        true,
+                        changeInfo,
+                        isChannel && postMessages,
+                        false,
+                        deleteMessages,
+                        inviteUsers,
+                        false,
+                        pinMessages,
+                        manageTopics,
+                        promoteMembers,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        anonymous,
+                    ),
+                )
+            },
+            cancelLabelRes = if (canDismissAdmin) null else R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable

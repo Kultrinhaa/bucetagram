@@ -49,7 +49,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -131,6 +130,10 @@ import com.kultri.bucetagram.model.StorageInfo
 import com.kultri.bucetagram.model.TwoStepState
 import com.kultri.bucetagram.model.UserProfile
 import com.kultri.bucetagram.notifications.NotificationSyncService
+import com.kultri.bucetagram.ui.chats.AppSheet
+import com.kultri.bucetagram.ui.chats.SheetActionItem
+import com.kultri.bucetagram.ui.chats.SheetActions
+import com.kultri.bucetagram.ui.chats.SheetHeader
 import com.kultri.bucetagram.ui.components.ChatFolderIcon
 import com.kultri.bucetagram.ui.components.expressivePressScale
 import com.kultri.bucetagram.ui.theme.AccentPalette
@@ -1833,10 +1836,15 @@ private fun FolderEditorScreen(
     }
 
     if (iconPicker) {
-        AlertDialog(
-            onDismissRequest = { iconPicker = false },
-            title = { Text(text = stringResource(R.string.chats_folder_choose_icon)) },
-            text = {
+        AppSheet(onDismissRequest = { iconPicker = false }) {
+            SheetHeader(
+                title = stringResource(R.string.chats_folder_choose_icon),
+                iconRes = R.drawable.ic_folder_all,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            Box(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            ) {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(48.dp),
                     modifier = Modifier.height(300.dp),
@@ -1866,13 +1874,8 @@ private fun FolderEditorScreen(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { iconPicker = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -1982,71 +1985,70 @@ private fun ChatPickerDialog(
             chats.filter { it.title.contains(query, ignoreCase = true) }
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title) },
-        text = {
-            Column {
-                ExpressiveSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(text = stringResource(R.string.chats_folder_search)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_search),
-                            contentDescription = null,
-                        )
-                    },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    if (filtered.isEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(R.string.chats_folder_no_results),
-                                modifier = Modifier.padding(16.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    items(filtered, key = { it.id }) { chat ->
-                        val checked = chat.id in selection
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    text = chat.title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            trailingContent = {
-                                Checkbox(checked = checked, onCheckedChange = null)
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable {
-                                selection = if (checked) {
-                                    selection - chat.id
-                                } else {
-                                    selection + chat.id
-                                }
-                            },
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = title,
+            iconRes = R.drawable.ic_folder_all,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            ExpressiveSearchField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(text = stringResource(R.string.chats_folder_search)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                if (filtered.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.chats_folder_no_results),
+                            modifier = Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                items(filtered, key = { it.id }) { chat ->
+                    val checked = chat.id in selection
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = chat.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingContent = {
+                            Checkbox(checked = checked, onCheckedChange = null)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            selection = if (checked) {
+                                selection - chat.id
+                            } else {
+                                selection + chat.id
+                            }
+                        },
+                    )
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(selection) }) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.action_save,
+            onConfirm = { onConfirm(selection) },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 private fun shareCrashLog(context: Context, file: File) {
@@ -2433,23 +2435,33 @@ private fun PrivacyScreen(
     }
 
     if (showBlockedUsers) {
-        AlertDialog(
-            onDismissRequest = { showBlockedUsers = false },
-            title = { Text(text = stringResource(R.string.privacy_blocked_title)) },
-            text = {
-                when {
-                    blockedUsersLoading -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        DelayedLoadingIndicator(modifier = Modifier.size(24.dp))
-                    }
-                    blockedUsers.isEmpty() -> Text(
-                        text = stringResource(R.string.privacy_blocked_empty),
-                    )
-                    else -> LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+        AppSheet(onDismissRequest = { showBlockedUsers = false }) {
+            SheetHeader(
+                title = stringResource(R.string.privacy_blocked_title),
+                iconRes = R.drawable.ic_block,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            when {
+                blockedUsersLoading -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DelayedLoadingIndicator(modifier = Modifier.size(24.dp))
+                }
+                blockedUsers.isEmpty() -> Text(
+                    text = stringResource(R.string.privacy_blocked_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+                else -> LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
                         items(blockedUsers, key = { it.userId }) { user ->
                             Row(
                                 modifier = Modifier
@@ -2476,17 +2488,11 @@ private fun PrivacyScreen(
                                     Text(text = stringResource(R.string.chat_unblock))
                                 }
                             }
-                            HorizontalDivider()
-                        }
+                        HorizontalDivider()
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showBlockedUsers = false }) {
-                    Text(text = stringResource(R.string.action_close))
-                }
-            },
-        )
+            }
+        }
     }
 
     audienceSetting?.let { setting ->
@@ -2551,45 +2557,45 @@ private fun SetAppLockPinDialog(
         else -> null
     }
     val canSave = pin.length >= 4 && pin == confirm
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.app_lock_set_title)) },
-        text = {
-            Column {
-                ExpressiveTextField(
-                    value = pin,
-                    onValueChange = { pin = it.filter(Char::isDigit).take(12) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(text = stringResource(R.string.app_lock_new_pin)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                ExpressiveTextField(
-                    value = confirm,
-                    onValueChange = { confirm = it.filter(Char::isDigit).take(12) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(text = stringResource(R.string.app_lock_confirm_pin)) },
-                    singleLine = true,
-                    isError = error != null,
-                    supportingText = error?.let { message -> { Text(text = message) } },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = canSave, onClick = { onSave(pin) }) {
-                Text(text = stringResource(R.string.app_lock_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.app_lock_set_title),
+            iconRes = R.drawable.ic_lock,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
+            ExpressiveTextField(
+                value = pin,
+                onValueChange = { pin = it.filter(Char::isDigit).take(12) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.app_lock_new_pin)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ExpressiveTextField(
+                value = confirm,
+                onValueChange = { confirm = it.filter(Char::isDigit).take(12) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.app_lock_confirm_pin)) },
+                singleLine = true,
+                isError = error != null,
+                supportingText = error?.let { message -> { Text(text = message) } },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.app_lock_save,
+            confirmEnabled = canSave,
+            onConfirm = { onSave(pin) },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -2601,10 +2607,15 @@ private fun VerifyAppLockPinDialog(
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     val wrongPin = stringResource(R.string.app_lock_wrong_pin)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.app_lock_disable_title)) },
-        text = {
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.app_lock_disable_title),
+            iconRes = R.drawable.ic_lock,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Box(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
             ExpressiveTextField(
                 value = pin,
                 onValueChange = {
@@ -2623,27 +2634,22 @@ private fun VerifyAppLockPinDialog(
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             )
-        },
-        confirmButton = {
-            TextButton(
-                enabled = pin.length >= 4,
-                onClick = {
-                    if (preferences.verifyAppLockPin(pin)) {
-                        onVerified()
-                    } else {
-                        error = true
-                    }
-                },
-            ) {
-                Text(text = stringResource(R.string.app_lock_disable))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.app_lock_disable,
+            confirmEnabled = pin.length >= 4,
+            confirmDestructive = true,
+            onConfirm = {
+                if (preferences.verifyAppLockPin(pin)) {
+                    onVerified()
+                } else {
+                    error = true
+                }
+            },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -2654,54 +2660,58 @@ private fun PrivacyAudienceDialog(
     onDismiss: () -> Unit,
     onSelect: (PrivacyAudience) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = { if (!updating) onDismiss() },
-        title = { Text(text = stringResource(setting.titleRes())) },
-        text = {
-            Column {
-                listOf(
-                    PrivacyAudience.Everybody,
-                    PrivacyAudience.Contacts,
-                    PrivacyAudience.Nobody,
-                ).forEach { audience ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .clickable(enabled = !updating) { onSelect(audience) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = current == audience,
-                            onClick = { if (!updating) onSelect(audience) },
-                            enabled = !updating,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = privacyAudienceLabel(audience))
-                    }
-                }
-                if (current == PrivacyAudience.Custom) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.privacy_audience_custom),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    AppSheet(onDismissRequest = { if (!updating) onDismiss() }) {
+        SheetHeader(
+            title = stringResource(setting.titleRes()),
+            iconRes = setting.iconRes(),
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            listOf(
+                PrivacyAudience.Everybody,
+                PrivacyAudience.Contacts,
+                PrivacyAudience.Nobody,
+            ).forEach { audience ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(enabled = !updating) { onSelect(audience) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = current == audience,
+                        onClick = { if (!updating) onSelect(audience) },
+                        enabled = !updating,
                     )
-                }
-                if (updating) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = privacyAudienceLabel(audience))
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !updating) {
-                Text(text = stringResource(R.string.action_cancel))
+            if (current == PrivacyAudience.Custom) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.privacy_audience_custom),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
             }
-        },
-    )
+            if (updating) {
+                Spacer(modifier = Modifier.height(8.dp))
+                DelayedLoadingIndicator(modifier = Modifier.size(20.dp))
+            }
+        }
+        SheetActionItem(
+            label = stringResource(R.string.action_cancel),
+            iconRes = R.drawable.ic_close,
+            enabled = !updating,
+            onClick = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -2752,112 +2762,117 @@ private fun TwoStepDialog(
         )
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(text = stringResource(R.string.privacy_two_step)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+    AppSheet(onDismissRequest = { if (!busy) onDismiss() }) {
+        SheetHeader(
+            title = stringResource(R.string.privacy_two_step),
+            iconRes = R.drawable.ic_lock,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.privacy_two_step_dialog_text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            state?.hint?.takeIf { it.isNotBlank() }?.let { existingHint ->
                 Text(
-                    text = stringResource(R.string.privacy_two_step_dialog_text),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = stringResource(
+                        R.string.privacy_two_step_existing_hint,
+                        existingHint,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                state?.hint?.takeIf { it.isNotBlank() }?.let { existingHint ->
-                    Text(
-                        text = stringResource(
-                            R.string.privacy_two_step_existing_hint,
-                            existingHint,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (hasPassword) {
-                    ExpressiveTextField(
-                        value = currentPassword,
-                        onValueChange = {
-                            currentPassword = it
-                            error = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text(text = stringResource(R.string.privacy_two_step_current))
-                        },
-                        singleLine = true,
-                        enabled = !busy,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    )
-                }
+            }
+            if (hasPassword) {
                 ExpressiveTextField(
-                    value = newPassword,
+                    value = currentPassword,
                     onValueChange = {
-                        newPassword = it
+                        currentPassword = it
                         error = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(text = stringResource(R.string.privacy_two_step_new)) },
+                    label = {
+                        Text(text = stringResource(R.string.privacy_two_step_current))
+                    },
                     singleLine = true,
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
-                ExpressiveTextField(
-                    value = hint,
-                    onValueChange = {
-                        hint = it
-                        error = null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(text = stringResource(R.string.privacy_two_step_new_hint)) },
-                    singleLine = true,
-                    enabled = !busy,
+            }
+            ExpressiveTextField(
+                value = newPassword,
+                onValueChange = {
+                    newPassword = it
+                    error = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.privacy_two_step_new)) },
+                singleLine = true,
+                enabled = !busy,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+            ExpressiveTextField(
+                value = hint,
+                onValueChange = {
+                    hint = it
+                    error = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.privacy_two_step_new_hint)) },
+                singleLine = true,
+                enabled = !busy,
+            )
+            error?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
-                error?.let { message ->
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (hasPassword) {
+                TextButton(
+                    onClick = { remove() },
+                    enabled = !busy,
+                ) {
                     Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = stringResource(R.string.privacy_two_step_turn_off),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
-        },
-        confirmButton = {
-            Row {
-                if (hasPassword) {
-                    TextButton(
-                        onClick = { remove() },
-                        enabled = !busy,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.privacy_two_step_turn_off),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-                TextButton(
-                    onClick = { save() },
-                    enabled = !busy,
-                ) {
-                    if (busy) {
-                        DelayedLoadingIndicator(modifier = Modifier.size(18.dp))
-                    } else {
-                        Text(text = stringResource(R.string.privacy_two_step_save))
-                    }
-                }
-            }
-        },
-        dismissButton = {
+            Spacer(modifier = Modifier.weight(1f))
             TextButton(onClick = onDismiss, enabled = !busy) {
                 Text(text = stringResource(R.string.action_cancel))
             }
-        },
-    )
+            TextButton(
+                onClick = { save() },
+                enabled = !busy,
+            ) {
+                if (busy) {
+                    DelayedLoadingIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Text(text = stringResource(R.string.privacy_two_step_save))
+                }
+            }
+        }
+    }
 }
 
 private fun PrivacySetting.titleRes(): Int = when (this) {
@@ -4179,101 +4194,102 @@ private fun AddProxyDialog(
     val canSave = server.isNotBlank() && port.isNotBlank() &&
         (kind != ProxyKind.Mtproto || secret.isNotBlank())
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.proxy_add)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    ProxyKind.entries.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = kind == option,
-                            onClick = { kindName = option.name },
-                            shape = SegmentedButtonDefaults.itemShape(index, ProxyKind.entries.size),
-                            label = {
-                                Text(
-                                    text = proxyKindLabel(option),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                        )
-                    }
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.proxy_add),
+            iconRes = R.drawable.ic_proxy,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                ProxyKind.entries.forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = kind == option,
+                        onClick = { kindName = option.name },
+                        shape = SegmentedButtonDefaults.itemShape(index, ProxyKind.entries.size),
+                        label = {
+                            Text(
+                                text = proxyKindLabel(option),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveTextField(
+                value = server,
+                onValueChange = { server = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.proxy_server)) },
+                placeholder = { Text(text = stringResource(R.string.proxy_server_hint)) },
+                singleLine = true,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ExpressiveTextField(
+                value = port,
+                onValueChange = { port = it.filter(Char::isDigit).take(5) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.proxy_port)) },
+                placeholder = { Text(text = stringResource(R.string.proxy_port_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            if (kind == ProxyKind.Mtproto) {
                 ExpressiveTextField(
-                    value = server,
-                    onValueChange = { server = it },
+                    value = secret,
+                    onValueChange = { secret = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(text = stringResource(R.string.proxy_server)) },
-                    placeholder = { Text(text = stringResource(R.string.proxy_server_hint)) },
+                    label = { Text(text = stringResource(R.string.proxy_secret)) },
+                    placeholder = { Text(text = stringResource(R.string.proxy_secret_hint)) },
+                    singleLine = true,
+                )
+            } else {
+                ExpressiveTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = stringResource(R.string.proxy_username)) },
                     singleLine = true,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 ExpressiveTextField(
-                    value = port,
-                    onValueChange = { port = it.filter(Char::isDigit).take(5) },
+                    value = password,
+                    onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(text = stringResource(R.string.proxy_port)) },
-                    placeholder = { Text(text = stringResource(R.string.proxy_port_hint)) },
+                    label = { Text(text = stringResource(R.string.proxy_password)) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = PasswordVisualTransformation(),
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                if (kind == ProxyKind.Mtproto) {
-                    ExpressiveTextField(
-                        value = secret,
-                        onValueChange = { secret = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(text = stringResource(R.string.proxy_secret)) },
-                        placeholder = { Text(text = stringResource(R.string.proxy_secret_hint)) },
-                        singleLine = true,
-                    )
-                } else {
-                    ExpressiveTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(text = stringResource(R.string.proxy_username)) },
-                        singleLine = true,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    ExpressiveTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(text = stringResource(R.string.proxy_password)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = canSave,
-                onClick = {
-                    onSave(
-                        ProxyDraft(
-                            kind = kind,
-                            server = server,
-                            port = port,
-                            username = username,
-                            password = password,
-                            secret = secret,
-                        ),
-                    )
-                },
-            ) {
-                Text(text = stringResource(R.string.proxy_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.proxy_save,
+            confirmEnabled = canSave,
+            onConfirm = {
+                onSave(
+                    ProxyDraft(
+                        kind = kind,
+                        server = server,
+                        port = port,
+                        username = username,
+                        password = password,
+                        secret = secret,
+                    ),
+                )
+            },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 private fun proxyKindLabel(kind: ProxyKind): String = when (kind) {
@@ -4325,25 +4341,30 @@ private fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title) },
-        text = { Text(text = text) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = confirmLabel,
-                    color = if (destructive) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = title,
+            iconRes = if (destructive) R.drawable.ic_delete else R.drawable.ic_info,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        )
+        SheetActionItem(
+            label = confirmLabel,
+            iconRes = if (destructive) R.drawable.ic_delete else R.drawable.ic_check,
+            destructive = destructive,
+            onClick = onConfirm,
+        )
+        SheetActionItem(
+            label = stringResource(R.string.action_cancel),
+            iconRes = R.drawable.ic_close,
+            onClick = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -4357,52 +4378,49 @@ private fun NameDialog(
     var first by remember(firstName) { mutableStateOf(firstName) }
     var last by remember(lastName) { mutableStateOf(lastName) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.profile_name)) },
-        text = {
-            Column {
-                ExpressiveTextField(
-                    value = first,
-                    onValueChange = { first = it },
-                    label = { Text(text = stringResource(R.string.profile_first_name)) },
-                    singleLine = true,
-                    enabled = enabled,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                        keyboardType = KeyboardType.Text,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                ExpressiveTextField(
-                    value = last,
-                    onValueChange = { last = it },
-                    label = { Text(text = stringResource(R.string.profile_last_name)) },
-                    singleLine = true,
-                    enabled = enabled,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                        keyboardType = KeyboardType.Text,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(first, last) },
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.profile_name),
+            iconRes = R.drawable.ic_person,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
+            ExpressiveTextField(
+                value = first,
+                onValueChange = { first = it },
+                label = { Text(text = stringResource(R.string.profile_first_name)) },
+                singleLine = true,
                 enabled = enabled,
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    keyboardType = KeyboardType.Text,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveTextField(
+                value = last,
+                onValueChange = { last = it },
+                label = { Text(text = stringResource(R.string.profile_last_name)) },
+                singleLine = true,
+                enabled = enabled,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    keyboardType = KeyboardType.Text,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.action_save,
+            confirmEnabled = enabled,
+            onConfirm = { onSave(first, last) },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -4414,10 +4432,15 @@ private fun UsernameDialog(
 ) {
     var value by remember(username) { mutableStateOf(username) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.profile_username)) },
-        text = {
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.profile_username),
+            iconRes = R.drawable.ic_person,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Box(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
             ExpressiveTextField(
                 value = value,
                 onValueChange = { value = it.filter { char -> char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '_' } },
@@ -4430,21 +4453,15 @@ private fun UsernameDialog(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(value) },
-                enabled = enabled,
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.action_save,
+            confirmEnabled = enabled,
+            onConfirm = { onSave(value) },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -4456,10 +4473,15 @@ private fun BioDialog(
 ) {
     var value by remember(bio) { mutableStateOf(bio) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.profile_bio)) },
-        text = {
+    AppSheet(onDismissRequest = onDismiss) {
+        SheetHeader(
+            title = stringResource(R.string.profile_bio),
+            iconRes = R.drawable.ic_edit,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Box(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
             ExpressiveTextField(
                 value = value,
                 onValueChange = { value = it },
@@ -4473,21 +4495,15 @@ private fun BioDialog(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(value) },
-                enabled = enabled,
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+        SheetActions(
+            confirmLabelRes = R.string.action_save,
+            confirmEnabled = enabled,
+            onConfirm = { onSave(value) },
+            cancelLabelRes = R.string.action_cancel,
+            onCancel = onDismiss,
+        )
+    }
 }
 
 private fun formatBytes(bytes: Long): String {
